@@ -1,0 +1,9 @@
+webs_env/
+
+# Secrets & common python junk
+.env
+__pycache__/
+*.pyc
+
+# Ignore zip artifacts
+*.zip

@@ -51,4 +51,4 @@ Ensure the bot server is running before using any client implementations.
 - Ensure all dependencies are installed before running the server.
 - Check the `.env` file for missing configurations.
 
-Happy coding! 🎉
+Happy coding! 🎉# pipecat-ws-voicebot

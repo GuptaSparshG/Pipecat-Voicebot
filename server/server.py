@@ -85,3 +85,13 @@ if __name__ == "__main__":
     asyncio.run(main())
 
 
+
+
+# # # ws://ozark.icu:7860/ws
+# # # ws://pipecat.ozark.icu:7860/ws
+# # # http://13.234.249.67:7860
+
+
+# # #  curl -X POST http://pipecat.ozark.icu:7860/connect
+
+

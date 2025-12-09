@@ -44,11 +44,12 @@ class GenesysConfig(BaseModel):
 
 class AudioConfig(BaseModel):
     """Audio processing configuration"""
-    chunk_size: int = Field(default=800, description="Audio chunk size in bytes")
-    max_buffer_size: int = Field(default=40000, description="Maximum buffer size in bytes")
-    base_send_interval: float = Field(default=0.100, description="Base send interval (seconds)")
-    min_send_interval: float = Field(default=0.080, description="Minimum send interval (seconds)")
-    max_send_interval: float = Field(default=0.200, description="Maximum send interval (seconds)")
+    # Genesys PCMU format: 100ms frame = 800 bytes (8000 samples/sec * 0.1 sec * 1 byte/sample)
+    chunk_size: int = Field(default=800, description="Audio chunk size in bytes (100ms at 8kHz mono PCMU)")
+    max_buffer_size: int = Field(default=64000, description="Maximum buffer size in bytes (8 seconds)")
+    base_send_interval: float = Field(default=0.020, description="Base send interval (20ms for smoother delivery)")
+    min_send_interval: float = Field(default=0.020, description="Minimum send interval (20ms)")
+    max_send_interval: float = Field(default=0.100, description="Maximum send interval (100ms)")
     
     @validator('chunk_size', 'max_buffer_size')
     def validate_positive(cls, v):

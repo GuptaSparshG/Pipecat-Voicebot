@@ -1,7 +1,6 @@
 import asyncio
 import audioop
 import base64
-import io
 import websockets
 import time
 from enum import Enum
@@ -46,29 +45,21 @@ class PipecatService:
         self.reconnect_delay_max = config.pipecat.reconnect_delay_max
         self.connection_timeout = config.pipecat.connection_timeout
         
-        # Audio buffering with dynamic rate control
-        self.audio_buffer = bytearray()
+        # ✅ MATCHING TYPESCRIPT EXACTLY
+        # TypeScript: audioSendRate = 100ms, audioChunkSize = 1600 bytes (200ms)
+        self.audio_buffer = []  # List of byte chunks
+        self.audio_buffer_size = 0
         self.audio_send_task = None
         
-        # Dynamic rate limiting
-        self.base_send_interval = config.audio.base_send_interval
-        self.current_send_interval = self.base_send_interval
-        self.min_send_interval = config.audio.min_send_interval
-        self.max_send_interval = config.audio.max_send_interval
-        
-        # Rate limit detection
-        self.rate_limit_count = 0
-        self.last_rate_limit_time = 0
-        self.successful_sends = 0
-        
-        # Configuration
-        self.chunk_size = config.audio.chunk_size
-        self.max_buffer_size = config.audio.max_buffer_size
+        # ✅ CRITICAL: Match TypeScript timing exactly
+        self.audio_send_rate = 0.100  # 100ms - sends every 100ms
+        self.audio_chunk_size = 1600  # 200ms at 8kHz = 1600 bytes
+        self.max_audio_buffer_size = 16000  # 2 seconds max
         
         # Statistics
         self.total_bytes_sent = 0
         self.send_start_time = None
-        self.last_health_check = time.time()
+        self.successful_sends = 0
 
     async def start(self):
         """Start the Pipecat service with retry logic"""
@@ -87,7 +78,6 @@ class PipecatService:
                     f"(attempt {self.reconnect_attempts + 1}/{self.max_reconnect_attempts})"
                 )
                 
-                # Connect with timeout
                 self.ws = await asyncio.wait_for(
                     websockets.connect(self._pipecat_url),
                     timeout=self.connection_timeout
@@ -114,7 +104,6 @@ class PipecatService:
                     f"Failed to connect to Pipecat (attempt {self.reconnect_attempts}/{self.max_reconnect_attempts}): {e}"
                 )
             
-            # Calculate exponential backoff delay
             if self.reconnect_attempts < self.max_reconnect_attempts:
                 delay = min(
                     self.reconnect_delay_base * (2 ** (self.reconnect_attempts - 1)),
@@ -123,7 +112,6 @@ class PipecatService:
                 self.logger.info(f"Retrying in {delay:.1f} seconds...")
                 await asyncio.sleep(delay)
         
-        # All retry attempts failed
         self.connection_state = ConnectionState.FAILED
         self.logger.error(f"Failed to connect to Pipecat after {self.max_reconnect_attempts} attempts")
         await self.session.send_disconnect('error', 'Failed to connect to bot service', {})
@@ -135,78 +123,88 @@ class PipecatService:
             self.send_start_time = time.time()
 
     async def _audio_send_loop(self):
-        """Continuously send audio chunks with adaptive rate limiting"""
+        """
+        ✅ MATCHES TYPESCRIPT flushAudioBuffer() EXACTLY
+        Sends every 100ms, combining buffered audio into chunks
+        """
         try:
             while True:
-                await asyncio.sleep(self.current_send_interval)
+                await asyncio.sleep(self.audio_send_rate)
                 
                 if self.session.disconnecting or self.session.closed:
                     break
                 
-                # Only send one chunk per interval
-                if len(self.audio_buffer) >= self.chunk_size:
-                    chunk = bytes(self.audio_buffer[:self.chunk_size])
-                    del self.audio_buffer[:self.chunk_size]
-                    
-                    try:
-                        await self.session.send_audio(chunk)
-                        self.total_bytes_sent += len(chunk)
-                        self.successful_sends += 1
-                        
-                        # Log periodically
-                        if self.successful_sends % 50 == 0:
-                            elapsed = time.time() - self.send_start_time
-                            rate = self.total_bytes_sent / elapsed if elapsed > 0 else 0
-                            self.logger.info(
-                                f"Audio stats: {self.successful_sends} chunks sent, "
-                                f"{self.total_bytes_sent} bytes, "
-                                f"{rate:.0f} bytes/sec, "
-                                f"interval: {self.current_send_interval*1000:.0f}ms, "
-                                f"buffer: {len(self.audio_buffer)} bytes"
-                            )
-                        
-                        # Adaptive rate: gradually speed up if no issues
-                        if self.successful_sends % 20 == 0 and self.rate_limit_count == 0:
-                            self._adjust_send_rate(faster=True)
-                        
-                    except Exception as e:
-                        self.logger.error(f"Error sending audio chunk: {e}")
-                        self._handle_send_error()
+                await self._flush_audio_buffer()
                         
         except asyncio.CancelledError:
             self.logger.info("Audio sender task cancelled")
         except Exception as e:
             self.logger.error(f"Error in audio send loop: {e}")
 
-    def _adjust_send_rate(self, faster=False):
-        """Dynamically adjust send rate based on success/failure"""
-        old_interval = self.current_send_interval
+    async def _flush_audio_buffer(self):
+        """
+        ✅ MATCHES TYPESCRIPT flushAudioBuffer() logic
+        """
+        if len(self.audio_buffer) == 0 or self.session.closed:
+            return
         
-        if faster:
-            # Speed up by 5ms, but don't go below minimum
-            self.current_send_interval = max(
-                self.min_send_interval,
-                self.current_send_interval - 0.005
-            )
-        else:
-            # Slow down by 20ms when rate limited
-            self.current_send_interval = min(
-                self.max_send_interval,
-                self.current_send_interval + 0.020
-            )
+        # Combine all buffered chunks
+        total_size = self.audio_buffer_size
+        combined = bytearray(total_size)
         
-        if old_interval != self.current_send_interval:
-            self.logger.info(
-                f"Adjusted send rate: {old_interval*1000:.0f}ms → "
-                f"{self.current_send_interval*1000:.0f}ms"
-            )
+        offset = 0
+        for buf in self.audio_buffer:
+            combined[offset:offset + len(buf)] = buf
+            offset += len(buf)
+        
+        # Clear buffer
+        self.audio_buffer = []
+        self.audio_buffer_size = 0
+        
+        # Send in chunks
+        await self._send_audio_chunked(bytes(combined))
 
-    def _handle_send_error(self):
-        """Handle send errors by slowing down"""
-        self.rate_limit_count += 1
-        self.last_rate_limit_time = time.time()
-        self.successful_sends = 0  # Reset success counter
-        self._adjust_send_rate(faster=False)
+    async def _send_audio_chunked(self, audio_bytes: bytes):
+        """
+        ✅ MATCHES TYPESCRIPT sendAudioChunked() logic
+        Send audio in chunks with smooth pacing
+        """
+        if len(audio_bytes) <= self.audio_chunk_size:
+            self.logger.debug(f"✅ Sending {len(audio_bytes)} bytes")
+            await self.session.send_audio(audio_bytes)
+            self.total_bytes_sent += len(audio_bytes)
+            self.successful_sends += 1
+            return
+        
+        # Send in chunks with 10ms pacing between them
+        pos = 0
+        while pos < len(audio_bytes):
+            if self.session.closed:
+                break
+                
+            end = min(pos + self.audio_chunk_size, len(audio_bytes))
+            chunk = audio_bytes[pos:end]
+            
+            self.logger.debug(f"✅ Sending chunk {len(chunk)} bytes")
+            await self.session.send_audio(chunk)
+            self.total_bytes_sent += len(chunk)
+            self.successful_sends += 1
+            
+            pos = end
+            
+            # 10ms delay between chunks for smooth pacing
+            if pos < len(audio_bytes):
+                await asyncio.sleep(0.010)
+        
+        # Log stats periodically
+        if self.successful_sends % 50 == 0:
+            elapsed = time.time() - self.send_start_time
+            rate = self.total_bytes_sent / elapsed if elapsed > 0 else 0
+            self.logger.info(
+                f"📊 Audio: {self.successful_sends} chunks, "
+                f"{self.total_bytes_sent} bytes, "
+                f"{rate:.0f} bytes/sec"
+            )
 
     async def _receive_loop(self):
         """Receive frames from Pipecat and forward audio to Genesys."""
@@ -219,8 +217,6 @@ class PipecatService:
                 message = await self.ws.recv()
                 frame = await self.serializer.deserialize(message)
                 
-                self.logger.debug(f"Received frame of type: {type(frame).__name__}")
-                
                 if isinstance(frame, EndFrame):
                     self.logger.info("Received EndFrame from Pipecat; disconnecting.")
                     await self._flush_remaining_audio()
@@ -231,7 +227,7 @@ class PipecatService:
                     msg_type = frame.message.get('type')
                     msg_data = frame.message.get('data', {})
                     
-                    # Handle transcripts (user and bot)
+                    # Handle transcripts
                     if msg_type == 'user-transcription':
                         text = msg_data.get('text', '')
                         is_final = msg_data.get('final', False)
@@ -257,7 +253,6 @@ class PipecatService:
                             
                         audio_b64 = msg_data.get('audio')
                         if not audio_b64:
-                            self.logger.warning("bot-tts-audio frame missing audio data")
                             continue
                         try:
                             pcm_pipecat = base64.b64decode(audio_b64)
@@ -267,16 +262,8 @@ class PipecatService:
                             await self._process_and_buffer_audio(pcm_pipecat, sample_rate, num_channels)
                         except Exception as e:
                             self.logger.error(f"Error processing bot-tts-audio: {e}")
-                            continue
-                    
-                    elif msg_type == 'error' and msg_data.get('code') == 429:
-                        self.logger.warning(
-                            f"⚠️  Genesys rate limit hit (#{self.rate_limit_count + 1}): "
-                            f"{msg_data.get('message')} - slowing down"
-                        )
-                        self._handle_send_error()
                 
-                elif isinstance(frame, InputAudioRawFrame):
+                elif isinstance(frame, (TTSAudioRawFrame, OutputAudioRawFrame, InputAudioRawFrame)):
                     if self.session.disconnecting or self.session.closed:
                         continue
                         
@@ -287,22 +274,7 @@ class PipecatService:
                     try:
                         await self._process_and_buffer_audio(pcm_pipecat, sample_rate, num_channels)
                     except Exception as e:
-                        self.logger.error(f"Error processing InputAudioRawFrame: {e}")
-                        continue
-                
-                elif isinstance(frame, (TTSAudioRawFrame, OutputAudioRawFrame)):
-                    if self.session.disconnecting or self.session.closed:
-                        continue
-                        
-                    pcm_pipecat = frame.audio
-                    sample_rate = frame.sample_rate or self._pipecat_sample_rate
-                    num_channels = getattr(frame, 'num_channels', self._channels)
-                    
-                    try:
-                        await self._process_and_buffer_audio(pcm_pipecat, sample_rate, num_channels)
-                    except Exception as e:
-                        self.logger.error(f"Error processing legacy TTS: {e}")
-                        continue
+                        self.logger.error(f"Error processing audio frame: {e}")
                 
         except websockets.exceptions.ConnectionClosed:
             self.logger.info("Pipecat WebSocket closed.")
@@ -311,48 +283,43 @@ class PipecatService:
             await self.session.send_disconnect('error', 'Bot service error', {})
 
     async def _process_and_buffer_audio(self, pcm_data: bytes, sample_rate: int, num_channels: int):
-        """Process audio and add to buffer - send happens in separate loop"""
+        """
+        ✅ MATCHES TYPESCRIPT sendAudio() logic
+        Buffer audio frames, flush when buffer gets too large
+        """
         try:
-            # Step 1: Mix to mono if needed
+            # Mix to mono if needed
             if num_channels > 1:
                 pcm_data = await self._mix_to_mono(pcm_data, num_channels)
             
-            # Step 2: Resample to Genesys rate
+            # Resample to Genesys rate (8kHz)
             if sample_rate != self._genesys_sample_rate:
                 pcm_data = await self._resample_audio(pcm_data, sample_rate, self._genesys_sample_rate)
             
-            # Step 3: Convert to G.711 u-law
+            # Convert to G.711 µ-law
             g711_bytes = audioop.lin2ulaw(pcm_data, self._sample_width)
             
-            # Step 4: Add to buffer with overflow protection
-            if len(self.audio_buffer) + len(g711_bytes) > self.max_buffer_size:
-                overflow = (len(self.audio_buffer) + len(g711_bytes)) - self.max_buffer_size
-                del self.audio_buffer[:overflow]
-                self.logger.warning(f"Audio buffer overflow, dropped {overflow} bytes")
+            # ✅ Add to buffer list (matches TypeScript)
+            self.audio_buffer.append(g711_bytes)
+            self.audio_buffer_size += len(g711_bytes)
             
-            self.audio_buffer.extend(g711_bytes)
+            # ✅ Emergency flush if buffer too large (matches TypeScript)
+            if self.audio_buffer_size >= self.max_audio_buffer_size:
+                self.logger.warning(f"⚠️ Buffer full ({self.audio_buffer_size} bytes), emergency flush")
+                await self._flush_audio_buffer()
             
         except Exception as e:
             self.logger.error(f"Error processing audio: {e}", exc_info=True)
 
     async def _flush_remaining_audio(self):
-        """Flush any remaining audio in buffer"""
-        self.logger.info(f"Flushing {len(self.audio_buffer)} remaining bytes")
+        """Flush any remaining audio in buffer on disconnect"""
+        self.logger.info(f"Flushing {self.audio_buffer_size} remaining bytes")
         
-        while len(self.audio_buffer) > 0:
-            chunk_size = min(len(self.audio_buffer), self.chunk_size)
-            chunk = bytes(self.audio_buffer[:chunk_size])
-            del self.audio_buffer[:chunk_size]
-            
-            try:
-                await self.session.send_audio(chunk)
-                await asyncio.sleep(0.050)  # 50ms between final chunks
-            except Exception as e:
-                self.logger.error(f"Error flushing audio: {e}")
-                break
+        if self.audio_buffer_size > 0:
+            await self._flush_audio_buffer()
 
     async def _mix_to_mono(self, pcm_multi: bytes, num_channels: int) -> bytes:
-        """Mix multi-channel audio to mono with proper averaging."""
+        """Mix multi-channel audio to mono."""
         try:
             samples_per_channel = len(pcm_multi) // (num_channels * self._sample_width)
             pcm_mono = bytearray()
@@ -367,7 +334,6 @@ class PipecatService:
                     sample = int.from_bytes(sample_bytes, 'little', signed=True)
                     samples.append(sample)
                 
-                # Average and clamp to prevent overflow
                 avg_sample = sum(samples) // num_channels
                 avg_sample = max(-32768, min(32767, avg_sample))
                 pcm_mono.extend(avg_sample.to_bytes(self._sample_width, 'little', signed=True))
@@ -385,7 +351,6 @@ class PipecatService:
         try:
             pcm_genesys = audioop.ulaw2lin(g711_bytes, self._sample_width)
             
-            # Resample if needed
             if self._genesys_sample_rate != self._pipecat_sample_rate:
                 pcm_pipecat = await self._resample_audio(pcm_genesys, self._genesys_sample_rate, self._pipecat_sample_rate)
             else:
@@ -415,27 +380,19 @@ class PipecatService:
 
     def is_healthy(self) -> bool:
         """Check if the service is healthy"""
-        if self.connection_state != ConnectionState.CONNECTED:
-            return False
-        
-        if not self.ws or self.ws.closed:
-            return False
-        
-        # Update health check timestamp
-        self.last_health_check = time.time()
-        return True
+        return (self.connection_state == ConnectionState.CONNECTED and 
+                self.ws is not None and 
+                not self.ws.closed)
     
     def get_stats(self) -> dict:
         """Get service statistics"""
         elapsed = time.time() - self.send_start_time if self.send_start_time else 0
         return {
             "connection_state": self.connection_state.value,
-            "reconnect_attempts": self.reconnect_attempts,
             "total_bytes_sent": self.total_bytes_sent,
             "successful_sends": self.successful_sends,
-            "rate_limit_count": self.rate_limit_count,
-            "buffer_size": len(self.audio_buffer),
-            "send_interval_ms": self.current_send_interval * 1000,
+            "buffer_size": self.audio_buffer_size,
+            "send_interval_ms": self.audio_send_rate * 1000,
             "uptime_seconds": elapsed,
             "bytes_per_second": self.total_bytes_sent / elapsed if elapsed > 0 else 0,
         }
@@ -445,7 +402,6 @@ class PipecatService:
         self.logger.info("Stopping Pipecat service...")
         self.connection_state = ConnectionState.DISCONNECTED
         
-        # Cancel audio sender
         if self.audio_send_task:
             self.audio_send_task.cancel()
             try:
@@ -453,8 +409,7 @@ class PipecatService:
             except asyncio.CancelledError:
                 pass
         
-        # Flush any remaining audio
-        if self.audio_buffer:
+        if self.audio_buffer_size > 0:
             try:
                 await self._flush_remaining_audio()
             except Exception as e:

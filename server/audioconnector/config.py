@@ -1,14 +1,12 @@
 """
 Configuration module for Genesys-Pipecat bridge.
-
-Provides centralized, type-safe configuration management with validation.
+✅ Updated to match TypeScript implementation exactly
 """
 import os
 from typing import Optional
 from pydantic import BaseModel, Field, validator
 from dotenv import load_dotenv
 
-# Load environment variables
 load_dotenv(override=True)
 
 
@@ -30,9 +28,9 @@ class PipecatConfig(BaseModel):
 
 class GenesysConfig(BaseModel):
     """Genesys AudioHook configuration"""
-    sample_rate: int = Field(default=8000, description="Genesys audio sample rate")
-    channels: int = Field(default=1, description="Audio channels")
-    sample_width: int = Field(default=2, description="Sample width in bytes (16-bit)")
+    sample_rate: int = Field(default=8000, description="Genesys audio sample rate (G.711 µ-law)")
+    channels: int = Field(default=1, description="Audio channels (mono)")
+    sample_width: int = Field(default=2, description="Sample width in bytes (16-bit PCM)")
     max_binary_message_size: int = Field(default=64000, description="Maximum binary message size")
     
     @validator('sample_rate')
@@ -43,13 +41,27 @@ class GenesysConfig(BaseModel):
 
 
 class AudioConfig(BaseModel):
-    """Audio processing configuration"""
-    # Genesys PCMU format: 100ms frame = 800 bytes (8000 samples/sec * 0.1 sec * 1 byte/sample)
-    chunk_size: int = Field(default=800, description="Audio chunk size in bytes (100ms at 8kHz mono PCMU)")
-    max_buffer_size: int = Field(default=64000, description="Maximum buffer size in bytes (8 seconds)")
-    base_send_interval: float = Field(default=0.020, description="Base send interval (20ms for smoother delivery)")
-    min_send_interval: float = Field(default=0.020, description="Minimum send interval (20ms)")
-    max_send_interval: float = Field(default=0.100, description="Maximum send interval (100ms)")
+    """
+    Audio processing configuration
+    ✅ CRITICAL: These values match the working TypeScript implementation
+    """
+    # ✅ TypeScript: audioSendRate = 100ms (10 messages/sec)
+    send_interval: float = Field(
+        default=0.100, 
+        description="Audio send interval in seconds (100ms = 10 msgs/sec, safe for Genesys)"
+    )
+    
+    # ✅ TypeScript: audioChunkSize = 1600 bytes (200ms at 8kHz)
+    chunk_size: int = Field(
+        default=1600, 
+        description="Audio chunk size in bytes (200ms at 8kHz G.711 = 1600 bytes)"
+    )
+    
+    # ✅ TypeScript: maxAudioBufferSize = 16000 (2 seconds)
+    max_buffer_size: int = Field(
+        default=16000, 
+        description="Maximum buffer size in bytes (2 seconds at 8kHz = 16000 bytes)"
+    )
     
     @validator('chunk_size', 'max_buffer_size')
     def validate_positive(cls, v):
@@ -104,7 +116,6 @@ class Config(BaseModel):
     logging: LoggingConfig = Field(default_factory=LoggingConfig)
     monitoring: MonitoringConfig = Field(default_factory=MonitoringConfig)
     
-    # Environment-specific settings
     environment: str = Field(default="development", description="Environment name")
     debug: bool = Field(default=False, description="Debug mode")
     
@@ -127,11 +138,10 @@ class Config(BaseModel):
                 max_binary_message_size=int(os.getenv("GENESYS_MAX_BINARY_MESSAGE_SIZE", "64000")),
             ),
             audio=AudioConfig(
-                chunk_size=int(os.getenv("AUDIO_CHUNK_SIZE", "800")),
-                max_buffer_size=int(os.getenv("AUDIO_MAX_BUFFER_SIZE", "40000")),
-                base_send_interval=float(os.getenv("AUDIO_BASE_SEND_INTERVAL", "0.100")),
-                min_send_interval=float(os.getenv("AUDIO_MIN_SEND_INTERVAL", "0.080")),
-                max_send_interval=float(os.getenv("AUDIO_MAX_SEND_INTERVAL", "0.200")),
+                # ✅ CRITICAL: Match TypeScript timing
+                send_interval=float(os.getenv("AUDIO_SEND_INTERVAL", "0.100")),  # 100ms
+                chunk_size=int(os.getenv("AUDIO_CHUNK_SIZE", "1600")),  # 200ms chunks
+                max_buffer_size=int(os.getenv("AUDIO_MAX_BUFFER_SIZE", "16000")),  # 2 sec
             ),
             server=ServerConfig(
                 host=os.getenv("SERVER_HOST", "0.0.0.0"),

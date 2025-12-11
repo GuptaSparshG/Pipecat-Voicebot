@@ -1,5 +1,6 @@
 import json
 import logging
+import asyncio
 from typing import Dict, Any, Optional, List
 from uuid import uuid4
 
@@ -20,7 +21,7 @@ from ..services.pipecat_service import PipecatService
 
 class Session:
     def __init__(self, ws: WebSocket, session_id: str, url: str):
-        # ✅ MATCHING TYPESCRIPT: 64000 bytes max per message
+        # ✅ MATCHING TYPESCRIPT EXACTLY
         self.MAXIMUM_BINARY_MESSAGE_SIZE = 64000
         self.disconnecting = False
         self.closed = False
@@ -40,14 +41,24 @@ class Session:
         self.is_bot_speaking = False
         self.logger = logging.getLogger(__name__)
         
-        # ✅ MATCHING TYPESCRIPT: Message rate limiting
+        # ✅ MATCHING TYPESCRIPT: Audio buffering
+        self.audio_buffer: List[bytes] = []
+        self.audio_buffer_size = 0
+        self.audio_send_interval: Optional[asyncio.Task] = None
+        
+        # ✅ TypeScript constants
+        self.max_audio_buffer_size = 16000  # 2 seconds
+        self.audio_send_rate = 0.100  # 100ms
+        self.audio_chunk_size = 1600  # 200ms
+        
+        # ✅ Message rate limiting
         self.message_queue: List[ServerMessage] = []
         self.is_processing_queue = False
-        self.message_interval = 0.020  # 20ms between messages
+        self.message_interval = 0.020  # 20ms
         
-        # ✅ MATCHING TYPESCRIPT: Transcript rate limiting  
+        # ✅ Transcript rate limiting  
         self.last_transcript_sent = 0
-        self.transcript_min_interval = 0.050  # 50ms minimum
+        self.transcript_min_interval = 0.050  # 50ms
         self.transcript_buffer: Optional[Dict[str, Any]] = None
         self.transcript_timer = None
 
@@ -59,6 +70,9 @@ class Session:
         # Cancel timers
         if self.transcript_timer:
             self.transcript_timer.cancel()
+        
+        if self.audio_send_interval:
+            self.audio_send_interval.cancel()
 
         if self.pipecat_service:
             await self.pipecat_service.stop()
@@ -71,23 +85,18 @@ class Session:
         self.closed = True
 
     def set_conversation_id(self, conversation_id: str):
-        """Set the conversation ID"""
         self.conversation_id = conversation_id
 
     def set_input_variables(self, input_variables: JsonStringMap):
-        """Set input variables"""
         self.input_variables = input_variables
 
     def set_selected_media(self, selected_media: MediaParameter):
-        """Set selected media"""
         self.selected_media = selected_media
 
     def set_is_audio_playing(self, is_audio_playing: bool):
-        """Set audio playing status"""
         self.is_audio_playing = is_audio_playing
 
     def set_is_bot_speaking(self, is_speaking: bool):
-        """Set bot speaking status"""
         self.is_bot_speaking = is_speaking
 
     async def process_text_message(self, data: str):
@@ -102,7 +111,6 @@ class Session:
             await self.send_disconnect('error', 'Invalid message format', {})
             return
 
-        # Validate sequence numbers and session ID
         if message.get('seq') != self.last_client_sequence_number + 1:
             self.logger.error(f"Invalid client sequence number: {message.get('seq')}")
             await self.send_disconnect('error', 'Invalid client sequence number', {})
@@ -120,7 +128,6 @@ class Session:
             await self.send_disconnect('error', 'Invalid ID specified', {})
             return
 
-        # Find and execute message handler
         handler = self.message_handler_registry.get_handler(message.get('type'))
         if not handler:
             self.logger.error(f"Cannot find a message handler for '{message.get('type')}'")
@@ -142,17 +149,14 @@ class Session:
         }
         return message
 
-    # ✅ MATCHING TYPESCRIPT: Queue messages for rate limiting
     def queue_message(self, message: ServerMessage):
         """Queue a message for rate-limited sending"""
         self.message_queue.append(message)
-        # Start processing if not already running
         if not self.is_processing_queue:
-            import asyncio
             asyncio.create_task(self._process_message_queue())
 
     async def _process_message_queue(self):
-        """✅ MATCHING TYPESCRIPT processMessageQueue()"""
+        """Process message queue with rate limiting"""
         if self.is_processing_queue or len(self.message_queue) == 0:
             return
 
@@ -162,7 +166,6 @@ class Session:
             message = self.message_queue.pop(0)
             await self._send_immediate(message)
             
-            # Wait 20ms before sending next message
             if len(self.message_queue) > 0:
                 await asyncio.sleep(self.message_interval)
 
@@ -173,49 +176,131 @@ class Session:
         self.queue_message(message)
 
     async def _send_immediate(self, message: ServerMessage):
-        """✅ MATCHING TYPESCRIPT sendImmediate() - Send without rate limiting"""
+        """Send immediately without rate limiting"""
         if self.closed:
             return
 
         if message['type'] == 'event':
-            self.logger.info(f"Sending event: {message['parameters']['entities'][0]['type']}")
+            self.logger.debug(f"Sending event: {message['parameters']['entities'][0]['type']}")
         else:
-            self.logger.info(f"Sending {message['type']} message")
+            self.logger.debug(f"Sending {message['type']} message")
         
         await self.ws.send_text(json.dumps(message))
 
-    async def send_audio(self, bytes_data: bytes):
+    def send_audio(self, bytes_data: bytes):
         """
-        ✅ MATCHING TYPESCRIPT sendAudio() / sendAudioChunked()
-        Send audio data, potentially chunked
+        ✅ EXACTLY MATCHING TYPESCRIPT sendAudio() - SYNCHRONOUS
+        Buffer audio frames and flush periodically
         """
-        if len(bytes_data) <= self.MAXIMUM_BINARY_MESSAGE_SIZE:
-            self.logger.debug(f"Sending {len(bytes_data)} binary bytes")
-            await self.ws.send_bytes(bytes_data)
-        else:
-            # Send in chunks with 10ms pacing
-            current_position = 0
-            while current_position < len(bytes_data):
-                send_bytes = bytes_data[current_position:current_position + self.MAXIMUM_BINARY_MESSAGE_SIZE]
-                self.logger.debug(f"Sending {len(send_bytes)} binary bytes (chunked)")
-                await self.ws.send_bytes(send_bytes)
-                current_position += self.MAXIMUM_BINARY_MESSAGE_SIZE
+        if self.closed:
+            self.logger.warning("[SESSION] Cannot send audio: session closed")
+            return
+
+        # ✅ Buffer audio (synchronous like TypeScript!)
+        self.audio_buffer.append(bytes_data)
+        self.audio_buffer_size += len(bytes_data)
+        
+        self.logger.debug(f"[SESSION] 📦 Buffered {len(bytes_data)} bytes, total buffer: {self.audio_buffer_size} bytes")
+
+        # ✅ Start sender loop once
+        if not self.audio_send_interval or self.audio_send_interval.done():
+            self.logger.info("[SESSION] 🚀 Starting audio flush loop")
+            self.audio_send_interval = asyncio.create_task(self._audio_flush_loop())
+
+        # ✅ Emergency flush if buffer grows too large
+        if self.audio_buffer_size >= self.max_audio_buffer_size:
+            self.logger.warning(f"[SESSION] ⚠️ Buffer overflow: {self.audio_buffer_size} bytes, scheduling emergency flush")
+            # Schedule flush but don't block
+            asyncio.create_task(self._flush_audio_buffer())
+
+    async def _audio_flush_loop(self):
+        """
+        ✅ EXACTLY MATCHING TYPESCRIPT audio flush interval
+        Flush every 100ms
+        """
+        self.logger.info("[SESSION] 🔄 Audio flush loop started (100ms interval)")
+        try:
+            loop_count = 0
+            while not self.closed:
+                await asyncio.sleep(self.audio_send_rate)
+                loop_count += 1
                 
-                # 10ms delay between chunks
-                if current_position < len(bytes_data):
-                    await asyncio.sleep(0.010)
+                if loop_count % 10 == 0:
+                    self.logger.debug(f"[SESSION] Flush loop tick {loop_count}, buffer: {self.audio_buffer_size} bytes")
+                
+                await self._flush_audio_buffer()
+        except asyncio.CancelledError:
+            self.logger.info("[SESSION] Audio flush loop cancelled")
+            pass
+
+    async def _flush_audio_buffer(self):
+        """
+        ✅ EXACTLY MATCHING TYPESCRIPT flushAudioBuffer()
+        """
+        if len(self.audio_buffer) == 0 or self.closed:
+            return
+        
+        frame_count = len(self.audio_buffer)
+        total_size = self.audio_buffer_size
+        
+        self.logger.info(f"[SESSION] 📤 Flushing {frame_count} frames ({total_size} bytes)")
+        
+        # ✅ CRITICAL: Backpressure protection (from TypeScript!)
+        # FastAPI WebSocket doesn't expose bufferedAmount, so we check state
+        if self.ws.client_state.name != 'CONNECTED':
+            self.logger.warning("[SESSION] ⚠️ WS not connected, dropping audio")
+            self.audio_buffer = []
+            self.audio_buffer_size = 0
+            return
+
+        # Combine all buffered frames
+        combined = bytearray(total_size)
+        offset = 0
+        for buf in self.audio_buffer:
+            combined[offset:offset + len(buf)] = buf
+            offset += len(buf)
+
+        self.audio_buffer = []
+        self.audio_buffer_size = 0
+
+        await self._send_audio_chunked(bytes(combined))
+
+    async def _send_audio_chunked(self, bytes_data: bytes):
+        """
+        ✅ EXACTLY MATCHING TYPESCRIPT sendAudioChunked()
+        """
+        if len(bytes_data) == 0:
+            return
+            
+        if len(bytes_data) <= self.audio_chunk_size:
+            self.logger.info(f"[SESSION] ➡️ Sending {len(bytes_data)} bytes to Genesys")
+            await self.ws.send_bytes(bytes_data)
+            return
+
+        # Send in chunks with pacing
+        self.logger.info(f"[SESSION] ➡️ Sending {len(bytes_data)} bytes in {self.audio_chunk_size}-byte chunks")
+        pos = 0
+        chunk_num = 0
+        while pos < len(bytes_data) and not self.closed:
+            end = min(pos + self.audio_chunk_size, len(bytes_data))
+            chunk = bytes_data[pos:end]
+
+            self.logger.debug(f"[SESSION] Chunk {chunk_num}: {len(chunk)} bytes")
+            await self.ws.send_bytes(chunk)
+
+            pos = end
+            chunk_num += 1
+            if pos < len(bytes_data):
+                await asyncio.sleep(0.010)  # 10ms smooth pacing
+        
+        self.logger.info(f"[SESSION] ✅ Sent {chunk_num} chunks to Genesys")
 
     async def send_transcript(self, text: str, is_final: bool, role: str = "user", confidence: float = 0.9):
-        """
-        ✅ MATCHING TYPESCRIPT sendTranscription() with rate limiting
-        Send transcript event to Genesys
-        """
+        """Send transcript with rate limiting"""
         import time
-        import asyncio
         
         now = time.time()
         
-        # Store latest transcript
         self.transcript_buffer = {
             'text': text,
             'is_final': is_final,
@@ -223,20 +308,16 @@ class Session:
             'confidence': confidence
         }
         
-        # If final, send immediately
         if is_final:
             await self._send_transcript_immediate(text, confidence, is_final, role)
             return
         
-        # For non-final, use debouncing
         if self.transcript_timer:
             self.transcript_timer.cancel()
         
-        # Send if enough time passed
         if now - self.last_transcript_sent >= self.transcript_min_interval:
             await self._send_transcript_immediate(text, confidence, is_final, role)
         else:
-            # Schedule delayed send
             delay = self.transcript_min_interval - (now - self.last_transcript_sent)
             self.transcript_timer = asyncio.create_task(self._delayed_transcript_send(delay))
 
@@ -252,14 +333,13 @@ class Session:
             )
 
     async def _send_transcript_immediate(self, text: str, confidence: float, is_final: bool, role: str = "user"):
-        """✅ MATCHING TYPESCRIPT sendTranscriptionImmediate()"""
+        """Send transcript immediately"""
         import time
         
         if not self.selected_media or not self.selected_media.get('channels'):
             self.logger.warning("Cannot send transcript: no media channel selected")
             return
 
-        # Genesys: channelId 0 = customer, 1 = agent
         channel_id = 0 if role == "user" else 1
         
         transcript_data = {
@@ -288,17 +368,13 @@ class Session:
             'entities': [transcript_event]
         })
         
-        # Queue the message
         self.queue_message(message)
         self.last_transcript_sent = time.time()
         
-        self.logger.info(f"Transcript: '{text}' (final={is_final}, role={role})")
+        self.logger.debug(f"Transcript: '{text}' (final={is_final}, role={role})")
 
     async def send_barge_in(self):
-        """
-        ✅ MATCHING TYPESCRIPT sendBargeIn()
-        Send barge-in event when user interrupts bot (send immediately - time sensitive)
-        """
+        """Send barge-in event (time-sensitive, immediate)"""
         barge_in_event: EventEntityBargeIn = {
             'type': 'barge_in',
             'data': {}
@@ -307,7 +383,6 @@ class Session:
             'entities': [barge_in_event]
         })
         
-        # Barge-in is time-sensitive, send immediately
         await self._send_immediate(message)
         self.logger.info("Sent barge-in event")
         
@@ -315,7 +390,7 @@ class Session:
         self.set_is_audio_playing(False)
 
     async def send_turn_response(self, disposition: BotTurnDisposition, text: Optional[str], confidence: Optional[float]):
-        """✅ MATCHING TYPESCRIPT sendTurnResponse()"""
+        """Send bot turn response"""
         bot_turn_response_event: EventEntityBotTurnResponse = {
             'type': 'bot_turn_response',
             'data': {
@@ -330,7 +405,7 @@ class Session:
         self.queue_message(message)
 
     async def send_disconnect(self, reason: DisconnectReason, info: str, output_variables: JsonStringMap):
-        """✅ MATCHING TYPESCRIPT sendDisconnect() - Send immediately"""
+        """Send disconnect (immediate)"""
         self.disconnecting = True
         
         disconnect_parameters: DisconnectParameters = {
@@ -342,12 +417,11 @@ class Session:
         await self._send_immediate(message)
 
     async def send_closed(self):
-        """✅ MATCHING TYPESCRIPT sendClosed() - Send immediately"""
+        """Send closed (immediate)"""
         message = self.create_message('closed', {})
         await self._send_immediate(message)
 
     async def check_if_bot_exists(self) -> bool:
-        """Check if bot exists"""
         return True
 
     async def process_bot_start(self):
@@ -357,19 +431,14 @@ class Session:
         await self.pipecat_service.start()
 
     async def process_binary_message(self, data: bytes):
-        """
-        ✅ MATCHING TYPESCRIPT processBinaryMessage()
-        Process incoming binary message (audio from user)
-        """
+        """Process incoming binary audio from Genesys"""
         if self.disconnecting or self.closed:
             return
 
-        # If bot is speaking and user starts speaking, send barge-in
         if self.is_bot_speaking or self.is_audio_playing:
             self.logger.info("User interrupted bot - sending barge-in")
             await self.send_barge_in()
 
-        # Ignore input while capturing DTMF
         if self.is_capturing_dtmf:
             return
 
@@ -380,7 +449,7 @@ class Session:
 
     def process_dtmf(self, digit: str):
         """Process DTMF digit"""
-        self.logger.info(f"Ignoring DTMF digit: {digit}")
+        self.logger.debug(f"DTMF digit: {digit}")
 
     # Pipecat event handlers
     async def on_pipecat_transcript(self, text: str, is_final: bool, role: str):
@@ -389,14 +458,14 @@ class Session:
         await self.send_transcript(text, is_final, role, confidence)
 
     async def on_pipecat_bot_started_speaking(self):
-        """Handle bot started speaking event"""
+        """Handle bot started speaking"""
         self.set_is_bot_speaking(True)
-        self.logger.info("Bot started speaking")
+        self.logger.debug("Bot started speaking")
 
     async def on_pipecat_bot_stopped_speaking(self):
-        """Handle bot stopped speaking event"""
+        """Handle bot stopped speaking"""
         self.set_is_bot_speaking(False)
-        self.logger.info("Bot stopped speaking")
+        self.logger.debug("Bot stopped speaking")
 
     async def on_pipecat_bot_response(self, text: str):
         """Handle bot response"""

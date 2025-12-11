@@ -66,7 +66,7 @@ except Exception as e:
     raise
 
 
-async def run_bot(websocket_client):
+async def run_bot(websocket_client, audio_in_sample_rate=16000, audio_out_sample_rate=16000):
     ws_transport = FastAPIWebsocketTransport(
         websocket=websocket_client,
         params=FastAPIWebsocketParams(
@@ -79,6 +79,8 @@ async def run_bot(websocket_client):
             vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.2)),
             vad_audio_passthrough=True,
             serializer=ProtobufFrameSerializer(),
+            audio_in_sample_rate=audio_in_sample_rate,
+            audio_out_sample_rate=audio_out_sample_rate
         ),
     )
 

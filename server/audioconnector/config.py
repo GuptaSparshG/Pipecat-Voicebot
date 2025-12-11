@@ -12,8 +12,11 @@ load_dotenv(override=True)
 
 class PipecatConfig(BaseModel):
     """Pipecat service configuration"""
-    url: str = Field(default="ws://localhost:7860/ws", description="Pipecat bot WebSocket URL")
-    sample_rate: int = Field(default=16000, description="Pipecat audio sample rate")
+    url: str = Field(default="ws://localhost:7860/genesys", description="Pipecat bot WebSocket URL")
+    sample_rate: int = Field(
+        default=8000,  # Changed from 16000
+        description="Pipecat audio sample rate"
+    )
     reconnect_attempts: int = Field(default=5, description="Maximum reconnection attempts")
     reconnect_delay_base: float = Field(default=1.0, description="Base delay for exponential backoff (seconds)")
     reconnect_delay_max: float = Field(default=30.0, description="Maximum reconnection delay (seconds)")

@@ -103,9 +103,24 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("WebSocket connection accepted")
     try:
-        await run_bot(websocket)
+        await run_bot(websocket, audio_in_sample_rate=16000, audio_out_sample_rate=16000)
     except Exception as e:
         logger.error(f"Exception in run_bot: {e}", exc_info=True)
+
+@app.websocket("/genesys")
+async def genesys_pipecat_websocket_endpoint(websocket: WebSocket):
+    """
+    WebSocket endpoint for Pipecat client connections
+    
+    Args:
+        websocket: Incoming WebSocket connection
+    """
+    await websocket.accept()
+    logger.info("WebSocket connection accepted")
+    try:
+        await run_bot(websocket, audio_in_sample_rate=8000, audio_out_sample_rate=8000)
+    except Exception as e:
+        logger.error(f"Exception in run_bot: {e}", exc_info=True)        
 
 
 @app.websocket("/intelliconverse/tel:{phone_number}")

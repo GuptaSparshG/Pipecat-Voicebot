@@ -10,5 +10,5 @@
 
 from .sarvam.tts import SarvamTTSService
 from .ultravox.stt import UltravoxSTTService
-
-__all__ = ["SarvamTTSService", "UltravoxSTTService"]
+from .elevenlabs.tts import ElevenLabsTTSService
+__all__ = ["SarvamTTSService", "UltravoxSTTService","ElevenLabsTTSService"]

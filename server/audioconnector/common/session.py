@@ -187,31 +187,56 @@ class Session:
         
         await self.ws.send_text(json.dumps(message))
 
-    def send_audio(self, bytes_data: bytes):
+
+    async def send_audio(self, bytes_data: bytes):
         """
-        ✅ EXACTLY MATCHING TYPESCRIPT sendAudio() - SYNCHRONOUS
-        Buffer audio frames and flush periodically
+        ASYNC version – runs inside active event loop.
+        Fixes: RuntimeError 'no running event loop'
         """
         if self.closed:
             self.logger.warning("[SESSION] Cannot send audio: session closed")
             return
 
-        # ✅ Buffer audio (synchronous like TypeScript!)
+        # Buffer audio safely
         self.audio_buffer.append(bytes_data)
         self.audio_buffer_size += len(bytes_data)
-        
-        self.logger.debug(f"[SESSION] 📦 Buffered {len(bytes_data)} bytes, total buffer: {self.audio_buffer_size} bytes")
 
-        # ✅ Start sender loop once
-        if not self.audio_send_interval or self.audio_send_interval.done():
-            self.logger.info("[SESSION] 🚀 Starting audio flush loop")
-            self.audio_send_interval = asyncio.create_task(self._audio_flush_loop())
+        # Start flush loop only once
+        if not self.audio_send_interval:
+            loop = asyncio.get_running_loop()
+            self.audio_send_interval = loop.create_task(self._audio_flush_loop())
 
-        # ✅ Emergency flush if buffer grows too large
+        # Emergency flush if buffer is too large
         if self.audio_buffer_size >= self.max_audio_buffer_size:
-            self.logger.warning(f"[SESSION] ⚠️ Buffer overflow: {self.audio_buffer_size} bytes, scheduling emergency flush")
-            # Schedule flush but don't block
             asyncio.create_task(self._flush_audio_buffer())
+
+
+############PARMIN   ############ AUDIO SENDING METHODS ############
+    # def send_audio(self, bytes_data: bytes):
+    #     """
+    #     ✅ EXACTLY MATCHING TYPESCRIPT sendAudio() - SYNCHRONOUS
+    #     Buffer audio frames and flush periodically
+    #     """
+    #     if self.closed:
+    #         self.logger.warning("[SESSION] Cannot send audio: session closed")
+    #         return
+
+    #     # ✅ Buffer audio (synchronous like TypeScript!)
+    #     self.audio_buffer.append(bytes_data)
+    #     self.audio_buffer_size += len(bytes_data)
+        
+    #     self.logger.debug(f"[SESSION] 📦 Buffered {len(bytes_data)} bytes, total buffer: {self.audio_buffer_size} bytes")
+
+    #     # ✅ Start sender loop once
+    #     if not self.audio_send_interval or self.audio_send_interval.done():
+    #         self.logger.info("[SESSION] 🚀 Starting audio flush loop")
+    #         self.audio_send_interval = asyncio.create_task(self._audio_flush_loop())
+
+    #     # ✅ Emergency flush if buffer grows too large
+    #     if self.audio_buffer_size >= self.max_audio_buffer_size:
+    #         self.logger.warning(f"[SESSION] ⚠️ Buffer overflow: {self.audio_buffer_size} bytes, scheduling emergency flush")
+    #         # Schedule flush but don't block
+    #         asyncio.create_task(self._flush_audio_buffer())
 
     async def _audio_flush_loop(self):
         """

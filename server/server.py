@@ -1,8 +1,5 @@
 
 
-#########
-
-
 #
 # Copyright (c) 2025, Daily
 #
@@ -103,7 +100,8 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("WebSocket connection accepted")
     try:
-        await run_bot(websocket, audio_in_sample_rate=16000, audio_out_sample_rate=16000)
+        await run_bot(websocket)
+        # await run_bot(websocket, audio_in_sample_rate=16000, audio_out_sample_rate=16000)
     except Exception as e:
         logger.error(f"Exception in run_bot: {e}", exc_info=True)
 
@@ -118,13 +116,16 @@ async def genesys_pipecat_websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("WebSocket connection accepted")
     try:
-        await run_bot(websocket, audio_in_sample_rate=8000, audio_out_sample_rate=8000)
+        await run_bot(websocket)
+        # await run_bot(websocket, audio_in_sample_rate=8000, audio_out_sample_rate=8000)
     except Exception as e:
         logger.error(f"Exception in run_bot: {e}", exc_info=True)        
 
 
-@app.websocket("/intelliconverse/tel:{phone_number}")
-async def genesys_websocket_endpoint(websocket: WebSocket, phone_number: str):
+# @app.websocket("/intelliconverse/tel:{phone_number}")
+@app.websocket("/intelliconverse/Call.Ani")
+# async def genesys_websocket_endpoint(websocket: WebSocket, phone_number: str):
+async def genesys_websocket_endpoint(websocket: WebSocket):
     """
     WebSocket endpoint for Genesys AudioHook connections
     
@@ -132,7 +133,8 @@ async def genesys_websocket_endpoint(websocket: WebSocket, phone_number: str):
         websocket: Incoming WebSocket connection
         phone_number: Phone number from URL path
     """
-    logger.info(f"Genesys WebSocket connection initiated for phone number: {phone_number}")
+    # logger.info(f"Genesys WebSocket connection initiated for phone number: {phone_number}")
+    logger.info(f"Genesys WebSocket connection initiated for phone number")
     ws_server = WebSocketServer()
     await ws_server.handle_websocket(websocket)
 

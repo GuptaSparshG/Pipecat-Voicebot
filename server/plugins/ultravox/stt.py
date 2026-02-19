@@ -2170,7 +2170,8 @@ class UltravoxSTTService(AIService):
                         # "faq_lookup": "Let me check",
                         "search_flights": "fetching details",
                     }
-                    tts_msg = tts_messages.get(function_name, "Just a moment.")
+                    # tts_msg = tts_messages.get(function_name, "Just a moment.")
+                    tts_msg = tts_messages.get(function_name, "")
                     yield TTSSpeakFrame(tts_msg)
                     ############## FILLER  WORDS TTS MESSAGE BEFORE TOOL CALL ################
 

@@ -189,6 +189,14 @@ class WebsocketClientApp {
       this.log('Connecting to bot...');
       await this.pcClient.startBotAndConnect({
         // The baseURL and endpoint of your bot server that the client will connect to
+        // ws://localhost:7860/ws?email=your@email.com&phone_no=+1234567890
+
+        // endpoint: 'http://localhost:7860/ws?email=Manish.pathak@whilter.ai&phone_no=+910123456789',
+        // endpoint: 'http://localhost:7860/ws?phone_no=+1234567890'
+        // endpoint: 'http://localhost:7860/pipecat-ws?phone_no=+917007998199'
+
+        // endpoint: 'http://localhost:7860/ws?phone_no=+917007998199',
+        // http://localhost:7860/pipecat-ws?phone_no=+917007998199
         endpoint: 'http://localhost:7860/connect',
       });
 

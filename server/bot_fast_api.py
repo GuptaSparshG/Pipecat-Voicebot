@@ -1409,12 +1409,12 @@ async def run_bot_rtvi(websocket_client):
         tools,
     )
     context_aggregator = llm.create_context_aggregator(context)
-    rtvi = RTVIProcessor(config=RTVIConfig(config=[]))
+    # rtvi = RTVIProcessor(config=RTVIConfig(config=[]))
 
     pipeline = Pipeline([
         ws_transport.input(),
         context_aggregator.user(),
-        rtvi,
+        # rtvi,
         llm,
         ws_transport.output(),
         context_aggregator.assistant(),
@@ -1423,12 +1423,17 @@ async def run_bot_rtvi(websocket_client):
     task = PipelineTask(
         pipeline,
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
-        observers=[RTVIObserver(rtvi)],
+        # observers=[RTVIObserver(rtvi)],
     )
 
-    @rtvi.event_handler("on_client_ready")
-    async def on_client_ready(rtvi):
-        await rtvi.set_bot_ready()
+    # @rtvi.event_handler("on_client_ready")
+    # async def on_client_ready(rtvi):
+    #     await rtvi.set_bot_ready()
+    #     await task.queue_frames([LLMRunFrame()])
+
+    @ws_transport.event_handler("on_client_connected")
+    async def on_client_connected(transport, client):
+        logger.info("Genesys client connected")
         await task.queue_frames([LLMRunFrame()])
 
     @ws_transport.event_handler("on_client_disconnected")

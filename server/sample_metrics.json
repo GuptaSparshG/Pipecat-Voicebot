@@ -1,0 +1,527 @@
+{
+  'auditCategory': 'voicebot_auth_key',
+  'metaMap': {
+    'room_name': '10fe6c99-02a',
+    'timestamp': '20260223_115012',
+    'pid': '',
+    'job_id': '',
+    'mobile_number': '',
+    'start_time': '2026-02-23 11:48:52',
+    'end_time': '2026-02-23 11:50:12',
+    'audio_file_path': '/10fe6c99-02a.ogg'
+  },
+  'modelMetrics': {
+    'total_turns': 7,
+    'pending_turns': 0,
+    'successful_api_logs': 0,
+    'total_stt_duration': 0.0,
+    'total_llm_duration': 13.28,
+    'total_tts_duration': 0.0,
+    'total_latency': 2.286,
+    'total_prompt_tokens': 10647,
+    'total_completion_tokens': 1326,
+    'total_tts_characters': 783
+  },
+  'transcript': [
+    {
+      'turn_number': '1',
+      'speech_id': 'd183c6b6-e721-49e1-a1a2-ab2431f47ed9',
+      'timestamp': '2026-02-23T11:49:07.353255',
+      'user_input': {
+        'text': 'करफे मुझे बता है गेंडर वेडिलाइन्स क्या है',
+        'stt_duration': 0.0,
+        'stt_audio_duration': 0.0,
+        'stt_transcription': 'करफे मुझे बता है गेंडर वेडिलाइन्स क्या है'
+      },
+      'llm_processing': {
+        'response': 'ज़र ूर ,',
+        'ttft': 0.296,
+        'duration': 0.495,
+        'prompt_tokens': 1002,
+        'completion_tokens': 36,
+        'prompt_cached_tokens': 0,
+        'total_tokens': 1038,
+        'tokens_per_second': 0.0
+      },
+      'tts_output': {
+        'synthesized_text': 'ज़र ूर ,',
+        'ttfb': 0.0,
+        'duration': 0.0,
+        'audio_duration': 0.0,
+        'characters_count': 8
+      },
+      'performance': {
+        'total_latency': 0.296
+      },
+      'tool_calls': [
+        
+      ]
+    },
+    {
+      'turn_number': '2',
+      'speech_id': '5a48dc83-790d-4a7b-a653-b9af9f66dc01',
+      'timestamp': '2026-02-23T11:49:13.892286',
+      'user_input': {
+        'text': 'Gracias.',
+        'stt_duration': 0.0,
+        'stt_audio_duration': 0.0,
+        'stt_transcription': 'Gracias.'
+      },
+      'llm_processing': {
+        'response': 'ज़र ूर ,  मैं  आपकी  मदद  कर ता  हूँ ।  कृ प या  बत ाएं  कि  आप  कौन - सी  उड़ ान  क ी  जानकारी  चाहते  हैं — क्या  आप  फ्ल ाइट  ब ुक  करना  चाहते  हैं ,  फ्ल ाइट  स्ट ेट स  च ेक  कर ना  चाहते  हैं ,  या  किसी  और  चीज ़  के  बा रे  में  पूछ ना  चाहते  हैं ?',
+        'ttft': 0.381,
+        'duration': 3.172,
+        'prompt_tokens': 1031,
+        'completion_tokens': 327,
+        'prompt_cached_tokens': 0,
+        'total_tokens': 1358,
+        'tokens_per_second': 0.0
+      },
+      'tts_output': {
+        'synthesized_text': 'ज़र ूर ,  मैं  आपकी  मदद  कर ता  हूँ ।  कृ प या  बत ाएं  कि  आप  कौन - सी  उड़ ान  क ी  जानकारी  चाहते  हैं — क्या  आप  फ्ल ाइट  ब ुक  करना  चाहते  हैं ,  फ्ल ाइट  स्ट ेट स  च ेक  कर ना  चाहते  हैं ,  या  किसी  और  चीज ़  के  बा रे  में  पूछ ना  चाहते  हैं ?',
+        'ttfb': 0.0,
+        'duration': 0.0,
+        'audio_duration': 0.0,
+        'characters_count': 258
+      },
+      'performance': {
+        'total_latency': 0.381
+      },
+      'tool_calls': [
+        
+      ]
+    },
+    {
+      'turn_number': '3',
+      'speech_id': '2cbcede7-56e6-411f-8770-9e249495bbc4',
+      'timestamp': '2026-02-23T11:49:29.212967',
+      'user_input': {
+        'text': 'Mind around my phone, which I just did.',
+        'stt_duration': 0.0,
+        'stt_audio_duration': 0.0,
+        'stt_transcription': 'Mind around my phone, which I just did.'
+      },
+      'llm_processing': {
+        'response': 'को ई  बात  नहीं ,  आप  मुझे  अपनी  उड़ ान  की  जानकारी  बता  दी ज िए ।  क्या  आपके  पास  P NR  नंबर  और  आख िरी  नाम  तैयार  है ?  मैं  आपको  तुरंत  फ्ल ाइट  स्ट ेट स  बता  सकता  हूँ ।',
+        'ttft': 0.449,
+        'duration': 2.994,
+        'prompt_tokens': 1386,
+        'completion_tokens': 312,
+        'prompt_cached_tokens': 0,
+        'total_tokens': 1698,
+        'tokens_per_second': 0.0
+      },
+      'tts_output': {
+        'synthesized_text': 'को ई  बात  नहीं ,  आप  मुझे  अपनी  उड़ ान  की  जानकारी  बता  दी ज िए ।  क्या  आपके  पास  P NR  नंबर  और  आख िरी  नाम  तैयार  है ?  मैं  आपको  तुरंत  फ्ल ाइट  स्ट ेट स  बता  सकता  हूँ ।',
+        'ttfb': 0.0,
+        'duration': 0.0,
+        'audio_duration': 0.0,
+        'characters_count': 184
+      },
+      'performance': {
+        'total_latency': 0.449
+      },
+      'tool_calls': [
+        
+      ]
+    },
+    {
+      'turn_number': '4',
+      'speech_id': '15f6e485-d886-4404-9d5c-d34dd15f0b5a',
+      'timestamp': '2026-02-23T11:49:38.309085',
+      'user_input': {
+        'text': 'Thank you.',
+        'stt_duration': 0.0,
+        'stt_audio_duration': 0.0,
+        'stt_transcription': 'Thank you.'
+      },
+      'llm_processing': {
+        'response': 'ठ ीक  है ,  कृ प या  म ुझे  आपका  P NR  नंबर  और  आपके  सर ने म  की  जानकारी  दें ,  ताकि  मैं  आपके  लिए  फ्ल ाइट  स्ट ेट स  देख  सक ूँ ।',
+        'ttft': 0.34,
+        'duration': 2.069,
+        'prompt_tokens': 1571,
+        'completion_tokens': 200,
+        'prompt_cached_tokens': 0,
+        'total_tokens': 1771,
+        'tokens_per_second': 0.0
+      },
+      'tts_output': {
+        'synthesized_text': 'ठ ीक  है ,  कृ प या  म ुझे  आपका  P NR  नंबर  और  आपके  सर ने म  की  जानकारी  दें ,  ताकि  मैं  आपके  लिए  फ्ल ाइट  स्ट ेट स  देख  सक ूँ ।',
+        'ttfb': 0.0,
+        'duration': 0.0,
+        'audio_duration': 0.0,
+        'characters_count': 138
+      },
+      'performance': {
+        'total_latency': 0.34
+      },
+      'tool_calls': [
+        
+      ]
+    },
+    {
+      'turn_number': '5',
+      'speech_id': '4a4fe0a0-2eb4-48c4-b7e5-1453ba346175',
+      'timestamp': '2026-02-23T11:49:48.620702',
+      'user_input': {
+        'text': "Needless to say, I'm a man.",
+        'stt_duration': 0.0,
+        'stt_audio_duration': 0.0,
+        'stt_transcription': "Needless to say, I'm a man."
+      },
+      'llm_processing': {
+        'response': 'को ई  बात  नहीं ,  बिना  सर ने म  क',
+        'ttft': 0.416,
+        'duration': 1.689,
+        'prompt_tokens': 1796,
+        'completion_tokens': 172,
+        'prompt_cached_tokens': 0,
+        'total_tokens': 1968,
+        'tokens_per_second': 0.0
+      },
+      'tts_output': {
+        'synthesized_text': 'को ई  बात  नहीं ,  बिना  सर ने म  क',
+        'ttfb': 0.0,
+        'duration': 0.0,
+        'audio_duration': 0.0,
+        'characters_count': 35
+      },
+      'performance': {
+        'total_latency': 0.416
+      },
+      'tool_calls': [
+        
+      ]
+    },
+    {
+      'turn_number': '6',
+      'speech_id': '0a8a8e34-0d8b-4507-932c-0bf6f2beb772',
+      'timestamp': '2026-02-23T11:49:51.342913',
+      'user_input': {
+        'text': 'All right.',
+        'stt_duration': 0.0,
+        'stt_audio_duration': 0.0,
+        'stt_transcription': 'All right.'
+      },
+      'llm_processing': {
+        'response': 'को ई  बात  नहीं ,  आप  जब  भी  तैयार  हों ,  मुझे  अपना  P NR  नंबर  और  सर ने म  बता  दी ज िए ,  मैं  तब  तुर ं त  आपकी  फ्ल ाइट  की  जानकारी  निकाल  दू ँ गा ।',
+        'ttft': 0.404,
+        'duration': 2.26,
+        'prompt_tokens': 1847,
+        'completion_tokens': 243,
+        'prompt_cached_tokens': 0,
+        'total_tokens': 2090,
+        'tokens_per_second': 0.0
+      },
+      'tts_output': {
+        'synthesized_text': 'को ई  बात  नहीं ,  आप  जब  भी  तैयार  हों ,  मुझे  अपना  P NR  नंबर  और  सर ने म  बता  दी ज िए ,  मैं  तब  तुर ं त  आपकी  फ्ल ाइट  की  जानकारी  निकाल  दू ँ गा ।',
+        'ttfb': 0.0,
+        'duration': 0.0,
+        'audio_duration': 0.0,
+        'characters_count': 160
+      },
+      'performance': {
+        'total_latency': 0.404
+      },
+      'tool_calls': [
+        
+      ]
+    },
+    {
+      'turn_number': '7',
+      'speech_id': '50092014-b37b-462f-a554-3c93e0b82fed',
+      'timestamp': '2026-02-23T11:50:02.141558',
+      'user_input': {
+        'text': 'My piano number is XM120 and surname is Sharma',
+        'stt_duration': 0.0,
+        'stt_audio_duration': 0.0,
+        'stt_transcription': 'My piano number is XM120 and surname is Sharma'
+      },
+      'llm_processing': {
+        'response': '',
+        'ttft': 0.0,
+        'duration': 0.601,
+        'prompt_tokens': 2014,
+        'completion_tokens': 36,
+        'prompt_cached_tokens': 0,
+        'total_tokens': 2050,
+        'tokens_per_second': 0.0
+      },
+      'tts_output': {
+        'synthesized_text': '',
+        'ttfb': 0.0,
+        'duration': 0.0,
+        'audio_duration': 0.0,
+        'characters_count': 0
+      },
+      'performance': {
+        'total_latency': 0.0
+      },
+      'tool_calls': [
+        {
+          'function_name': 'get_flight_status',
+          'arguments': '{"pnr": "6M120", "surname": "Sharma"}',
+          'result': '{\'error\': "HTTPSConnectionPool(host=\'intelliconverse.aionos.co\', port=443): Max retries exceeded with url: /data/api/v1/status/flight-status?pnr=6M120&surname=Sharma (Caused by ConnectTimeoutError(<HTTPSConnection(host=\'intelliconverse.aionos.co\', port=443) at 0x71024c4a5c50>, \'Connection to intelliconverse.aionos.co timed out. (connect timeout=10)\'))"}',
+          'timestamp': '2026-02-23T11:50:12.311206'
+        }
+      ]
+    }
+  ],
+  'turn_metrics': {
+    'total_turns': 7,
+    'turns': [
+      {
+        'turn_number': 1,
+        'speech_id': 'd183c6b6-e721-49e1-a1a2-ab2431f47ed9',
+        'stt': {
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'transcription': 'करफे मुझे बता है गेंडर वेडिलाइन्स क्या है'
+        },
+        'llm': {
+          'ttft': 0.296,
+          'duration': 0.495,
+          'prompt_tokens': 1002,
+          'completion_tokens': 36,
+          'prompt_cached_tokens': 0,
+          'total_tokens': 1038,
+          'tokens_per_second': 0.0,
+          'response': 'ज़र ूर ,'
+        },
+        'tts': {
+          'ttfb': 0.0,
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'characters_count': 8
+        },
+        'total_latency': 0.296,
+        'tool_calls': [
+          
+        ]
+      },
+      {
+        'turn_number': 2,
+        'speech_id': '5a48dc83-790d-4a7b-a653-b9af9f66dc01',
+        'stt': {
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'transcription': 'Gracias.'
+        },
+        'llm': {
+          'ttft': 0.381,
+          'duration': 3.172,
+          'prompt_tokens': 1031,
+          'completion_tokens': 327,
+          'prompt_cached_tokens': 0,
+          'total_tokens': 1358,
+          'tokens_per_second': 0.0,
+          'response': 'ज़र ूर ,  मैं  आपकी  मदद  कर ता  हूँ ।  कृ प या  बत ाएं  कि  आप  कौन - सी  उड़ ान  क ी  जानकारी  चाहते  हैं — क्या  आप  फ्ल ाइट  ब ुक  करना  चाहते  हैं ,  फ्ल ाइट  स्ट ेट स  च ेक  कर ना  चाहते  हैं ,  या  किसी  और  चीज ़  के  बा रे  में  पूछ ना  चाहते  हैं ?'
+        },
+        'tts': {
+          'ttfb': 0.0,
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'characters_count': 258
+        },
+        'total_latency': 0.381,
+        'tool_calls': [
+          
+        ]
+      },
+      {
+        'turn_number': 3,
+        'speech_id': '2cbcede7-56e6-411f-8770-9e249495bbc4',
+        'stt': {
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'transcription': 'Mind around my phone, which I just did.'
+        },
+        'llm': {
+          'ttft': 0.449,
+          'duration': 2.994,
+          'prompt_tokens': 1386,
+          'completion_tokens': 312,
+          'prompt_cached_tokens': 0,
+          'total_tokens': 1698,
+          'tokens_per_second': 0.0,
+          'response': 'को ई  बात  नहीं ,  आप  मुझे  अपनी  उड़ ान  की  जानकारी  बता  दी ज िए ।  क्या  आपके  पास  P NR  नंबर  और  आख िरी  नाम  तैयार  है ?  मैं  आपको  तुरंत  फ्ल ाइट  स्ट ेट स  बता  सकता  हूँ ।'
+        },
+        'tts': {
+          'ttfb': 0.0,
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'characters_count': 184
+        },
+        'total_latency': 0.449,
+        'tool_calls': [
+          
+        ]
+      },
+      {
+        'turn_number': 4,
+        'speech_id': '15f6e485-d886-4404-9d5c-d34dd15f0b5a',
+        'stt': {
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'transcription': 'Thank you.'
+        },
+        'llm': {
+          'ttft': 0.34,
+          'duration': 2.069,
+          'prompt_tokens': 1571,
+          'completion_tokens': 200,
+          'prompt_cached_tokens': 0,
+          'total_tokens': 1771,
+          'tokens_per_second': 0.0,
+          'response': 'ठ ीक  है ,  कृ प या  म ुझे  आपका  P NR  नंबर  और  आपके  सर ने म  की  जानकारी  दें ,  ताकि  मैं  आपके  लिए  फ्ल ाइट  स्ट ेट स  देख  सक ूँ ।'
+        },
+        'tts': {
+          'ttfb': 0.0,
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'characters_count': 138
+        },
+        'total_latency': 0.34,
+        'tool_calls': [
+          
+        ]
+      },
+      {
+        'turn_number': 5,
+        'speech_id': '4a4fe0a0-2eb4-48c4-b7e5-1453ba346175',
+        'stt': {
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'transcription': "Needless to say, I'm a man."
+        },
+        'llm': {
+          'ttft': 0.416,
+          'duration': 1.689,
+          'prompt_tokens': 1796,
+          'completion_tokens': 172,
+          'prompt_cached_tokens': 0,
+          'total_tokens': 1968,
+          'tokens_per_second': 0.0,
+          'response': 'को ई  बात  नहीं ,  बिना  सर ने म  क'
+        },
+        'tts': {
+          'ttfb': 0.0,
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'characters_count': 35
+        },
+        'total_latency': 0.416,
+        'tool_calls': [
+          
+        ]
+      },
+      {
+        'turn_number': 6,
+        'speech_id': '0a8a8e34-0d8b-4507-932c-0bf6f2beb772',
+        'stt': {
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'transcription': 'All right.'
+        },
+        'llm': {
+          'ttft': 0.404,
+          'duration': 2.26,
+          'prompt_tokens': 1847,
+          'completion_tokens': 243,
+          'prompt_cached_tokens': 0,
+          'total_tokens': 2090,
+          'tokens_per_second': 0.0,
+          'response': 'को ई  बात  नहीं ,  आप  जब  भी  तैयार  हों ,  मुझे  अपना  P NR  नंबर  और  सर ने म  बता  दी ज िए ,  मैं  तब  तुर ं त  आपकी  फ्ल ाइट  की  जानकारी  निकाल  दू ँ गा ।'
+        },
+        'tts': {
+          'ttfb': 0.0,
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'characters_count': 160
+        },
+        'total_latency': 0.404,
+        'tool_calls': [
+          
+        ]
+      },
+      {
+        'turn_number': 7,
+        'speech_id': '50092014-b37b-462f-a554-3c93e0b82fed',
+        'stt': {
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'transcription': 'My piano number is XM120 and surname is Sharma'
+        },
+        'llm': {
+          'ttft': 0.0,
+          'duration': 0.601,
+          'prompt_tokens': 2014,
+          'completion_tokens': 36,
+          'prompt_cached_tokens': 0,
+          'total_tokens': 2050,
+          'tokens_per_second': 0.0,
+          'response': ''
+        },
+        'tts': {
+          'ttfb': 0.0,
+          'duration': 0.0,
+          'audio_duration': 0.0,
+          'characters_count': 0
+        },
+        'total_latency': 0.0,
+        'tool_calls': [
+          {
+            'function_name': 'get_flight_status',
+            'arguments': '{"pnr": "6M120", "surname": "Sharma"}',
+            'result': '{\'error\': "HTTPSConnectionPool(host=\'intelliconverse.aionos.co\', port=443): Max retries exceeded with url: /data/api/v1/status/flight-status?pnr=6M120&surname=Sharma (Caused by ConnectTimeoutError(<HTTPSConnection(host=\'intelliconverse.aionos.co\', port=443) at 0x71024c4a5c50>, \'Connection to intelliconverse.aionos.co timed out. (connect timeout=10)\'))"}',
+            'timestamp': '2026-02-23T11:50:12.311206'
+          }
+        ]
+      }
+    ]
+  },
+  'simple_transcript': [
+    {
+      'user': 'करफे मुझे बता है गेंडर वेडिलाइन्स क्या है',
+      'assistant': 'ज़र ूर ,',
+      'timestamp': '2026-02-23T11:49:07.353255'
+    },
+    {
+      'user': 'Gracias.',
+      'assistant': 'ज़र ूर ,  मैं  आपकी  मदद  कर ता  हूँ ।  कृ प या  बत ाएं  कि  आप  कौन - सी  उड़ ान  क ी  जानकारी  चाहते  हैं — क्या  आप  फ्ल ाइट  ब ुक  करना  चाहते  हैं ,  फ्ल ाइट  स्ट ेट स  च ेक  कर ना  चाहते  हैं ,  या  किसी  और  चीज ़  के  बा रे  में  पूछ ना  चाहते  हैं ?',
+      'timestamp': '2026-02-23T11:49:13.892286'
+    },
+    {
+      'user': 'Mind around my phone, which I just did.',
+      'assistant': 'को ई  बात  नहीं ,  आप  मुझे  अपनी  उड़ ान  की  जानकारी  बता  दी ज िए ।  क्या  आपके  पास  P NR  नंबर  और  आख िरी  नाम  तैयार  है ?  मैं  आपको  तुरंत  फ्ल ाइट  स्ट ेट स  बता  सकता  हूँ ।',
+      'timestamp': '2026-02-23T11:49:29.212967'
+    },
+    {
+      'user': 'Thank you.',
+      'assistant': 'ठ ीक  है ,  कृ प या  म ुझे  आपका  P NR  नंबर  और  आपके  सर ने म  की  जानकारी  दें ,  ताकि  मैं  आपके  लिए  फ्ल ाइट  स्ट ेट स  देख  सक ूँ ।',
+      'timestamp': '2026-02-23T11:49:38.309085'
+    },
+    {
+      'user': "Needless to say, I'm a man.",
+      'assistant': 'को ई  बात  नहीं ,  बिना  सर ने म  क',
+      'timestamp': '2026-02-23T11:49:48.620702'
+    },
+    {
+      'user': 'All right.',
+      'assistant': 'को ई  बात  नहीं ,  आप  जब  भी  तैयार  हों ,  मुझे  अपना  P NR  नंबर  और  सर ने म  बता  दी ज िए ,  मैं  तब  तुर ं त  आपकी  फ्ल ाइट  की  जानकारी  निकाल  दू ँ गा ।',
+      'timestamp': '2026-02-23T11:49:51.342913'
+    },
+    {
+      'user': 'My piano number is XM120 and surname is Sharma',
+      'assistant': '',
+      'timestamp': '2026-02-23T11:50:02.141558'
+    }
+  ],
+  'createdBy': 'indigo-agent-service',
+  'description': 'Pipecat voice session log',
+  'message': 'call is successfull',
+  'entity': 'SSE',
+  'sentBy': 'voicebot-indigo-agent',
+  'orgId': 'Whilter-voicebot',
+  'eventType': 'VOICEBOT_CONV'
+}

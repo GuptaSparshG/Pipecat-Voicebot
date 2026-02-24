@@ -1051,19 +1051,58 @@ def build_tool_handler(tool_name: str, tool_def: dict):
     return handler
 
 
+########### This function make transfer without sending Intent #############
+
+# def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer):
+#     async def transfer_to_agent(params: FunctionCallParams):
+#         reason = params.arguments.get("reason", "Customer requested a human agent")
+#         logger.info(f"[transfer_to_agent] reason='{reason}'")
+#         await params.result_callback({"status": "transfer_initiated", "reason": reason})
+#         await asyncio.sleep(6)
+#         disconnect_msg = serializer.create_disconnect_message(reason="completed", action="transfer", info=reason)
+#         try:
+#             await websocket_client.send_text(json.dumps(disconnect_msg))
+#         except Exception as e:
+#             logger.error(f"[transfer_to_agent] Failed: {e}")
+
+#     return transfer_to_agent
+
+
+
+############# MAKE Transfer while sending Intent ################
+
 def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer):
     async def transfer_to_agent(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Customer requested a human agent")
         logger.info(f"[transfer_to_agent] reason='{reason}'")
+
+        # Let the bot speak the farewell message first
         await params.result_callback({"status": "transfer_initiated", "reason": reason})
         await asyncio.sleep(6)
-        disconnect_msg = serializer.create_disconnect_message(reason="completed", action="transfer", info=reason)
+
+        # Set output variables — Genesys Architect flow reads these
+        output_vars = {
+            "convIntent": "FlightStatus",
+            "transferReason": reason,
+        }
+        serializer.set_output_variables(output_vars)
+
+        # Send disconnect with output_variables so Architect can route
+        disconnect_msg = serializer.create_disconnect_message(
+            reason="completed",
+            action="transfer",
+            output_variables=output_vars,
+            info=reason,
+        )
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
+            logger.info(f"[transfer_to_agent] Disconnect sent with intent='FlightStatus'")
         except Exception as e:
             logger.error(f"[transfer_to_agent] Failed: {e}")
 
     return transfer_to_agent
+
+#######################################################################
 
 
 def build_uui_hex(data: dict, protocol_discriminator: str = "00") -> str:

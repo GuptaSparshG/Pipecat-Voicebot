@@ -13,4 +13,5 @@ venv/
 .DS_Store
 server/venv/*
 client/node_modules/*
+.python-version
 

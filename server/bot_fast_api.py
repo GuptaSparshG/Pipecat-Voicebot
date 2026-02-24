@@ -1082,8 +1082,8 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {
-            "intent": "FlightStatus",
-            "reason": reason,
+            "convIntent": "FlightStatus",
+            "transferReason": reason,
         }
         serializer.set_output_variables(output_vars)
 

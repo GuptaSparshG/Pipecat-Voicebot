@@ -425,7 +425,8 @@ async def genesys_endpoint(websocket: WebSocket):
 
 
 # ✅ GENESYS also connects here (old URL kept for compatibility)
-@app.websocket("/intelliconverse/Call.Ani")
+@app.websocket("/intelliconverse/tel:{phone_number}")
+# @app.websocket("/intelliconverse/Call.Ani")
 async def genesys_audiohook_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("Genesys connected via /intelliconverse/Call.Ani")

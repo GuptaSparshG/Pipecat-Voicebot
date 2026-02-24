@@ -1136,12 +1136,20 @@ class MetricsCollector(FrameProcessor):
 # BOT ENTRYPOINTS
 ########################
 
-async def run_bot_rtvi(websocket_client):
-    """For the pipecat web client (RTVI + Protobuf)"""
+async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
+    """For the pipecat web client (RTVI + Protobuf)
+    
+    Args:
+        websocket_client: The WebSocket connection from the client
+        mobile_number: Optional mobile number from the client for tracking
+    """
 
     session_id = str(uuid.uuid4())[:12]
     start_time = datetime.now()
     turn_tracker = TurnTracker()
+    
+    if mobile_number:
+        logger.info(f"Session {session_id} started for mobile: {mobile_number}")
 
     system_prompt = load_system_prompt()
     tools_list = load_tool_schema()
@@ -1243,6 +1251,7 @@ async def run_bot_rtvi(websocket_client):
                 session_id=session_id,
                 start_time=start_time,
                 end_time=datetime.now(),
+                phone_no=mobile_number,
             )
             logger.info(f"📊 Session log result: {result}")
         except Exception:
@@ -1253,12 +1262,20 @@ async def run_bot_rtvi(websocket_client):
     await runner.run(task)
 
 
-async def run_bot(websocket_client):
-    """For Genesys AudioHook"""
+async def run_bot(websocket_client, phone_number: str = ""):
+    """For Genesys AudioHook
+    
+    Args:
+        websocket_client: The WebSocket connection from Genesys
+        phone_number: Optional phone number from URL path parameter or query string for tracking
+    """
 
     session_id = str(uuid.uuid4())[:12]
     start_time = datetime.now()
     turn_tracker = TurnTracker()
+    
+    if phone_number:
+        logger.info(f"Session {session_id} started for phone: {phone_number}")
 
     system_prompt = load_system_prompt()
     tools_list = load_tool_schema()
@@ -1407,7 +1424,7 @@ async def run_bot(websocket_client):
             result = dump_session_logs(
                 turn_tracker=turn_tracker,
                 session_id=session_id,
-                phone_no="",
+                phone_no=phone_number,
                 start_time=start_time,
                 end_time=datetime.now(),
                 org_id="",

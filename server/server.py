@@ -399,38 +399,56 @@ async def bot_connect(request: Request) -> Dict[Any, Any]:
     # Use forwarded host (ngrok) if available, otherwise fallback to local
     host = request.headers.get("x-forwarded-host") or request.headers.get("host", f"{HOST}:{PORT}")
     proto = "wss" if request.headers.get("x-forwarded-proto") == "https" else "ws"
-    return {"ws_url": f"{proto}://{host}/ws"}
+    
+    # Extract mobileNumber from request body if provided
+    try:
+        body = await request.json()
+        mobile_number = body.get("mobileNumber", "")
+    except Exception:
+        print("No JSON body in /connect request, defaulting mobileNumber to empty string")
+        mobile_number = ""
+    
+    # Build WebSocket URL with mobileNumber as query parameter if provided
+    ws_url = f"{proto}://{host}/ws"
+    if mobile_number:
+        ws_url += f"?mobileNumber={mobile_number}"
+    
+    logger.info(f"Connect request - mobileNumber: {mobile_number}")
+    return {"ws_url": ws_url}
 
 
 # ✅ WEB UI connects here — RTVI + ProtobufSerializer (same as old working setup)
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
-    logger.info("Web UI connected via /ws")
+    # Extract mobileNumber from query parameters if provided
+    mobile_number = websocket.query_params.get("mobileNumber", "")
+    logger.info(f"Web UI connected via /ws - mobileNumber: {mobile_number}")
     try:
-        await run_bot_rtvi(websocket)
+        await run_bot_rtvi(websocket, mobile_number=mobile_number)
     except Exception as e:
         logger.error(f"Exception in run_bot_rtvi: {e}", exc_info=True)
 
 
-# ✅ GENESYS connects here — GenesysAudioHookSerializer
 @app.websocket("/genesys")
 async def genesys_endpoint(websocket: WebSocket):
     await websocket.accept()
-    logger.info("Genesys connected via /genesys")
+    # Extract phone_number from query parameters if provided
+    phone_number = websocket.query_params.get("phone_number", "")
+    logger.info(f"Genesys connected via /genesys - phone_number: {phone_number}")
     try:
-        await run_bot(websocket)
+        await run_bot(websocket, phone_number=phone_number)
     except Exception as e:
         logger.error(f"Exception in run_bot: {e}", exc_info=True)
 
 
 # ✅ GENESYS also connects here (old URL kept for compatibility)
-@app.websocket("/intelliconverse/Call.Ani")
-async def genesys_audiohook_endpoint(websocket: WebSocket):
+@app.websocket("/intelliconverse/tel:{phone_number}")
+async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
     await websocket.accept()
-    logger.info("Genesys connected via /intelliconverse/Call.Ani")
+    logger.info(f"Genesys connected via /intelliconverse/tel - phone_number: {phone_number}")
     try:
-        await run_bot(websocket)
+        await run_bot(websocket, phone_number=phone_number)
     except Exception as e:
         logger.error(f"Exception in run_bot: {e}", exc_info=True)
 

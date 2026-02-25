@@ -31,6 +31,9 @@ A Pipecat example demonstrating the simplest way to create a voice agent using `
 python server/server.py
 ```
 
+#### For Genesys
+ngrok start --all --config ngrok.yml
+
 ### 3️⃣ Connect Using a Custom Client App
 
 For client-side setup, refer to the:

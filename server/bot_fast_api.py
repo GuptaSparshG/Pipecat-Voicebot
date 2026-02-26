@@ -977,6 +977,15 @@ from metrics_tracker import TurnTracker
 from logs_payload import dump_session_logs
 from audio_upload_util import AudioUploader
 
+from pipecat_config import (
+    ConvIntent,
+    HUMAN_TRANSFER_TOOL_SCHEMA,
+    load_config_from_redis,
+    build_pipecat_tools_from_redis,
+    build_redis_tool_handler,
+    sanitize_tool_name,
+)
+
 load_dotenv(override=True)
 logger.remove(0)
 logger.add(sys.stderr, level="DEBUG")
@@ -1017,7 +1026,7 @@ def load_tool_definitions() -> dict:
 
 
 ########################
-# DYNAMIC TOOL HANDLER BUILDER
+# DYNAMIC TOOL HANDLER BUILDER  (file-based fallback, kept for reference)
 ########################
 def build_tool_handler(tool_name: str, tool_def: dict):
     tool_type = tool_def.get("type", "")
@@ -1074,7 +1083,15 @@ def build_tool_handler(tool_name: str, tool_def: dict):
 def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer):
     async def transfer_to_agent(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Customer requested a human agent")
-        logger.info(f"[transfer_to_agent] reason='{reason}'")
+        intent = params.arguments.get("intent", ConvIntent.FlightStatus.value)
+
+        # Validate intent against the enum; fall back to FlightStatus if unknown
+        valid_intents = {e.value for e in ConvIntent}
+        if intent not in valid_intents:
+            logger.warning(f"[transfer_to_agent] Unknown intent '{intent}', defaulting to FlightStatus")
+            intent = ConvIntent.FlightStatus.value
+
+        logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}'")
 
         # Let the bot speak the farewell message first
         await params.result_callback({"status": "transfer_initiated", "reason": reason})
@@ -1082,7 +1099,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {
-            "convIntent": "FlightStatus",
+            "convIntent": intent,
             "transferReason": reason,
         }
         serializer.set_output_variables(output_vars)
@@ -1096,7 +1113,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         )
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
-            logger.info(f"[transfer_to_agent] Disconnect sent with intent='FlightStatus'")
+            logger.info(f"[transfer_to_agent] Disconnect sent with intent='{intent}'")
         except Exception as e:
             logger.error(f"[transfer_to_agent] Failed: {e}")
 
@@ -1177,7 +1194,7 @@ class MetricsCollector(FrameProcessor):
 
 async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
     """For the pipecat web client (RTVI + Protobuf)
-    
+
     Args:
         websocket_client: The WebSocket connection from the client
         mobile_number: Optional mobile number from the client for tracking
@@ -1186,14 +1203,17 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
     session_id = str(uuid.uuid4())[:12]
     start_time = datetime.now()
     turn_tracker = TurnTracker()
-    
+
     if mobile_number:
         logger.info(f"Session {session_id} started for mobile: {mobile_number}")
 
-    system_prompt = load_system_prompt()
-    tools_list = load_tool_schema()
-    tool_defs = load_tool_definitions()
-    tools = build_tools_schema(tools_list)
+    # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
+    system_prompt, greeting_message, redis_tools = load_config_from_redis()
+
+    print(f"Loaded system prompt: {system_prompt[:100]}...")
+
+    tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
+    tools = ToolsSchema(standard_tools=function_schemas)
 
     ws_transport = FastAPIWebsocketTransport(
         websocket=websocket_client,
@@ -1218,16 +1238,15 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
         start_audio_paused=False,
     )
 
-    # Register wrapped tool handlers
-    for tool_name, tool_def in tool_defs.items():
-        if tool_def.get("type") == "transfer":
-            continue
-        handler = build_tool_handler(tool_name, tool_def)
-        if handler:
-            llm.register_function(tool_name, wrap_tool(handler, tool_name, turn_tracker))
+    # Register Redis tool handlers
+    for tool_name, tool_config in redis_tools.items():
+        s_name = sanitize_tool_name(tool_name)
+        handler = build_redis_tool_handler(tool_name, tool_config)
+        llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
 
+    initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
     context = OpenAILLMContext(
-        [{"role": "user", "content": "Say नमस्ते and introduce yourself as IndiGo Airlines Voice Assistant"}],
+        [{"role": "user", "content": initial_message}],
         tools,
     )
     context_aggregator = llm.create_context_aggregator(context)
@@ -1246,7 +1265,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
         metrics_collector,
         transcript.user(),
         ws_transport.output(),
-        audio_buffer,               # ← captures merged audio after transport output
+        audio_buffer,
         transcript.assistant(),
         context_aggregator.assistant(),
     ])
@@ -1256,7 +1275,6 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
     )
 
-    # ── Audio buffer event handler (merged audio only) ──
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
         logger.info(f"on_audio_data fired — {len(audio)} bytes")
@@ -1303,7 +1321,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
 
 async def run_bot(websocket_client, phone_number: str = ""):
     """For Genesys AudioHook
-    
+
     Args:
         websocket_client: The WebSocket connection from Genesys
         phone_number: Optional phone number from URL path parameter or query string for tracking
@@ -1312,14 +1330,25 @@ async def run_bot(websocket_client, phone_number: str = ""):
     session_id = str(uuid.uuid4())[:12]
     start_time = datetime.now()
     turn_tracker = TurnTracker()
-    
+
     if phone_number:
         logger.info(f"Session {session_id} started for phone: {phone_number}")
 
-    system_prompt = load_system_prompt()
-    tools_list = load_tool_schema()
-    tool_defs = load_tool_definitions()
-    tools = build_tools_schema(tools_list)
+    # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
+    system_prompt, greeting_message, redis_tools = load_config_from_redis()
+
+    # Build tool schemas from Redis tools
+    tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
+
+    # Add human transfer tool schema (file-based, not Redis)
+    tools_list.append(HUMAN_TRANSFER_TOOL_SCHEMA)
+    function_schemas.append(FunctionSchema(
+        name=HUMAN_TRANSFER_TOOL_SCHEMA["name"],
+        description=HUMAN_TRANSFER_TOOL_SCHEMA["description"],
+        properties=HUMAN_TRANSFER_TOOL_SCHEMA["parameters"]["properties"],
+        required=HUMAN_TRANSFER_TOOL_SCHEMA["parameters"]["required"],
+    ))
+    tools = ToolsSchema(standard_tools=function_schemas)
 
     genesys_serializer = GenesysAudioHookSerializer()
 
@@ -1338,13 +1367,6 @@ async def run_bot(websocket_client, phone_number: str = ""):
         tools=tools_list,
         instructions=system_prompt,
     )
-
-    # llm = AzureRealtimeBetaLLMService(
-    #     api_key=os.getenv("AZURE_REALTIME_API_KEY"),
-    #     base_url=os.getenv("AZURE_REALTIME_BASE_URL"),
-    #     session_properties=session_properties,
-    #     start_audio_paused=False,
-    # )
 
     turn_detection = TurnDetection(
         type="server_vad",
@@ -1366,17 +1388,19 @@ async def run_bot(websocket_client, phone_number: str = ""):
         temperature=0.8,
     )
 
-    # Register wrapped tool handlers
-    for tool_name, tool_def in tool_defs.items():
-        if tool_def.get("type") == "transfer":
-            handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
-        else:
-            handler = build_tool_handler(tool_name, tool_def)
-        if handler:
-            llm.register_function(tool_name, wrap_tool(handler, tool_name, turn_tracker))
+    # Register Redis tool handlers
+    for tool_name, tool_config in redis_tools.items():
+        s_name = sanitize_tool_name(tool_name)
+        handler = build_redis_tool_handler(tool_name, tool_config)
+        llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
 
+    # Register human transfer handler (file-based, not Redis)
+    transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
+    llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
+
+    initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
     context = OpenAILLMContext(
-        [{"role": "user", "content": "Say नमस्ते and introduce yourself as IndiGo Airlines Voice Assistant"}],
+        [{"role": "user", "content": initial_message}],
         tools,
     )
     context_aggregator = llm.create_context_aggregator(context)
@@ -1395,7 +1419,7 @@ async def run_bot(websocket_client, phone_number: str = ""):
         metrics_collector,
         transcript.user(),
         ws_transport.output(),
-        audio_buffer,               # ← captures merged audio after transport output
+        audio_buffer,
         transcript.assistant(),
         context_aggregator.assistant(),
     ])
@@ -1405,14 +1429,6 @@ async def run_bot(websocket_client, phone_number: str = ""):
         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
     )
 
-    # ── Audio buffer event handler (merged audio only) ──
-    # @audio_buffer.event_handler("on_audio_data")
-    # async def on_audio_data(buffer, audio, sample_rate, num_channels):
-    #     logger.info(f"on_audio_data fired — {len(audio)} bytes")
-    #     await audio_uploader.upload_audio_wav_to_s3(audio, sample_rate, num_channels)
-
-
-#######
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
         duration_secs = len(audio) / (sample_rate * num_channels * 2)
@@ -1422,21 +1438,7 @@ async def run_bot(websocket_client, phone_number: str = ""):
             f"duration={duration_secs:.2f}s"
         )
         await audio_uploader.upload_audio_wav_to_s3(audio, sample_rate, num_channels)
-########
 
-###### WORKING ON THIS PART
-    # @audio_buffer.event_handler("on_track_audio_data")
-    # async def on_track_audio_data(buffer, user_audio, bot_audio, sample_rate, num_channels):
-    #     user_dur = len(user_audio) / (sample_rate * num_channels * 2)
-    #     bot_dur = len(bot_audio) / (sample_rate * num_channels * 2)
-    #     logger.info(
-    #         f"on_track_audio_data — sample_rate={sample_rate}, channels={num_channels}, "
-    #         f"user={len(user_audio)} bytes ({user_dur:.2f}s), "
-    #         f"bot={len(bot_audio)} bytes ({bot_dur:.2f}s)"
-    #     )
-    #     print(f"on_track_audio_data — sample_rate={sample_rate}, channels={num_channels}, ")
-    #     await audio_uploader.upload_audio_wav_to_s3(user_audio, sample_rate, num_channels)
-#######
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
         for msg in frame.messages:

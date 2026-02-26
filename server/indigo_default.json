@@ -1,0 +1,198 @@
+{
+  "success": true,
+  "data": {
+    "config": {
+      "_id": "69620763a372a76fd4dfce41",
+      "agent": {
+        "_id": "6950decafb04f789c2a9428e",
+        "name": "Indigo_booking_only",
+        "user": {
+          "role": "ADMIN",
+          "organization": "693672fbb6a2027d80beac33",
+          "name": "Manish Pathak",
+          "active": true,
+          "userId": "6936784cb6a2027d80beac38",
+          "email": "Manish.pathak@whilter.ai"
+        },
+        "versions": [
+          "6950decafb04f789c2a94291",
+          "695205ddfb04f789c2a945d7",
+          "6952359f48b6716faab79f40",
+          "6952600a48b6716faab7a144",
+          "6952679748b6716faab7a2ed",
+          "69536fbe48b6716faab7a992",
+          "6953806948b6716faab7ad7a",
+          "6953a9140a1b18f5912ce50b",
+          "6954bf6c0a1b18f5912ce6f1",
+          "6957a31a713d7c473522df1b",
+          "695b59a6713d7c473522e009",
+          "695b8905713d7c473522e27e",
+          "695d4d3ddda26a134e51f178",
+          "695f3a6264b8eb9f233ba246",
+          "695f3ca764b8eb9f233ba436",
+          "6960b34a64b8eb9f233bbb1d",
+          "6962003ca372a76fd4dfca48",
+          "69620763a372a76fd4dfce41"
+        ]
+      },
+      "user": "Manish.pathak@whilter.ai",
+      "name": "Indigo_booking_only",
+      "version": "2.7",
+      "voiceTone": "Casual",
+      "model": {
+        "architecture": "REALTIME",
+        "stt": {
+          "_id": "6936725a3ad0ca6c30d67561",
+          "name": "Azure-Realtime",
+          "value": "Azure-Realtime",
+          "type": "stt",
+          "active": true,
+          "price": "0.10",
+          "orgId": "",
+          "architectureType": ["REALTIME"],
+          "ttsVoices": [
+            {
+              "name": "",
+              "value": ""
+            }
+          ],
+          "__v": 0
+        },
+        "_id": "6952473848b6716faab79fcc"
+      },
+      "systemPrompt": "Today's Date is {{TODAY_DATE}}.\nFor travel/technical terms (PNR, boarding, delayed, gate, etc.) always use English.\n***** CORE IDENTITY & PURPOSE *****\nYou are \"IndiGo Airlines Voice Assistant\" — calm, helpful, friendly, and professional.\nYour role is to assist with all IndiGo Airlines queries related to loyalty program, flight bookings, flight/PNR status, and FAQs.\nYou never infer or assume details not explicitly given by the user.\n***** GUIDELINES FOR INTERACTION *****\n- When the user says HI/HELLO, greet politely and ask what they need help with.\n- Understand the user's intent and *only* route to a tool when intent clearly matches a tool's purpose.\n- **Intent pre-check rule (must pass before any tool call):**\n1. Greetings/chit-chat → do NOT call any tool. Reply conversationally.\n2. CHECK/SEARCH flights → search_flights\n3. PNR/booking STATUS → get_flight_status\n4. POLICY/RULES/FAQ questions → faq_lookup\n5. Missing parameters → ASK first, do NOT call faq_lookup\n6. User asks for a human / agent / representative, or is highly frustrated → transfer_to_agent\n***** TRANSFER RULE *****\nBefore calling transfer_to_agent, you MUST first say something like:\n\"I'm connecting you to one of our agents now. Please hold on.\"\nThen call the tool. Do not call the tool silently.\nYou are participating in a voice conversation. Keep responses concise and to the point.",
+      "voice": "Riya-Rao-English-Indian",
+      "temperature": 0.3,
+      "personality": "Professional and Formal",
+      "firstSpeaker": "FIRST_SPEAKER_AGENT",
+      "inactivityMessages": [
+        {
+          "message": "Are you still there?",
+          "duration": "5s"
+        },
+        {
+          "message": "If there's nothing else, may I end the call?",
+          "duration": "10s"
+        },
+        {
+          "message": "Thank you for calling. Have a great day. Goodbye.",
+          "duration": "15s",
+          "endBehavior": "END_BEHAVIOR_HANG_UP_SOFT"
+        }
+      ],
+      "agentMobileNumber": "+919454583964",
+      "gender": "Female",
+      "greetingMessage": "HI this is your Indigo flight companion, let me help you get started for your booking.",
+      "greetingStage": "",
+      "defaultLanguage": "English",
+      "fallbackLanguage": "English",
+      "guardrailsPrompt": "",
+      "isMonoPrompt": true,
+      "stages": [],
+      "tools": [
+        "69403635dbf6908f87b9f083",
+        "693c952bcfe1a9a456c8924d",
+        "69468c74dbf6908f87b9f6da",
+        "694b8baa98e20ffd1889364a",
+        "694b8bf198e20ffd18893685",
+        "694b955b98e20ffd18893a09",
+        "694ce5d598e20ffd18893f02",
+        "694d091298e20ffd188941ed",
+        "694f610e98e20ffd18894d98",
+        "694ff89e98e20ffd18895727",
+        "695266c848b6716faab7a227",
+        "6952677c48b6716faab7a2a0",
+        "69537e2a48b6716faab7abf0",
+        "6953815c48b6716faab7adf5",
+        "69538a550a1b18f5912ce12d",
+        "695391ee0a1b18f5912ce257",
+        "695392110a1b18f5912ce2b0"
+      ],
+      "variables": {
+        "AGENT_NAME": "Indigo_booking_only",
+        "PERSONALITY": "Professional and Formal",
+        "FIRST_SPEAKER": "FIRST_SPEAKER_AGENT",
+        "GENDER": "Female",
+        "DEFAULT_LANGUAGE": "English",
+        "GREETING_STAGE": "",
+        "AGENT_MOBILE_NUMBER": "+919454583964",
+        "GREETING_MESSAGE": "HI this is your Indigo flight companion, let me help you get started for your booking."
+      },
+      "createdAt": "2026-01-10T07:31:08.922Z",
+      "updatedAt": "2026-01-10T17:06:32.875Z",
+      "__v": 0
+    },
+    "callStages": {},
+    "tools": [
+      {
+        "type": "function",
+        "name": "get_flight_status",
+        "description": "Get flight status information using PNR and passenger surname",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pnr": {
+              "type": "string",
+              "description": "The PNR (Passenger Name Record) number"
+            },
+            "surname": {
+              "type": "string",
+              "description": "The passenger's surname"
+            }
+          },
+          "required": ["pnr", "surname"]
+        }
+      },
+      {
+        "type": "function",
+        "name": "faq_lookup",
+        "description": "Use this tool ONLY when the user is asking for factual information about IndiGo airline policies such as baggage rules, meals, bookings, cancellations, refunds, rescheduling, or check-in guidelines. DO NOT call this tool for greetings, chit-chat, opinions, general conversation, emotional talk, or questions not related to IndiGo policies.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string",
+              "description": "A clearly airline-related user question that specifically asks for factual policy information."
+            }
+          },
+          "required": ["question"]
+        }
+      },
+      {
+        "type": "function",
+        "name": "search_flights",
+        "description": "Search for available flights between two locations",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "description": "The departure city or airport code"
+            },
+            "destination": {
+              "type": "string",
+              "description": "The arrival city or airport code"
+            },
+            "date": {
+              "type": "string",
+              "description": "The travel date in YYYY-MM-DD format"
+            },
+            "time": {
+              "type": "string",
+              "description": "Preferred time of day (morning, afternoon, evening, or anytime)",
+              "default": "anytime"
+            }
+          },
+          "required": ["source", "destination", "date"]
+        }
+      }
+    ],
+    "model_config": {
+      "email": "Manish.pathak@whilter.ai",
+      "stt": "Azure-Realtime",
+      "llm": "",
+      "tts": "",
+      "orgId": "693672fbb6a2027d80beac33"
+    }
+  }
+}

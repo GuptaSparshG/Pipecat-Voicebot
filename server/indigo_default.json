@@ -9,33 +9,13 @@
         "user": {
           "role": "ADMIN",
           "organization": "693672fbb6a2027d80beac33",
-          "name": "Manish Pathak",
+          "name": "Parminder Singh",
           "active": true,
           "userId": "6936784cb6a2027d80beac38",
-          "email": "Manish.pathak@whilter.ai"
-        },
-        "versions": [
-          "6950decafb04f789c2a94291",
-          "695205ddfb04f789c2a945d7",
-          "6952359f48b6716faab79f40",
-          "6952600a48b6716faab7a144",
-          "6952679748b6716faab7a2ed",
-          "69536fbe48b6716faab7a992",
-          "6953806948b6716faab7ad7a",
-          "6953a9140a1b18f5912ce50b",
-          "6954bf6c0a1b18f5912ce6f1",
-          "6957a31a713d7c473522df1b",
-          "695b59a6713d7c473522e009",
-          "695b8905713d7c473522e27e",
-          "695d4d3ddda26a134e51f178",
-          "695f3a6264b8eb9f233ba246",
-          "695f3ca764b8eb9f233ba436",
-          "6960b34a64b8eb9f233bbb1d",
-          "6962003ca372a76fd4dfca48",
-          "69620763a372a76fd4dfce41"
-        ]
+          "email": "parminder.singh@whilter.ai"
+        }
       },
-      "user": "Manish.pathak@whilter.ai",
+      "user": "parminder.singh@whilter.ai",
       "name": "Indigo_booking_only",
       "version": "2.7",
       "voiceTone": "Casual",
@@ -89,25 +69,7 @@
       "guardrailsPrompt": "",
       "isMonoPrompt": true,
       "stages": [],
-      "tools": [
-        "69403635dbf6908f87b9f083",
-        "693c952bcfe1a9a456c8924d",
-        "69468c74dbf6908f87b9f6da",
-        "694b8baa98e20ffd1889364a",
-        "694b8bf198e20ffd18893685",
-        "694b955b98e20ffd18893a09",
-        "694ce5d598e20ffd18893f02",
-        "694d091298e20ffd188941ed",
-        "694f610e98e20ffd18894d98",
-        "694ff89e98e20ffd18895727",
-        "695266c848b6716faab7a227",
-        "6952677c48b6716faab7a2a0",
-        "69537e2a48b6716faab7abf0",
-        "6953815c48b6716faab7adf5",
-        "69538a550a1b18f5912ce12d",
-        "695391ee0a1b18f5912ce257",
-        "695392110a1b18f5912ce2b0"
-      ],
+      
       "variables": {
         "AGENT_NAME": "Indigo_booking_only",
         "PERSONALITY": "Professional and Formal",
@@ -188,7 +150,7 @@
       }
     ],
     "model_config": {
-      "email": "Manish.pathak@whilter.ai",
+      "email": "parminder.singh@whilter.ai",
       "stt": "Azure-Realtime",
       "llm": "",
       "tts": "",

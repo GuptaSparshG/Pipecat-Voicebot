@@ -151,7 +151,7 @@
     ],
     "model_config": {
       "email": "parminder.singh@whilter.ai",
-      "stt": "Azure-Realtime",
+      "stt": "Azure-Voicelive",
       "llm": "",
       "tts": "",
       "orgId": "693672fbb6a2027d80beac33"

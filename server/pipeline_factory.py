@@ -39,6 +39,7 @@ _REALTIME_STT = frozenset({
     "openai-realtime",
     "gemini-live",
     "gemini-realtime",
+    "azure-voicelive",
 })
 
 
@@ -170,7 +171,12 @@ def _build_realtime_pipeline(
             ws_transport, system_prompt, tools_list, tools_schema,
             initial_message, voice, temperature, after_llm, after_out,
         )
-    # Default → Azure Realtime
+    if "voicelive" in stt_provider:
+        return _build_azure_voicelive(
+            ws_transport, system_prompt, tools_list, tools_schema,
+            initial_message, voice, temperature, after_llm, after_out,
+        )
+    # Default → Azure Realtime Beta
     return _build_azure_realtime(
         ws_transport, system_prompt, tools_list, tools_schema,
         initial_message, voice, temperature, after_llm, after_out,
@@ -285,6 +291,62 @@ def _build_gemini_realtime(
         + [ws_transport.output()]
         + after_out
         + [assistant_aggregator]
+    )
+    return pipeline, llm
+
+
+def _build_azure_voicelive(
+    ws_transport,
+    system_prompt: str,
+    tools_list: list,
+    tools_schema: ToolsSchema,
+    initial_message: str,
+    voice: str,
+    temperature: float,
+    after_llm: list,
+    after_out: list,
+) -> Tuple[Pipeline, Any]:
+    from azure.core.credentials import AzureKeyCredential
+    from azure_voicelive import (
+        AzureVoiceLiveLLMService,
+        AzureVoiceLiveVADParams,
+        InputParams,
+    )
+
+    llm = AzureVoiceLiveLLMService(
+        endpoint=os.getenv("AZURE_VOICELIVE_ENDPOINT", ""),
+        credential=AzureKeyCredential(os.getenv("AZURE_VOICELIVE_API_KEY", "")),
+        model=os.getenv("AZURE_VOICELIVE_MODEL", "gpt-4o"),
+        voice=os.getenv("AZURE_VOICELIVE_VOICE", voice),
+        instructions=system_prompt,
+        tools=tools_list,
+        params=InputParams(
+            echo_cancellation=True,
+            noise_reduction=True,
+            noise_reduction_type="azure_deep_noise_suppression",
+            enable_input_transcription=True,
+            vad=AzureVoiceLiveVADParams(
+                threshold=0.9,
+                prefix_padding_ms=300,
+                silence_duration_ms=500,
+            ),
+        ),
+        start_audio_paused=False,
+        temperature=temperature,
+    )
+
+    context = OpenAILLMContext(
+        [{"role": "user", "content": initial_message}],
+        tools_schema,
+    )
+    ctx = llm.create_context_aggregator(context)
+
+    pipeline = Pipeline(
+        [ws_transport.input(), ctx.user(), llm]
+        + after_llm
+        + [ws_transport.output()]
+        + after_out
+        + [ctx.assistant()]
     )
     return pipeline, llm
 

@@ -1,4 +1,4 @@
-pipecat-ai[silero,websocket,azure,noisereduce,openai]==0.0.102
+pipecat-ai[silero,websocket,azure,noisereduce,openai,google]==0.0.102
 pipecat-ai-flows==0.0.22
 fastapi==0.121.2
 uvicorn==0.38.0
@@ -7,3 +7,6 @@ requests==2.32.5
 python-dotenv==1.2.1
 loguru==0.7.3
 boto3==1.42.54
+redis==7.2.1
+httpx>=0.27.0
+aiohttp>=3.13.3

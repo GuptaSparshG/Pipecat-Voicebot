@@ -983,8 +983,10 @@ from pipecat_config import (
     load_config_from_redis,
     build_pipecat_tools_from_redis,
     build_redis_tool_handler,
+    build_sync_tool_dispatcher,
     sanitize_tool_name,
 )
+from pipeline_factory import build_pipeline_from_config
 
 load_dotenv(override=True)
 logger.remove(0)
@@ -1208,9 +1210,9 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
         logger.info(f"Session {session_id} started for mobile: {mobile_number}")
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
-    system_prompt, greeting_message, redis_tools = load_config_from_redis()
+    system_prompt, greeting_message, redis_tools, full_config = load_config_from_redis()
 
-    print(f"Loaded system prompt: {system_prompt[:100]}...")
+    logger.info(f"Loaded system prompt: {system_prompt[:100]}...")
 
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
     tools = ToolsSchema(standard_tools=function_schemas)
@@ -1225,32 +1227,6 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
         ),
     )
 
-    session_properties = SessionProperties(
-        input_audio_transcription=InputAudioTranscription(model="whisper-1"),
-        tools=tools_list,
-        instructions=system_prompt,
-    )
-
-    llm = AzureRealtimeBetaLLMService(
-        api_key=os.getenv("AZURE_REALTIME_API_KEY"),
-        base_url=os.getenv("AZURE_REALTIME_BASE_URL"),
-        session_properties=session_properties,
-        start_audio_paused=False,
-    )
-
-    # Register Redis tool handlers
-    for tool_name, tool_config in redis_tools.items():
-        s_name = sanitize_tool_name(tool_name)
-        handler = build_redis_tool_handler(tool_name, tool_config)
-        llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
-
-    initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
-    context = OpenAILLMContext(
-        [{"role": "user", "content": initial_message}],
-        tools,
-    )
-    context_aggregator = llm.create_context_aggregator(context)
-
     transcript = TranscriptProcessor()
     metrics_collector = MetricsCollector(turn_tracker=turn_tracker)
 
@@ -1258,17 +1234,31 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
     audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE)
     audio_uploader = AudioUploader(session_id, AUDIO_BUFFER_SIZE, S3_KEY_PREFIX)
 
-    pipeline = Pipeline([
-        ws_transport.input(),
-        context_aggregator.user(),
-        llm,
-        metrics_collector,
-        transcript.user(),
-        ws_transport.output(),
-        audio_buffer,
-        transcript.assistant(),
-        context_aggregator.assistant(),
-    ])
+    # Sync dispatcher for Ultravox; async handlers for realtime (registered below)
+    tool_dispatcher = build_sync_tool_dispatcher(redis_tools) if isinstance(redis_tools, dict) else None
+
+    initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
+    pipeline, llm = build_pipeline_from_config(
+        config=full_config,
+        ws_transport=ws_transport,
+        system_prompt=system_prompt,
+        tools_list=tools_list,
+        tools_schema=tools,
+        initial_message=initial_message,
+        after_llm_processors=[metrics_collector, transcript.user()],
+        after_output_processors=[audio_buffer, transcript.assistant()],
+        tool_dispatcher=tool_dispatcher,
+    )
+
+    # Register async tool handlers (realtime path only — Ultravox uses tool_dispatcher)
+    if hasattr(llm, "register_function"):
+        if isinstance(redis_tools, dict):
+            for tool_name, tool_config in redis_tools.items():
+                s_name = sanitize_tool_name(tool_name)
+                handler = build_redis_tool_handler(tool_name, tool_config)
+                llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
+        else:
+            logger.warning("[run_bot_rtvi] Tools loaded from default file — no HTTP handlers registered")
 
     task = PipelineTask(
         pipeline,
@@ -1335,12 +1325,10 @@ async def run_bot(websocket_client, phone_number: str = ""):
         logger.info(f"Session {session_id} started for phone: {phone_number}")
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
-    system_prompt, greeting_message, redis_tools = load_config_from_redis()
+    system_prompt, greeting_message, redis_tools, full_config = load_config_from_redis()
 
-    # Build tool schemas from Redis tools
+    # Build tool schemas — Redis tools + human transfer (file-based)
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
-
-    # Add human transfer tool schema (file-based, not Redis)
     tools_list.append(HUMAN_TRANSFER_TOOL_SCHEMA)
     function_schemas.append(FunctionSchema(
         name=HUMAN_TRANSFER_TOOL_SCHEMA["name"],
@@ -1362,49 +1350,6 @@ async def run_bot(websocket_client, phone_number: str = ""):
         ),
     )
 
-    session_properties = SessionProperties(
-        input_audio_transcription=InputAudioTranscription(model="whisper-1"),
-        tools=tools_list,
-        instructions=system_prompt,
-    )
-
-    turn_detection = TurnDetection(
-        type="server_vad",
-        threshold=0.9,
-        prefix_padding_ms=300,
-        silence_duration_ms=500,
-        create_response=True,
-        interrupt_response=True,
-    )
-
-    llm = AzureRealtimeBetaLLMService(
-        turn_detection=turn_detection,
-        input_audio_noise_reduction=InputAudioNoiseReduction(type="near_field"),
-        api_key=os.getenv("AZURE_REALTIME_API_KEY"),
-        base_url=os.getenv("AZURE_REALTIME_BASE_URL"),
-        voice=os.getenv("model_voice", "coral"),
-        session_properties=session_properties,
-        start_audio_paused=False,
-        temperature=0.8,
-    )
-
-    # Register Redis tool handlers
-    for tool_name, tool_config in redis_tools.items():
-        s_name = sanitize_tool_name(tool_name)
-        handler = build_redis_tool_handler(tool_name, tool_config)
-        llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
-
-    # Register human transfer handler (file-based, not Redis)
-    transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
-    llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
-
-    initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
-    context = OpenAILLMContext(
-        [{"role": "user", "content": initial_message}],
-        tools,
-    )
-    context_aggregator = llm.create_context_aggregator(context)
-
     transcript = TranscriptProcessor()
     metrics_collector = MetricsCollector(turn_tracker=turn_tracker)
 
@@ -1412,17 +1357,35 @@ async def run_bot(websocket_client, phone_number: str = ""):
     audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE)
     audio_uploader = AudioUploader(session_id, AUDIO_BUFFER_SIZE, S3_KEY_PREFIX)
 
-    pipeline = Pipeline([
-        ws_transport.input(),
-        context_aggregator.user(),
-        llm,
-        metrics_collector,
-        transcript.user(),
-        ws_transport.output(),
-        audio_buffer,
-        transcript.assistant(),
-        context_aggregator.assistant(),
-    ])
+    # Sync dispatcher for Ultravox; async handlers for realtime (registered below)
+    tool_dispatcher = build_sync_tool_dispatcher(redis_tools) if isinstance(redis_tools, dict) else None
+
+    initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
+    pipeline, llm = build_pipeline_from_config(
+        config=full_config,
+        ws_transport=ws_transport,
+        system_prompt=system_prompt,
+        tools_list=tools_list,
+        tools_schema=tools,
+        initial_message=initial_message,
+        after_llm_processors=[metrics_collector, transcript.user()],
+        after_output_processors=[audio_buffer, transcript.assistant()],
+        tool_dispatcher=tool_dispatcher,
+    )
+
+    # Register async tool handlers (realtime path only — Ultravox uses tool_dispatcher)
+    if hasattr(llm, "register_function"):
+        if isinstance(redis_tools, dict):
+            for tool_name, tool_config in redis_tools.items():
+                s_name = sanitize_tool_name(tool_name)
+                handler = build_redis_tool_handler(tool_name, tool_config)
+                llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
+        else:
+            logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
+
+        # Register human transfer handler (file-based — sends Genesys disconnect event)
+        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
+        llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
 
     task = PipelineTask(
         pipeline,

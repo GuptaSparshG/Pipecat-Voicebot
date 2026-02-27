@@ -120,17 +120,84 @@ def _extract_config(data: Dict[str, Any]) -> Tuple[str, str, Dict[str, Any]]:
     return system_prompt, greeting_message, tools_dict
 
 
-def load_config_from_redis() -> Tuple[Optional[str], Optional[str], Dict[str, Any]]:
-    """
-    Connect to Redis and load the agent config for the configured email key.
-    Falls back to indigo_default.json if Redis is unavailable or the key is missing.
+_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-    Environment variables used:
-        REDIS_HOST, REDIS_PORT (default 6379), REDIS_PASSWORD, REDIS_EMAIL_KEY
+
+def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, Any]]:
+    """
+    Load config from local files (CONFIG_SOURCE=file mode).
+
+      system_prompt.txt → systemPrompt (with {{TODAY_DATE}} substitution)
+      tool_schema.txt   → tools (OpenAI list format)
+
+    Returns the same 4-tuple as the Redis path so callers are identical.
+    The synthetic full_config targets Azure Realtime (same as the old hardcoded path).
+    Voice / temperature / language can be overridden via env vars.
+    """
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    # ── System prompt ──
+    prompt_path = os.path.join(_BASE_DIR, "system_prompt.txt")
+    try:
+        with open(prompt_path, "r", encoding="utf-8") as f:
+            system_prompt = f.read().replace("{{TODAY_DATE}}", today)
+        logger.info(f"[pipecat_config] Loaded system_prompt.txt ({len(system_prompt)} chars)")
+    except FileNotFoundError:
+        logger.error(f"[pipecat_config] system_prompt.txt not found at {prompt_path}")
+        system_prompt = ""
+
+    # ── Tool schema ──
+    schema_path = os.path.join(_BASE_DIR, "tool_schema.txt")
+    try:
+        with open(schema_path, "r", encoding="utf-8") as f:
+            tools_raw = json.load(f)
+        logger.info(f"[pipecat_config] Loaded tool_schema.txt — {len(tools_raw)} tools")
+    except (FileNotFoundError, json.JSONDecodeError) as e:
+        logger.error(f"[pipecat_config] tool_schema.txt error: {e}")
+        tools_raw = []
+
+    # ── Synthetic full_config that drives the pipeline factory ──
+    # architecture=REALTIME + stt=azure-realtime → Azure Realtime path
+    full_config: Dict[str, Any] = {
+        "config": {
+            "model": {"architecture": "REALTIME"},
+            "systemPrompt": system_prompt,
+            "greetingMessage": "",
+            "voice": os.getenv("model_voice", "coral"),
+            "temperature": float(os.getenv("model_temperature", "0.8")),
+            "defaultLanguage": os.getenv("model_language", "en-IN"),
+        },
+        "model_config": {
+            "stt": "azure-realtime",
+            "llm": "",
+            "tts": "",
+        },
+        "tools": tools_raw,
+    }
+
+    return system_prompt, "", tools_raw, full_config
+
+
+def load_config_from_redis() -> Tuple[Optional[str], Optional[str], Any, Dict[str, Any]]:
+    """
+    Load agent config from Redis or local files.
+
+    Dispatch is controlled by the CONFIG_SOURCE environment variable:
+        CONFIG_SOURCE=redis  (default) — connect to Redis; fall back to indigo_default.json
+        CONFIG_SOURCE=file             — read system_prompt.txt + tool_schema.txt directly
+                                         (Azure Realtime path, same as the old file-based bot)
 
     Returns:
-        (system_prompt, greeting_message, tools_dict)
+        (system_prompt, greeting_message, tools_raw, full_config)
+        - tools_raw:    dict (Redis format) or list (OpenAI format from file)
+        - full_config:  complete config dict — pass to build_pipeline_from_config()
     """
+    config_source = os.getenv("CONFIG_SOURCE", "redis").strip().lower()
+    if config_source == "file":
+        logger.info("[pipecat_config] CONFIG_SOURCE=file — loading from local files")
+        return _load_file_config()
+
+    # ── Redis path ──────────────────────────────────────────────────────────────
     HOST = os.getenv("REDIS_HOST")
     PORT = int(os.getenv("REDIS_PORT", "6379"))
     PASSWORD = os.getenv("REDIS_PASSWORD")
@@ -169,11 +236,12 @@ def load_config_from_redis() -> Tuple[Optional[str], Optional[str], Dict[str, An
             data = _load_default_config()
         except Exception as e:
             logger.error(f"[pipecat_config] Failed to load default config: {e}")
-            return None, None, {}
+            return None, None, {}, {}
 
-    system_prompt, greeting_message, tools_dict = _extract_config(data)
-    logger.info(f"[pipecat_config] Config ready — {len(tools_dict)} tools loaded")
-    return system_prompt, greeting_message, tools_dict
+    system_prompt, greeting_message, tools_raw = _extract_config(data)
+    tools_count = len(tools_raw) if isinstance(tools_raw, (dict, list)) else 0
+    logger.info(f"[pipecat_config] Config ready — {tools_count} tools loaded")
+    return system_prompt, greeting_message, tools_raw, data
 
 
 # =====================================================================
@@ -181,19 +249,66 @@ def load_config_from_redis() -> Tuple[Optional[str], Optional[str], Dict[str, An
 # =====================================================================
 
 def build_pipecat_tools_from_redis(
-    tools_dict: Dict[str, Any]
+    tools_raw: Any
 ) -> Tuple[List[dict], List[FunctionSchema]]:
     """
-    Convert Redis tool configs into pipecat-compatible structures.
+    Convert tool configs into pipecat-compatible structures.
+
+    Handles two formats:
+      - Dict  (Redis format):  {tool_name: {url, method, headers, params, …}}
+      - List  (OpenAI format): [{"type": "function", "name": …, "parameters": …}]
+        Used when falling back to indigo_default.json.
 
     Args:
-        tools_dict: Raw tools dict from Redis (tool_name → tool_config)
+        tools_raw: Tool data from Redis or the default config file.
 
     Returns:
         (tools_list, function_schemas)
         - tools_list: raw dicts for SessionProperties.tools (sent to the LLM)
         - function_schemas: FunctionSchema objects for ToolsSchema / OpenAILLMContext
     """
+    if isinstance(tools_raw, list):
+        return _build_tools_from_openai_list(tools_raw)
+    if isinstance(tools_raw, dict):
+        return _build_tools_from_redis_dict(tools_raw)
+    logger.warning("[pipecat_config] Unexpected tools format — returning empty tool set")
+    return [], []
+
+
+def _build_tools_from_openai_list(
+    tools: List[dict],
+) -> Tuple[List[dict], List[FunctionSchema]]:
+    """Build from OpenAI-format list (default file / indigo_default.json)."""
+    tools_list: List[dict] = []
+    function_schemas: List[FunctionSchema] = []
+
+    for tool in tools:
+        if tool.get("type") != "function":
+            continue
+        name        = tool.get("name", "")
+        description = tool.get("description", "")
+        params      = tool.get("parameters", {})
+        properties  = params.get("properties", {})
+        required    = params.get("required", [])
+
+        # Guarantee "type": "function" is present (Azure Realtime requirement)
+        entry = dict(tool)
+        entry["type"] = "function"
+        tools_list.append(entry)
+        function_schemas.append(FunctionSchema(
+            name=name,
+            description=description,
+            properties=properties,
+            required=required,
+        ))
+
+    return tools_list, function_schemas
+
+
+def _build_tools_from_redis_dict(
+    tools_dict: Dict[str, Any],
+) -> Tuple[List[dict], List[FunctionSchema]]:
+    """Build from Redis format dict (tool_name → tool_config with url/method/headers)."""
     tools_list: List[dict] = []
     function_schemas: List[FunctionSchema] = []
 
@@ -234,7 +349,7 @@ def build_pipecat_tools_from_redis(
 
 
 # =====================================================================
-# TOOL HANDLER BUILDER
+# TOOL HANDLER BUILDER  (async — for realtime providers via register_function)
 # =====================================================================
 
 def build_redis_tool_handler(tool_name: str, tool_config: dict):
@@ -294,3 +409,70 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
             await params.result_callback({"error": str(e)})
 
     return handler
+
+
+# =====================================================================
+# SYNC TOOL DISPATCHER  (for Ultravox classic path via tool_dispatcher)
+# =====================================================================
+
+def build_sync_tool_dispatcher(redis_tools: Dict[str, Any]):
+    """
+    Build a synchronous tool dispatcher for UltravoxSTTService.
+
+    UltravoxSTTService calls tool_dispatcher via run_in_executor (sync thread),
+    so this must be a regular (non-async) function: (name, args) -> dict.
+
+    Uses httpx.Client (sync) with the same URL/header/method logic as
+    build_redis_tool_handler.
+
+    Args:
+        redis_tools: dict of {tool_name: tool_config} from Redis.
+
+    Returns:
+        Sync callable dispatcher(name: str, args: dict) -> dict
+    """
+    # Pre-build lookup: sanitized_name → tool_config
+    lookup = {sanitize_tool_name(k): v for k, v in redis_tools.items()}
+
+    def dispatcher(name: str, args: dict) -> dict:
+        tool_config = lookup.get(name)
+        if not tool_config:
+            logger.warning(f"[sync_dispatcher] Unknown tool: {name}")
+            return {"error": f"Unknown tool: {name}"}
+
+        headers = extract_headers(tool_config)
+        base_url = extract_base_url(tool_base_url, tool_config)
+        method = extract_http_method(tool_config).lower()
+        param_details, _ = extract_parameters(tool_config)
+
+        payload = {
+            p["name"]: args[p["name"]]
+            for p in param_details
+            if args.get(p["name"]) is not None
+        }
+
+        logger.info(f"[sync_dispatcher:{name}] {method.upper()} {base_url} payload={payload}")
+
+        try:
+            with httpx.Client() as client:
+                if method == "get":
+                    response = client.get(base_url, headers=headers, params=payload, timeout=100)
+                elif method == "patch":
+                    response = client.patch(base_url, headers=headers, json=payload, timeout=10)
+                elif method == "delete":
+                    response = client.delete(base_url, headers=headers, json=payload, timeout=10)
+                else:  # post (default)
+                    response = client.post(base_url, headers=headers, json=payload, timeout=100)
+
+            try:
+                data = response.json()
+            except Exception:
+                data = {"error": "Invalid response", "status_code": response.status_code}
+
+            return {"operation": name, "request": payload, "response": data}
+
+        except Exception as e:
+            logger.error(f"[sync_dispatcher:{name}] error: {e}\n{traceback.format_exc()}")
+            return {"error": str(e)}
+
+    return dispatcher

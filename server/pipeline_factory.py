@@ -136,16 +136,16 @@ def build_pipeline_from_config(
             after_out=after_out,
         )
 
-    # ── Classic: Ultravox (audio→LLM) + Sarvam TTS ───────────────────────
+    # ── Fallback: Ultravox Realtime (integrated STT + LLM + TTS) ─────────
     return _build_ultravox_pipeline(
         ws_transport=ws_transport,
         system_prompt=system_prompt,
-        tools_list=tools_list,
+        tools_schema=tools_schema,
+        initial_message=initial_message,
         voice=voice,
-        language=language,
+        temperature=temperature,
         after_llm=after_llm,
         after_out=after_out,
-        tool_dispatcher=tool_dispatcher,
     )
 
 
@@ -290,60 +290,77 @@ def _build_gemini_realtime(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# CLASSIC PATH — Ultravox (audio→LLM) + Sarvam TTS
+# FALLBACK PATH — Ultravox Realtime (integrated STT + LLM + TTS)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _build_ultravox_pipeline(
     ws_transport,
     system_prompt: str,
-    tools_list: list,
+    tools_schema: ToolsSchema,
+    initial_message: str,
     voice: str,
-    language: str,
+    temperature: float,
     after_llm: list,
     after_out: list,
-    tool_dispatcher=None,
 ) -> Tuple[Pipeline, Any]:
     """
-    2-tier pipeline: Ultravox (processes audio → text) + Sarvam TTS.
+    Ultravox Realtime pipeline: single integrated service (STT + LLM + TTS).
 
-    Ultravox handles STT + LLM in one step. Tools are passed at init time
-    (converted to OpenAI parallel-function-call format). Tool handlers are
-    wired via tool_dispatcher — NOT via register_function().
+    Calls https://api.ultravox.ai/api/calls to obtain a WebSocket join URL,
+    then streams bidirectional audio. Tools are registered via register_function()
+    after the pipeline is built (same pattern as Azure / Gemini realtime).
+
+    Environment variables:
+        ULTRAVOX_API_KEY   — Ultravox API key (required)
+        ULTRAVOX_MODEL     — model ID (default: fixie-ai/ultravox)
     """
-    from plugins.ultravox.final_audio_stt import UltravoxSTTService
-    from plugins.sarvam.tts import SarvamTTSService
+    from pipecat.services.ultravox.llm import UltravoxRealtimeLLMService, OneShotInputParams
+    from pipecat.processors.aggregators.llm_context import LLMContext
+    from pipecat.processors.aggregators.llm_response_universal import (
+        LLMContextAggregatorPair,
+        LLMUserAggregatorParams,
+    )
+    from pipecat.audio.vad.silero import SileroVADAnalyzer
+    from pipecat.audio.vad.vad_analyzer import VADParams
 
-    # Ultravox expects tools as {"type": "function", "function": {name, desc, params}}
-    ultravox_tools = [
-        {
-            "type": "function",
-            "function": {
-                "name": t.get("name", ""),
-                "description": t.get("description", ""),
-                "parameters": t.get("parameters", {}),
-            },
-        }
-        for t in tools_list
-        if t.get("type") == "function"
-    ]
+    # ULTRAVOX_VOICE env var takes priority; the generic config voice (e.g. "coral")
+    # is an Azure voice name and will be rejected by the Ultravox API.
+    ultravox_voice = os.getenv("ULTRAVOX_VOICE") or voice
+    logger.info(f"[pipeline_factory] Ultravox Realtime voice={ultravox_voice!r}")
 
-    stt_llm = UltravoxSTTService(
-        api_url=os.getenv("ULTRAVOX_API_URL", "http://localhost:5000/v1/chat/completions"),
+    params = OneShotInputParams(
+        api_key=os.getenv("ULTRAVOX_API_KEY", ""),
         system_prompt=system_prompt,
-        tools=ultravox_tools if ultravox_tools else None,
-        tool_dispatcher=tool_dispatcher,
+        model=os.getenv("ULTRAVOX_MODEL", "fixie-ai/ultravox"),
+        temperature=temperature,
+        extra={"voice": ultravox_voice},  # voice name string (overrides the UUID field)
     )
 
-    tts = SarvamTTSService(
-        api_key=os.getenv("SARVAM_API_KEY"),
-        voice_id=voice,
+    llm = UltravoxRealtimeLLMService(
+        params=params,
+        one_shot_selected_tools=tools_schema,
     )
 
-    # Layout: input → ultravox → [after_llm] → tts → output → [after_out]
+    @llm.event_handler("on_error")
+    async def _on_ultravox_error(svc, error_frame):
+        if error_frame.exception:
+            logger.error(
+                f"[Ultravox] {error_frame.error}: {error_frame.exception}"
+            )
+
+    context = LLMContext([{"role": "user", "content": initial_message}])
+    user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
+        context,
+        user_params=LLMUserAggregatorParams(
+            vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.5))
+        ),
+    )
+
     pipeline = Pipeline(
-        [ws_transport.input(), stt_llm]
+        [ws_transport.input(), user_aggregator, llm]
         + after_llm
-        + [tts, ws_transport.output()]
+        + [ws_transport.output()]
         + after_out
+        + [assistant_aggregator]
     )
-    return pipeline, stt_llm
+    return pipeline, llm

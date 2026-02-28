@@ -1,7 +1,6 @@
 """
 Redis → Pipecat (Azure Realtime Beta LLM) configuration builder.
 
-Analogous to gen_config.py but for the pipecat bot architecture.
 Loads system prompt, greeting, and tools from Redis and converts them
 into pipecat-compatible types (FunctionSchema, ToolsSchema, async handlers).
 
@@ -11,7 +10,6 @@ Genesys disconnect event with convIntent — not a normal API call.
 
 import os
 import traceback
-import asyncio
 import json
 from enum import Enum
 from datetime import datetime
@@ -23,7 +21,6 @@ from dotenv import load_dotenv
 from loguru import logger
 
 from pipecat.adapters.schemas.function_schema import FunctionSchema
-from pipecat.adapters.schemas.tools_schema import ToolsSchema
 from pipecat.services.llm_service import FunctionCallParams
 
 from tool_helper import (
@@ -39,7 +36,7 @@ from tool_helper import (
 
 load_dotenv()
 
-tool_base_url = os.getenv("TOOL_BASE_URL", "https://agentsvr.saudia.aionos.ai")
+tool_base_url = os.getenv("TOOL_BASE_URL", "https://")
 
 
 # =====================================================================
@@ -410,69 +407,3 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
 
     return handler
 
-
-# =====================================================================
-# SYNC TOOL DISPATCHER  (for Ultravox classic path via tool_dispatcher)
-# =====================================================================
-
-def build_sync_tool_dispatcher(redis_tools: Dict[str, Any]):
-    """
-    Build a synchronous tool dispatcher for UltravoxSTTService.
-
-    UltravoxSTTService calls tool_dispatcher via run_in_executor (sync thread),
-    so this must be a regular (non-async) function: (name, args) -> dict.
-
-    Uses httpx.Client (sync) with the same URL/header/method logic as
-    build_redis_tool_handler.
-
-    Args:
-        redis_tools: dict of {tool_name: tool_config} from Redis.
-
-    Returns:
-        Sync callable dispatcher(name: str, args: dict) -> dict
-    """
-    # Pre-build lookup: sanitized_name → tool_config
-    lookup = {sanitize_tool_name(k): v for k, v in redis_tools.items()}
-
-    def dispatcher(name: str, args: dict) -> dict:
-        tool_config = lookup.get(name)
-        if not tool_config:
-            logger.warning(f"[sync_dispatcher] Unknown tool: {name}")
-            return {"error": f"Unknown tool: {name}"}
-
-        headers = extract_headers(tool_config)
-        base_url = extract_base_url(tool_base_url, tool_config)
-        method = extract_http_method(tool_config).lower()
-        param_details, _ = extract_parameters(tool_config)
-
-        payload = {
-            p["name"]: args[p["name"]]
-            for p in param_details
-            if args.get(p["name"]) is not None
-        }
-
-        logger.info(f"[sync_dispatcher:{name}] {method.upper()} {base_url} payload={payload}")
-
-        try:
-            with httpx.Client() as client:
-                if method == "get":
-                    response = client.get(base_url, headers=headers, params=payload, timeout=100)
-                elif method == "patch":
-                    response = client.patch(base_url, headers=headers, json=payload, timeout=10)
-                elif method == "delete":
-                    response = client.delete(base_url, headers=headers, json=payload, timeout=10)
-                else:  # post (default)
-                    response = client.post(base_url, headers=headers, json=payload, timeout=100)
-
-            try:
-                data = response.json()
-            except Exception:
-                data = {"error": "Invalid response", "status_code": response.status_code}
-
-            return {"operation": name, "request": payload, "response": data}
-
-        except Exception as e:
-            logger.error(f"[sync_dispatcher:{name}] error: {e}\n{traceback.format_exc()}")
-            return {"error": str(e)}
-
-    return dispatcher

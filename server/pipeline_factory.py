@@ -1,25 +1,15 @@
 """
 Dynamic pipecat pipeline factory.
 
-Supported providers
-  REALTIME  (integrated STT + LLM + TTS):
-    "Azure-Realtime"   → AzureRealtimeBetaLLMService
-    "Gemini-Realtime"  → GeminiMultimodalLiveLLMService
-
-  CLASSIC  (separate services — 2-tier):
-    "Ultravox"         → UltravoxSTTService (handles audio→text+LLM) + Sarvam TTS
-
-Decision: architecture == "REALTIME" AND stt in realtime set AND llm/tts empty
-             → realtime path
-          everything else
-             → Ultravox classic path
+Supported providers (REALTIME — integrated STT + LLM + TTS):
+  "Azure-Realtime"   → AzureRealtimeBetaLLMService
+  "Gemini-Realtime"  → GeminiMultimodalLiveLLMService
+  "Azure-VoiceLive"  → AzureVoiceLiveLLMService
 
 Environment variables
   AZURE_REALTIME_API_KEY, AZURE_REALTIME_BASE_URL   # Azure Realtime
   GOOGLE_API_KEY                                     # Gemini Realtime
-  ULTRAVOX_API_URL                                   # Ultravox hosted model
-  SARVAM_API_KEY                                     # Sarvam TTS (classic path)
-  model_voice                                        # TTS / realtime voice override
+  model_voice                                        # realtime voice override
 """
 
 import os
@@ -31,17 +21,6 @@ from pipecat.adapters.schemas.tools_schema import ToolsSchema
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.processors.aggregators.openai_llm_context import OpenAILLMContext
 from pipecat.processors.frame_processor import FrameProcessor
-
-# ── Realtime-integrated provider names ────────────────────────────────────────
-_REALTIME_STT = frozenset({
-    "azure-realtime",
-    "azure-realtime-mini",
-    "openai-realtime",
-    "gemini-live",
-    "gemini-realtime",
-    "azure-voicelive",
-})
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # PUBLIC ENTRY POINT
@@ -56,10 +35,9 @@ def build_pipeline_from_config(
     initial_message: str,
     after_llm_processors: Optional[List[FrameProcessor]] = None,
     after_output_processors: Optional[List[FrameProcessor]] = None,
-    tool_dispatcher=None,
 ) -> Tuple[Pipeline, Any]:
     """
-    Build the correct pipeline based on the Redis config.
+    Build the correct realtime pipeline based on the Redis config.
 
     Parameters
     ----------
@@ -71,28 +49,22 @@ def build_pipeline_from_config(
     system_prompt
         System prompt with {{TODAY_DATE}} already substituted.
     tools_list
-        OpenAI-format tool dicts — fed into SessionProperties.tools (realtime)
-        or converted to Ultravox format (classic).
+        OpenAI-format tool dicts — fed into SessionProperties.tools.
     tools_schema
-        ToolsSchema for OpenAILLMContext (realtime path only).
+        ToolsSchema for OpenAILLMContext.
     initial_message
         Greeting / first trigger placed in the LLM context.
     after_llm_processors
-        Processors injected after the LLM / STT node.
+        Processors injected after the LLM node.
         Typical: [MetricsCollector, transcript.user()]
     after_output_processors
         Processors injected after ws_transport.output().
         Typical: [AudioBufferProcessor, transcript.assistant()]
-    tool_dispatcher
-        Sync callable (name, args) -> dict for Ultravox classic path.
-        Ignored for realtime providers (use register_function() instead).
 
     Returns
     -------
     (Pipeline, service)
-        - For realtime: service is the LLMService — call register_function() on it.
-        - For Ultravox: service is UltravoxSTTService — tools + dispatcher are
-          wired at init time; register_function() is NOT available.
+        service is the LLMService — call register_function() on it.
     """
     model_cfg = config.get("model_config", {})
     agent_cfg  = config.get("config", {})
@@ -105,7 +77,6 @@ def build_pipeline_from_config(
 
     voice       = agent_cfg.get("voice", os.getenv("model_voice", "coral"))
     temperature = float(agent_cfg.get("temperature", 0.8))
-    language    = agent_cfg.get("defaultLanguage", "en-IN")
 
     logger.info(
         f"[pipeline_factory] arch={architecture}  "
@@ -117,30 +88,11 @@ def build_pipeline_from_config(
     after_llm = after_llm_processors or []
     after_out = after_output_processors or []
 
-    # ── Realtime: single integrated service ───────────────────────────────
-    if (
-        architecture == "REALTIME"
-        and stt_provider in _REALTIME_STT
-        and not llm_provider
-        and not tts_provider
-    ):
-        return _build_realtime_pipeline(
-            stt_provider=stt_provider,
-            ws_transport=ws_transport,
-            system_prompt=system_prompt,
-            tools_list=tools_list,
-            tools_schema=tools_schema,
-            initial_message=initial_message,
-            voice=voice,
-            temperature=temperature,
-            after_llm=after_llm,
-            after_out=after_out,
-        )
-
-    # ── Fallback: Ultravox Realtime (integrated STT + LLM + TTS) ─────────
-    return _build_ultravox_pipeline(
+    return _build_realtime_pipeline(
+        stt_provider=stt_provider,
         ws_transport=ws_transport,
         system_prompt=system_prompt,
+        tools_list=tools_list,
         tools_schema=tools_schema,
         initial_message=initial_message,
         voice=voice,
@@ -347,82 +299,5 @@ def _build_azure_voicelive(
         + [ws_transport.output()]
         + after_out
         + [ctx.assistant()]
-    )
-    return pipeline, llm
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# FALLBACK PATH — Ultravox Realtime (integrated STT + LLM + TTS)
-# ─────────────────────────────────────────────────────────────────────────────
-
-def _build_ultravox_pipeline(
-    ws_transport,
-    system_prompt: str,
-    tools_schema: ToolsSchema,
-    initial_message: str,
-    voice: str,
-    temperature: float,
-    after_llm: list,
-    after_out: list,
-) -> Tuple[Pipeline, Any]:
-    """
-    Ultravox Realtime pipeline: single integrated service (STT + LLM + TTS).
-
-    Calls https://api.ultravox.ai/api/calls to obtain a WebSocket join URL,
-    then streams bidirectional audio. Tools are registered via register_function()
-    after the pipeline is built (same pattern as Azure / Gemini realtime).
-
-    Environment variables:
-        ULTRAVOX_API_KEY   — Ultravox API key (required)
-        ULTRAVOX_MODEL     — model ID (default: fixie-ai/ultravox)
-    """
-    from pipecat.services.ultravox.llm import UltravoxRealtimeLLMService, OneShotInputParams
-    from pipecat.processors.aggregators.llm_context import LLMContext
-    from pipecat.processors.aggregators.llm_response_universal import (
-        LLMContextAggregatorPair,
-        LLMUserAggregatorParams,
-    )
-    from pipecat.audio.vad.silero import SileroVADAnalyzer
-    from pipecat.audio.vad.vad_analyzer import VADParams
-
-    # ULTRAVOX_VOICE env var takes priority; the generic config voice (e.g. "coral")
-    # is an Azure voice name and will be rejected by the Ultravox API.
-    ultravox_voice = os.getenv("ULTRAVOX_VOICE") or voice
-    logger.info(f"[pipeline_factory] Ultravox Realtime voice={ultravox_voice!r}")
-
-    params = OneShotInputParams(
-        api_key=os.getenv("ULTRAVOX_API_KEY", ""),
-        system_prompt=system_prompt,
-        model=os.getenv("ULTRAVOX_MODEL", "fixie-ai/ultravox"),
-        temperature=temperature,
-        extra={"voice": ultravox_voice},  # voice name string (overrides the UUID field)
-    )
-
-    llm = UltravoxRealtimeLLMService(
-        params=params,
-        one_shot_selected_tools=tools_schema,
-    )
-
-    @llm.event_handler("on_error")
-    async def _on_ultravox_error(svc, error_frame):
-        if error_frame.exception:
-            logger.error(
-                f"[Ultravox] {error_frame.error}: {error_frame.exception}"
-            )
-
-    context = LLMContext([{"role": "user", "content": initial_message}])
-    user_aggregator, assistant_aggregator = LLMContextAggregatorPair(
-        context,
-        user_params=LLMUserAggregatorParams(
-            vad_analyzer=SileroVADAnalyzer(params=VADParams(stop_secs=0.5))
-        ),
-    )
-
-    pipeline = Pipeline(
-        [ws_transport.input(), user_aggregator, llm]
-        + after_llm
-        + [ws_transport.output()]
-        + after_out
-        + [assistant_aggregator]
     )
     return pipeline, llm

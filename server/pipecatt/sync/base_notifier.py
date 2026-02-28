@@ -1,17 +1,17 @@
 #
-# Copyright (c) 2024–2025, Daily
+# Copyright (c) 2024-2026, Daily
 #
 # SPDX-License-Identifier: BSD 2-Clause License
 #
 
-from abc import ABC, abstractmethod
+"""Base notifier interface for Pipecat."""
 
+import warnings
 
-class BaseNotifier(ABC):
-    @abstractmethod
-    async def notify(self):
-        pass
-
-    @abstractmethod
-    async def wait(self):
-        pass
+with warnings.catch_warnings():
+    warnings.simplefilter("always")
+    warnings.warn(
+        "Package pipecat.sync is deprecated, use pipecat.utils.sync instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )

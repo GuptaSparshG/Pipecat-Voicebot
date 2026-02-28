@@ -1,21 +1,17 @@
 #
-# Copyright (c) 2024–2025, Daily
+# Copyright (c) 2024-2026, Daily
 #
 # SPDX-License-Identifier: BSD 2-Clause License
 #
 
-import asyncio
+"""Event-based notifier implementation using asyncio Event primitives."""
 
-from pipecat.sync.base_notifier import BaseNotifier
+import warnings
 
-
-class EventNotifier(BaseNotifier):
-    def __init__(self):
-        self._event = asyncio.Event()
-
-    async def notify(self):
-        self._event.set()
-
-    async def wait(self):
-        await self._event.wait()
-        self._event.clear()
+with warnings.catch_warnings():
+    warnings.simplefilter("always")
+    warnings.warn(
+        "Package pipecat.sync is deprecated, use pipecat.utils.sync instead.",
+        DeprecationWarning,
+        stacklevel=2,
+    )

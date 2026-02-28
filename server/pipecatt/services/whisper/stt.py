@@ -1,10 +1,14 @@
 #
-# Copyright (c) 2024–2025, Daily
+# Copyright (c) 2024-2026, Daily
 #
 # SPDX-License-Identifier: BSD 2-Clause License
 #
 
-"""This module implements Whisper transcription with a locally-downloaded model."""
+"""Whisper speech-to-text services with locally-downloaded models.
+
+This module implements Whisper transcription using locally-downloaded models,
+supporting both Faster Whisper and MLX Whisper backends for efficient inference.
+"""
 
 import asyncio
 from enum import Enum
@@ -16,8 +20,9 @@ from typing_extensions import TYPE_CHECKING, override
 
 from pipecat.frames.frames import ErrorFrame, Frame, TranscriptionFrame
 from pipecat.services.stt_service import SegmentedSTTService
-from pipecat.transcriptions.language import Language
+from pipecat.transcriptions.language import Language, resolve_language
 from pipecat.utils.time import time_now_iso8601
+from pipecat.utils.tracing.service_decorators import traced_stt
 
 if TYPE_CHECKING:
     try:
@@ -28,7 +33,7 @@ if TYPE_CHECKING:
         raise Exception(f"Missing module: {e}")
 
     try:
-        import mlx_whisper
+        import mlx_whisper  # noqa: F401
     except ModuleNotFoundError as e:
         logger.error(f"Exception: {e}")
         logger.error("In order to use Whisper, you need to `pip install pipecat-ai[mlx-whisper]`.")
@@ -36,25 +41,29 @@ if TYPE_CHECKING:
 
 
 class Model(Enum):
-    """Class of basic Whisper model selection options.
+    """Whisper model selection options for Faster Whisper.
 
-    Available models:
-        Multilingual models:
-            TINY: Smallest multilingual model
-            BASE: Basic multilingual model
-            MEDIUM: Good balance for multilingual
-            LARGE: Best quality multilingual
-            DISTIL_LARGE_V2: Fast multilingual
+    Provides various model sizes and specializations for speech recognition,
+    balancing quality and performance based on use case requirements.
 
-        English-only models:
-            DISTIL_MEDIUM_EN: Fast English-only
+    Parameters:
+        TINY: Smallest multilingual model, fastest inference.
+        BASE: Basic multilingual model, good speed/quality balance.
+        SMALL: Small multilingual model, better speed/quality balance than BASE.
+        MEDIUM: Medium-sized multilingual model, better quality.
+        LARGE: Best quality multilingual model, slower inference.
+        LARGE_V3_TURBO: Fast multilingual model, slightly lower quality than LARGE.
+        DISTIL_LARGE_V2: Fast multilingual distilled model.
+        DISTIL_MEDIUM_EN: Fast English-only distilled model.
     """
 
     # Multilingual models
     TINY = "tiny"
     BASE = "base"
+    SMALL = "small"
     MEDIUM = "medium"
     LARGE = "large-v3"
+    LARGE_V3_TURBO = "deepdml/faster-whisper-large-v3-turbo-ct2"
     DISTIL_LARGE_V2 = "Systran/faster-distil-whisper-large-v2"
 
     # English-only models
@@ -62,16 +71,18 @@ class Model(Enum):
 
 
 class MLXModel(Enum):
-    """Class of MLX Whisper model selection options.
+    """MLX Whisper model selection options for Apple Silicon.
 
-    Available models:
-        Multilingual models:
-            TINY: Smallest multilingual model
-            MEDIUM: Good balance for multilingual
-            LARGE_V3: Best quality multilingual
-            LARGE_V3_TURBO: Finetuned, pruned Whisper large-v3, much faster, slightly lower quality
-            DISTIL_LARGE_V3: Fast multilingual
-            LARGE_V3_TURBO_Q4: LARGE_V3_TURBO, quantized to Q4
+    Provides various model sizes optimized for Apple Silicon hardware,
+    including quantized variants for improved performance.
+
+    Parameters:
+        TINY: Smallest multilingual model for MLX.
+        MEDIUM: Medium-sized multilingual model for MLX.
+        LARGE_V3: Best quality multilingual model for MLX.
+        LARGE_V3_TURBO: Finetuned, pruned Whisper large-v3, much faster with slightly lower quality.
+        DISTIL_LARGE_V3: Fast multilingual distilled model for MLX.
+        LARGE_V3_TURBO_Q4: LARGE_V3_TURBO quantized to Q4 for reduced memory usage.
     """
 
     # Multilingual models
@@ -95,159 +106,70 @@ def language_to_whisper_language(language: Language) -> Optional[str]:
     Note:
         Only includes languages officially supported by Whisper.
     """
-    language_map = {
+    LANGUAGE_MAP = {
         # Arabic
         Language.AR: "ar",
-        Language.AR_AE: "ar",
-        Language.AR_BH: "ar",
-        Language.AR_DZ: "ar",
-        Language.AR_EG: "ar",
-        Language.AR_IQ: "ar",
-        Language.AR_JO: "ar",
-        Language.AR_KW: "ar",
-        Language.AR_LB: "ar",
-        Language.AR_LY: "ar",
-        Language.AR_MA: "ar",
-        Language.AR_OM: "ar",
-        Language.AR_QA: "ar",
-        Language.AR_SA: "ar",
-        Language.AR_SY: "ar",
-        Language.AR_TN: "ar",
-        Language.AR_YE: "ar",
         # Bengali
         Language.BN: "bn",
-        Language.BN_BD: "bn",
-        Language.BN_IN: "bn",
         # Czech
         Language.CS: "cs",
-        Language.CS_CZ: "cs",
         # Danish
         Language.DA: "da",
-        Language.DA_DK: "da",
         # German
         Language.DE: "de",
-        Language.DE_AT: "de",
-        Language.DE_CH: "de",
-        Language.DE_DE: "de",
         # Greek
         Language.EL: "el",
-        Language.EL_GR: "el",
         # English
         Language.EN: "en",
-        Language.EN_AU: "en",
-        Language.EN_CA: "en",
-        Language.EN_GB: "en",
-        Language.EN_HK: "en",
-        Language.EN_IE: "en",
-        Language.EN_IN: "en",
-        Language.EN_KE: "en",
-        Language.EN_NG: "en",
-        Language.EN_NZ: "en",
-        Language.EN_PH: "en",
-        Language.EN_SG: "en",
-        Language.EN_TZ: "en",
-        Language.EN_US: "en",
-        Language.EN_ZA: "en",
         # Spanish
         Language.ES: "es",
-        Language.ES_AR: "es",
-        Language.ES_BO: "es",
-        Language.ES_CL: "es",
-        Language.ES_CO: "es",
-        Language.ES_CR: "es",
-        Language.ES_CU: "es",
-        Language.ES_DO: "es",
-        Language.ES_EC: "es",
-        Language.ES_ES: "es",
-        Language.ES_GQ: "es",
-        Language.ES_GT: "es",
-        Language.ES_HN: "es",
-        Language.ES_MX: "es",
-        Language.ES_NI: "es",
-        Language.ES_PA: "es",
-        Language.ES_PE: "es",
-        Language.ES_PR: "es",
-        Language.ES_PY: "es",
-        Language.ES_SV: "es",
-        Language.ES_US: "es",
-        Language.ES_UY: "es",
-        Language.ES_VE: "es",
         # Persian
         Language.FA: "fa",
-        Language.FA_IR: "fa",
         # Finnish
         Language.FI: "fi",
-        Language.FI_FI: "fi",
         # French
         Language.FR: "fr",
-        Language.FR_BE: "fr",
-        Language.FR_CA: "fr",
-        Language.FR_CH: "fr",
-        Language.FR_FR: "fr",
         # Hindi
         Language.HI: "hi",
-        Language.HI_IN: "hi",
         # Hungarian
         Language.HU: "hu",
-        Language.HU_HU: "hu",
         # Indonesian
         Language.ID: "id",
-        Language.ID_ID: "id",
         # Italian
         Language.IT: "it",
-        Language.IT_IT: "it",
         # Japanese
         Language.JA: "ja",
-        Language.JA_JP: "ja",
         # Korean
         Language.KO: "ko",
-        Language.KO_KR: "ko",
         # Dutch
         Language.NL: "nl",
-        Language.NL_BE: "nl",
-        Language.NL_NL: "nl",
         # Polish
         Language.PL: "pl",
-        Language.PL_PL: "pl",
         # Portuguese
         Language.PT: "pt",
-        Language.PT_BR: "pt",
-        Language.PT_PT: "pt",
         # Romanian
         Language.RO: "ro",
-        Language.RO_RO: "ro",
         # Russian
         Language.RU: "ru",
-        Language.RU_RU: "ru",
         # Slovak
         Language.SK: "sk",
-        Language.SK_SK: "sk",
         # Swedish
         Language.SV: "sv",
-        Language.SV_SE: "sv",
         # Thai
         Language.TH: "th",
-        Language.TH_TH: "th",
         # Turkish
         Language.TR: "tr",
-        Language.TR_TR: "tr",
         # Ukrainian
         Language.UK: "uk",
-        Language.UK_UA: "uk",
         # Urdu
         Language.UR: "ur",
-        Language.UR_IN: "ur",
-        Language.UR_PK: "ur",
         # Vietnamese
         Language.VI: "vi",
-        Language.VI_VN: "vi",
         # Chinese
         Language.ZH: "zh",
-        Language.ZH_CN: "zh",
-        Language.ZH_HK: "zh",
-        Language.ZH_TW: "zh",
     }
-    return language_map.get(language)
+
+    return resolve_language(language, LANGUAGE_MAP, use_base_code=True)
 
 
 class WhisperSTTService(SegmentedSTTService):
@@ -255,21 +177,6 @@ class WhisperSTTService(SegmentedSTTService):
 
     This service uses Faster Whisper to perform speech-to-text transcription on audio
     segments. It supports multiple languages and various model sizes.
-
-    Args:
-        model: The Whisper model to use for transcription. Can be a Model enum or string.
-        device: The device to run inference on ('cpu', 'cuda', or 'auto').
-        compute_type: The compute type for inference ('default', 'int8', 'int8_float16', etc.).
-        no_speech_prob: Probability threshold for filtering out non-speech segments.
-        language: The default language for transcription.
-        **kwargs: Additional arguments passed to SegmentedSTTService.
-
-    Attributes:
-        _device: The device used for inference.
-        _compute_type: The compute type for inference.
-        _no_speech_prob: Threshold for non-speech filtering.
-        _model: The loaded Whisper model instance.
-        _settings: Dictionary containing service settings.
     """
 
     def __init__(
@@ -282,6 +189,16 @@ class WhisperSTTService(SegmentedSTTService):
         language: Language = Language.EN,
         **kwargs,
     ):
+        """Initialize the Whisper STT service.
+
+        Args:
+            model: The Whisper model to use for transcription. Can be a Model enum or string.
+            device: The device to run inference on ('cpu', 'cuda', or 'auto').
+            compute_type: The compute type for inference ('default', 'int8', 'int8_float16', etc.).
+            no_speech_prob: Probability threshold for filtering out non-speech segments.
+            language: The default language for transcription.
+            **kwargs: Additional arguments passed to SegmentedSTTService.
+        """
         super().__init__(**kwargs)
         self._device: str = device
         self._compute_type = compute_type
@@ -291,6 +208,9 @@ class WhisperSTTService(SegmentedSTTService):
 
         self._settings = {
             "language": language,
+            "device": self._device,
+            "compute_type": self._compute_type,
+            "no_speech_prob": self._no_speech_prob,
         }
 
         self._load()
@@ -343,8 +263,15 @@ class WhisperSTTService(SegmentedSTTService):
             logger.error("In order to use Whisper, you need to `pip install pipecat-ai[whisper]`.")
             self._model = None
 
+    @traced_stt
+    async def _handle_transcription(
+        self, transcript: str, is_final: bool, language: Optional[Language] = None
+    ):
+        """Handle a transcription result with tracing."""
+        pass
+
     async def run_stt(self, audio: bytes) -> AsyncGenerator[Frame, None]:
-        """Transcribes given audio using Whisper.
+        """Transcribe audio data using Whisper.
 
         Args:
             audio: Raw audio bytes in 16-bit PCM format.
@@ -358,12 +285,10 @@ class WhisperSTTService(SegmentedSTTService):
             The service will normalize it to float32 in the range [-1, 1].
         """
         if not self._model:
-            logger.error(f"{self} error: Whisper model not available")
             yield ErrorFrame("Whisper model not available")
             return
 
         await self.start_processing_metrics()
-        await self.start_ttfb_metrics()
 
         # Divide by 32768 because we have signed 16-bit data.
         audio_float = np.frombuffer(audio, dtype=np.int16).astype(np.float32) / 32768.0
@@ -377,12 +302,17 @@ class WhisperSTTService(SegmentedSTTService):
             if segment.no_speech_prob < self._no_speech_prob:
                 text += f"{segment.text} "
 
-        await self.stop_ttfb_metrics()
         await self.stop_processing_metrics()
 
         if text:
+            await self._handle_transcription(text, True, self._settings["language"])
             logger.debug(f"Transcription: [{text}]")
-            yield TranscriptionFrame(text, "", time_now_iso8601(), self._settings["language"])
+            yield TranscriptionFrame(
+                text,
+                self._user_id,
+                time_now_iso8601(),
+                self._settings["language"],
+            )
 
 
 class WhisperSTTServiceMLX(WhisperSTTService):
@@ -390,18 +320,6 @@ class WhisperSTTServiceMLX(WhisperSTTService):
 
     This service uses MLX Whisper to perform speech-to-text transcription on audio
     segments. It's optimized for Apple Silicon and supports multiple languages and quantizations.
-
-    Args:
-        model: The MLX Whisper model to use for transcription. Can be an MLXModel enum or string.
-        no_speech_prob: Probability threshold for filtering out non-speech segments.
-        language: The default language for transcription.
-        temperature: Temperature for sampling. Can be a float or tuple of floats.
-        **kwargs: Additional arguments passed to SegmentedSTTService.
-
-    Attributes:
-        _no_speech_threshold: Threshold for non-speech filtering.
-        _temperature: Temperature for sampling.
-        _settings: Dictionary containing service settings.
     """
 
     def __init__(
@@ -413,6 +331,15 @@ class WhisperSTTServiceMLX(WhisperSTTService):
         temperature: float = 0.0,
         **kwargs,
     ):
+        """Initialize the MLX Whisper STT service.
+
+        Args:
+            model: The MLX Whisper model to use for transcription. Can be an MLXModel enum or string.
+            no_speech_prob: Probability threshold for filtering out non-speech segments.
+            language: The default language for transcription.
+            temperature: Temperature for sampling. Can be a float or tuple of floats.
+            **kwargs: Additional arguments passed to SegmentedSTTService.
+        """
         # Skip WhisperSTTService.__init__ and call its parent directly
         SegmentedSTTService.__init__(self, **kwargs)
 
@@ -422,6 +349,9 @@ class WhisperSTTServiceMLX(WhisperSTTService):
 
         self._settings = {
             "language": language,
+            "no_speech_prob": self._no_speech_prob,
+            "temperature": self._temperature,
+            "engine": "mlx",
         }
 
         # No need to call _load() as MLX Whisper loads models on demand
@@ -431,9 +361,19 @@ class WhisperSTTServiceMLX(WhisperSTTService):
         """MLX Whisper loads models on demand, so this is a no-op."""
         pass
 
+    @traced_stt
+    async def _handle_transcription(
+        self, transcript: str, is_final: bool, language: Optional[Language] = None
+    ):
+        """Handle a transcription result with tracing."""
+        pass
+
     @override
     async def run_stt(self, audio: bytes) -> AsyncGenerator[Frame, None]:
-        """Transcribes given audio using MLX Whisper.
+        """Transcribe audio data using MLX Whisper.
+
+        The audio is expected to be 16-bit signed PCM data.
+        MLX Whisper will handle the conversion internally.
 
         Args:
             audio: Raw audio bytes in 16-bit PCM format.
@@ -441,16 +381,11 @@ class WhisperSTTServiceMLX(WhisperSTTService):
         Yields:
             Frame: Either a TranscriptionFrame containing the transcribed text
                   or an ErrorFrame if transcription fails.
-
-        Note:
-            The audio is expected to be 16-bit signed PCM data.
-            MLX Whisper will handle the conversion internally.
         """
         try:
             import mlx_whisper
 
             await self.start_processing_metrics()
-            await self.start_ttfb_metrics()
 
             # Divide by 32768 because we have signed 16-bit data.
             audio_float = np.frombuffer(audio, dtype=np.int16).astype(np.float32) / 32768.0
@@ -475,13 +410,17 @@ class WhisperSTTServiceMLX(WhisperSTTService):
             if len(text.strip()) == 0:
                 text = None
 
-            await self.stop_ttfb_metrics()
             await self.stop_processing_metrics()
 
             if text:
+                await self._handle_transcription(text, True, self._settings["language"])
                 logger.debug(f"Transcription: [{text}]")
-                yield TranscriptionFrame(text, "", time_now_iso8601(), self._settings["language"])
+                yield TranscriptionFrame(
+                    text,
+                    self._user_id,
+                    time_now_iso8601(),
+                    self._settings["language"],
+                )
 
         except Exception as e:
-            logger.exception(f"MLX Whisper transcription error: {e}")
-            yield ErrorFrame(f"MLX Whisper transcription error: {str(e)}")
+            yield ErrorFrame(error=f"Unknown error occurred: {e}")

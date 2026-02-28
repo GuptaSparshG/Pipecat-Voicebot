@@ -1,8 +1,10 @@
 #
-# Copyright (c) 2024–2025, Daily
+# Copyright (c) 2024-2026, Daily
 #
 # SPDX-License-Identifier: BSD 2-Clause License
 #
+
+"""Base class for network utilities, providing exponential backoff time calculation."""
 
 
 def exponential_backoff_time(

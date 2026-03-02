@@ -1,3 +1,358 @@
+####### This is the code working with the Genesys nad webCall redis-config-updated branch
+
+# import asyncio
+# import json
+# import os
+# import sys
+# import uuid
+# from datetime import datetime
+
+# from dotenv import load_dotenv
+# from loguru import logger
+
+# from pipecat.adapters.schemas.function_schema import FunctionSchema
+# from pipecat.adapters.schemas.tools_schema import ToolsSchema
+# from pipecat.frames.frames import LLMRunFrame
+# from pipecat.pipeline.pipeline import Pipeline
+# from pipecat.pipeline.runner import PipelineRunner
+# from pipecat.pipeline.task import PipelineParams, PipelineTask
+# from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
+# from pipecat.processors.transcript_processor import TranscriptProcessor
+# from pipecat.serializers.genesys import GenesysAudioHookSerializer
+# from pipecat.services.llm_service import FunctionCallParams
+
+# from pipecat.serializers.protobuf import ProtobufFrameSerializer
+# from pipecat.transports.websocket.fastapi import (
+#     FastAPIWebsocketParams,
+#     FastAPIWebsocketTransport,
+# )
+
+# from metrics_tracker import TurnTracker
+# from metrics_collector import MetricsCollector, wrap_tool
+# from logs_payload import dump_session_logs
+# from audio_upload_util import AudioUploader
+
+# from pipecat_config import (
+#     ConvIntent,
+#     HUMAN_TRANSFER_TOOL_SCHEMA,
+#     load_config_from_redis,
+#     build_pipecat_tools_from_redis,
+#     build_redis_tool_handler,
+#     sanitize_tool_name,
+# )
+# from pipeline_factory import build_pipeline_from_config
+
+# load_dotenv(override=True)
+# logger.remove(0)
+# logger.add(sys.stderr, level="DEBUG")
+
+# for var in ["AZURE_REALTIME_API_KEY", "AZURE_REALTIME_BASE_URL"]:
+#     if not os.getenv(var):
+#         raise EnvironmentError(f"Environment variable {var} not set!")
+
+# # S3 audio buffer size — 5MB matches S3 minimum multipart chunk size
+# AUDIO_BUFFER_SIZE = 5 * 1024 * 1024
+# # S3 key prefix for audio recordings (picked from .env)
+# S3_KEY_PREFIX = os.getenv("S3_KEY_PREFIX", "conversations")
+
+
+# ############# MAKE Transfer while sending Intent ################
+
+# def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer):
+#     async def transfer_to_agent(params: FunctionCallParams):
+#         reason = params.arguments.get("reason", "Customer requested a human agent")
+#         intent = params.arguments.get("intent", ConvIntent.FlightStatus.value)
+
+#         # Validate intent against the enum; fall back to FlightStatus if unknown
+#         valid_intents = {e.value for e in ConvIntent}
+#         if intent not in valid_intents:
+#             logger.warning(f"[transfer_to_agent] Unknown intent '{intent}', defaulting to FlightStatus")
+#             intent = ConvIntent.FlightStatus.value
+
+#         logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}'")
+
+#         # Let the bot speak the farewell message first
+#         await params.result_callback({"status": "transfer_initiated", "reason": reason})
+#         await asyncio.sleep(6)
+
+#         # Set output variables — Genesys Architect flow reads these
+#         output_vars = {
+#             "convIntent": intent,
+#             "transferReason": reason,
+#         }
+#         serializer.set_output_variables(output_vars)
+
+#         # Send disconnect with output_variables so Architect can route
+#         disconnect_msg = serializer.create_disconnect_message(
+#             reason="completed",
+#             action="transfer",
+#             output_variables=output_vars,
+#             info=reason,
+#         )
+#         try:
+#             await websocket_client.send_text(json.dumps(disconnect_msg))
+#             logger.info(f"[transfer_to_agent] Disconnect sent with intent='{intent}'")
+#         except Exception as e:
+#             logger.error(f"[transfer_to_agent] Failed: {e}")
+
+#     return transfer_to_agent
+
+# #######################################################################
+
+
+# ########################
+# # BOT ENTRYPOINTS
+# ########################
+
+# async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
+#     """For the pipecat web client (RTVI + Protobuf)
+
+#     Args:
+#         websocket_client: The WebSocket connection from the client
+#         mobile_number: Optional mobile number from the client for tracking
+#     """
+
+#     session_id = str(uuid.uuid4())[:12]
+#     start_time = datetime.now()
+#     turn_tracker = TurnTracker()
+
+#     if mobile_number:
+#         logger.info(f"Session {session_id} started for mobile: {mobile_number}")
+
+#     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
+#     system_prompt, greeting_message, redis_tools, full_config = load_config_from_redis()
+
+#     logger.info(f"Loaded system prompt: {system_prompt[:100]}...")
+
+#     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
+#     tools = ToolsSchema(standard_tools=function_schemas)
+
+#     ws_transport = FastAPIWebsocketTransport(
+#         websocket=websocket_client,
+#         params=FastAPIWebsocketParams(
+#             audio_in_enabled=True,
+#             audio_out_enabled=True,
+#             add_wav_header=False,
+#             serializer=ProtobufFrameSerializer(),
+#         ),
+#     )
+
+#     transcript = TranscriptProcessor()
+#     metrics_collector = MetricsCollector(turn_tracker=turn_tracker)
+
+#     # ── Audio recording setup ──
+#     audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE)
+#     audio_uploader = AudioUploader(session_id, AUDIO_BUFFER_SIZE, S3_KEY_PREFIX)
+
+#     initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
+#     pipeline, llm = build_pipeline_from_config(
+#         config=full_config,
+#         ws_transport=ws_transport,
+#         system_prompt=system_prompt,
+#         tools_list=tools_list,
+#         tools_schema=tools,
+#         initial_message=initial_message,
+#         after_llm_processors=[metrics_collector, transcript.user()],
+#         after_output_processors=[audio_buffer, transcript.assistant()],
+#     )
+
+#     # Register async tool handlers
+#     if hasattr(llm, "register_function"):
+#         if isinstance(redis_tools, dict):
+#             for tool_name, tool_config in redis_tools.items():
+#                 s_name = sanitize_tool_name(tool_name)
+#                 handler = build_redis_tool_handler(tool_name, tool_config)
+#                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
+#         else:
+#             logger.warning("[run_bot_rtvi] Tools loaded from default file — no HTTP handlers registered")
+
+#     task = PipelineTask(
+#         pipeline,
+#         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
+#         idle_timeout_secs=180,  # 3 minutes
+#         cancel_on_idle_timeout=False  # Don't auto-cancel
+#     )
+
+#     @audio_buffer.event_handler("on_audio_data")
+#     async def on_audio_data(buffer, audio, sample_rate, num_channels):
+#         logger.info(f"on_audio_data fired — {len(audio)} bytes")
+#         await audio_uploader.upload_audio_wav_to_s3(audio, sample_rate, num_channels)
+
+#     @transcript.event_handler("on_transcript_update")
+#     async def on_transcript_update(processor, frame):
+#         for msg in frame.messages:
+#             if msg.role == "user":
+#                 turn_tracker.record_user_transcription(msg.content)
+#             elif msg.role == "assistant":
+#                 turn_tracker.record_assistant_response(msg.content)
+
+#     @ws_transport.event_handler("on_client_connected")
+#     async def on_client_connected(transport, client):
+#         logger.info("Client connected")
+#         await audio_buffer.start_recording()
+#         await task.queue_frames([LLMRunFrame()])
+
+#     @ws_transport.event_handler("on_client_disconnected")
+#     async def on_client_disconnected(transport, client):
+#         logger.info("Client disconnected — finalizing audio upload & dumping session logs")
+#         try:
+#             await audio_uploader.finalize_upload()
+#             logger.info(f"Audio saved: s3://{os.getenv('AWS_BUCKET_NAME')}/{S3_KEY_PREFIX}/{session_id}.wav")
+#         except Exception:
+#             logger.exception("Failed to finalize audio upload")
+#         try:
+#             result = dump_session_logs(
+#                 turn_tracker=turn_tracker,
+#                 session_id=session_id,
+#                 start_time=start_time,
+#                 end_time=datetime.now(),
+#                 phone_no=mobile_number,
+#             )
+#             logger.info(f"📊 Session log result: {result}")
+#         except Exception:
+#             logger.exception("Failed to dump session logs")
+#         await task.cancel()
+
+#     runner = PipelineRunner(handle_sigint=False)
+#     await runner.run(task)
+
+
+# async def run_bot(websocket_client, phone_number: str = ""):
+#     """For Genesys AudioHook
+
+#     Args:
+#         websocket_client: The WebSocket connection from Genesys
+#         phone_number: Optional phone number from URL path parameter or query string for tracking
+#     """
+
+#     session_id = str(uuid.uuid4())[:12]
+#     start_time = datetime.now()
+#     turn_tracker = TurnTracker()
+
+#     if phone_number:
+#         logger.info(f"Session {session_id} started for phone: {phone_number}")
+
+#     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
+#     system_prompt, greeting_message, redis_tools, full_config = load_config_from_redis()
+
+#     # Build tool schemas — Redis tools + human transfer (file-based)
+#     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
+#     tools_list.append(HUMAN_TRANSFER_TOOL_SCHEMA)
+#     function_schemas.append(FunctionSchema(
+#         name=HUMAN_TRANSFER_TOOL_SCHEMA["name"],
+#         description=HUMAN_TRANSFER_TOOL_SCHEMA["description"],
+#         properties=HUMAN_TRANSFER_TOOL_SCHEMA["parameters"]["properties"],
+#         required=HUMAN_TRANSFER_TOOL_SCHEMA["parameters"]["required"],
+#     ))
+#     tools = ToolsSchema(standard_tools=function_schemas)
+
+#     genesys_serializer = GenesysAudioHookSerializer()
+
+#     ws_transport = FastAPIWebsocketTransport(
+#         websocket=websocket_client,
+#         params=FastAPIWebsocketParams(
+#             audio_in_enabled=True,
+#             audio_out_enabled=True,
+#             add_wav_header=False,
+#             serializer=genesys_serializer,
+#         ),
+#     )
+
+#     transcript = TranscriptProcessor()
+#     metrics_collector = MetricsCollector(turn_tracker=turn_tracker)
+
+#     # ── Audio recording setup ──
+#     audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE)
+#     audio_uploader = AudioUploader(session_id, AUDIO_BUFFER_SIZE, S3_KEY_PREFIX)
+
+#     initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
+#     pipeline, llm = build_pipeline_from_config(
+#         config=full_config,
+#         ws_transport=ws_transport,
+#         system_prompt=system_prompt,
+#         tools_list=tools_list,
+#         tools_schema=tools,
+#         initial_message=initial_message,
+#         after_llm_processors=[metrics_collector, transcript.user()],
+#         after_output_processors=[audio_buffer, transcript.assistant()],
+#     )
+
+#     # Register async tool handlers
+#     if hasattr(llm, "register_function"):
+#         if isinstance(redis_tools, dict):
+#             for tool_name, tool_config in redis_tools.items():
+#                 s_name = sanitize_tool_name(tool_name)
+#                 handler = build_redis_tool_handler(tool_name, tool_config)
+#                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
+#         else:
+#             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
+
+#         # Register human transfer handler (file-based — sends Genesys disconnect event)
+#         transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
+#         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
+
+#     task = PipelineTask(
+#         pipeline,
+#         params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
+#         idle_timeout_secs=180,  # 3 minutes
+#         cancel_on_idle_timeout=False  # Don't auto-cancel
+#     )
+
+#     @audio_buffer.event_handler("on_audio_data")
+#     async def on_audio_data(buffer, audio, sample_rate, num_channels):
+#         duration_secs = len(audio) / (sample_rate * num_channels * 2)
+#         logger.info(
+#             f"on_audio_data — {len(audio)} bytes, "
+#             f"sample_rate={sample_rate}, channels={num_channels}, "
+#             f"duration={duration_secs:.2f}s"
+#         )
+#         await audio_uploader.upload_audio_wav_to_s3(audio, sample_rate, num_channels)
+
+#     @transcript.event_handler("on_transcript_update")
+#     async def on_transcript_update(processor, frame):
+#         for msg in frame.messages:
+#             if msg.role == "user":
+#                 turn_tracker.record_user_transcription(msg.content)
+#             elif msg.role == "assistant":
+#                 turn_tracker.record_assistant_response(msg.content)
+
+#     @ws_transport.event_handler("on_client_connected")
+#     async def on_client_connected(transport, client):
+#         logger.info("Genesys client connected")
+#         await audio_buffer.start_recording()
+#         await task.queue_frames([LLMRunFrame()])
+
+#     @ws_transport.event_handler("on_client_disconnected")
+#     async def on_client_disconnected(transport, client):
+#         logger.info("Genesys client disconnected — finalizing audio upload & dumping session logs")
+#         try:
+#             await audio_uploader.finalize_upload()
+#             logger.info(f"Audio saved: s3://{os.getenv('AWS_BUCKET_NAME')}/{S3_KEY_PREFIX}/{session_id}.wav")
+#         except Exception:
+#             logger.exception("Failed to finalize audio upload")
+#         try:
+#             result = dump_session_logs(
+#                 turn_tracker=turn_tracker,
+#                 session_id=session_id,
+#                 phone_no=phone_number,
+#                 start_time=start_time,
+#                 end_time=datetime.now(),
+#                 org_id="",
+#             )
+#             logger.info(f"📊 Session log result: {result}")
+#         except Exception:
+#             logger.exception("Failed to dump session logs")
+#         await task.cancel()
+
+#     runner = PipelineRunner(handle_sigint=False)
+#     await runner.run(task)
+
+
+
+###############
+
+###### Adding Twilio Support in this #####
+
 import asyncio
 import json
 import os
@@ -17,6 +372,7 @@ from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
 from pipecat.serializers.genesys import GenesysAudioHookSerializer
+from pipecat.serializers.twilio import TwilioFrameSerializer
 from pipecat.services.llm_service import FunctionCallParams
 
 from pipecat.serializers.protobuf import ProtobufFrameSerializer
@@ -209,6 +565,134 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
             logger.info(f"📊 Session log result: {result}")
         except Exception:
             logger.exception("Failed to dump session logs")
+        await task.cancel()
+
+    runner = PipelineRunner(handle_sigint=False)
+    await runner.run(task)
+
+
+async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str = "", phone_number: str = ""):
+    """For Twilio Media Streams
+
+    Args:
+        websocket_client: The WebSocket connection from Twilio
+        stream_sid: The Twilio Stream SID (from the 'start' event)
+        call_sid: The Twilio Call SID (needed for auto_hang_up)
+        phone_number: Optional caller phone number for tracking
+    """
+
+    session_id = str(uuid.uuid4())[:12]
+    start_time = datetime.now()
+    turn_tracker = TurnTracker()
+
+    logger.info(
+        f"[Twilio] Session {session_id} started | "
+        f"stream_sid={stream_sid} phone={phone_number}"
+    )
+
+    # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
+    system_prompt, greeting_message, redis_tools, full_config = load_config_from_redis()
+
+    tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
+    tools = ToolsSchema(standard_tools=function_schemas)
+
+    # ── Twilio serializer handles mulaw 8kHz ↔ PCM conversion ──
+    twilio_serializer = TwilioFrameSerializer(
+        stream_sid=stream_sid,
+        call_sid=call_sid,
+        account_sid=os.getenv("TWILIO_ACCOUNT_SID", ""),
+        auth_token=os.getenv("TWILIO_AUTH_TOKEN", ""),
+    )
+
+    ws_transport = FastAPIWebsocketTransport(
+        websocket=websocket_client,
+        params=FastAPIWebsocketParams(
+            audio_in_enabled=True,
+            audio_out_enabled=True,
+            add_wav_header=False,
+            serializer=twilio_serializer,
+        ),
+    )
+
+    transcript = TranscriptProcessor()
+    metrics_collector = MetricsCollector(turn_tracker=turn_tracker)
+
+    # ── Audio recording setup ──
+    audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE)
+    audio_uploader = AudioUploader(session_id, AUDIO_BUFFER_SIZE, S3_KEY_PREFIX)
+
+    initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
+    pipeline, llm = build_pipeline_from_config(
+        config=full_config,
+        ws_transport=ws_transport,
+        system_prompt=system_prompt,
+        tools_list=tools_list,
+        tools_schema=tools,
+        initial_message=initial_message,
+        after_llm_processors=[metrics_collector, transcript.user()],
+        after_output_processors=[audio_buffer, transcript.assistant()],
+    )
+
+    # Register async tool handlers
+    if hasattr(llm, "register_function"):
+        if isinstance(redis_tools, dict):
+            for tool_name, tool_config in redis_tools.items():
+                s_name = sanitize_tool_name(tool_name)
+                handler = build_redis_tool_handler(tool_name, tool_config)
+                llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
+        else:
+            logger.warning("[run_bot_twilio] Tools loaded from default file — no HTTP handlers registered")
+
+    task = PipelineTask(
+        pipeline,
+        params=PipelineParams(enable_metrics=True, enable_usage_metrics=True),
+        idle_timeout_secs=180,
+        cancel_on_idle_timeout=False,
+    )
+
+    @audio_buffer.event_handler("on_audio_data")
+    async def on_audio_data(buffer, audio, sample_rate, num_channels):
+        duration_secs = len(audio) / (sample_rate * num_channels * 2)
+        logger.info(
+            f"[Twilio] on_audio_data — {len(audio)} bytes, "
+            f"sample_rate={sample_rate}, channels={num_channels}, "
+            f"duration={duration_secs:.2f}s"
+        )
+        await audio_uploader.upload_audio_wav_to_s3(audio, sample_rate, num_channels)
+
+    @transcript.event_handler("on_transcript_update")
+    async def on_transcript_update(processor, frame):
+        for msg in frame.messages:
+            if msg.role == "user":
+                turn_tracker.record_user_transcription(msg.content)
+            elif msg.role == "assistant":
+                turn_tracker.record_assistant_response(msg.content)
+
+    @ws_transport.event_handler("on_client_connected")
+    async def on_client_connected(transport, client):
+        logger.info("[Twilio] Client connected")
+        await audio_buffer.start_recording()
+        await task.queue_frames([LLMRunFrame()])
+
+    @ws_transport.event_handler("on_client_disconnected")
+    async def on_client_disconnected(transport, client):
+        logger.info("[Twilio] Client disconnected — finalizing audio upload & dumping session logs")
+        try:
+            await audio_uploader.finalize_upload()
+            logger.info(f"[Twilio] Audio saved: s3://{os.getenv('AWS_BUCKET_NAME')}/{S3_KEY_PREFIX}/{session_id}.wav")
+        except Exception:
+            logger.exception("[Twilio] Failed to finalize audio upload")
+        try:
+            result = dump_session_logs(
+                turn_tracker=turn_tracker,
+                session_id=session_id,
+                phone_no=phone_number,
+                start_time=start_time,
+                end_time=datetime.now(),
+            )
+            logger.info(f"📊 [Twilio] Session log result: {result}")
+        except Exception:
+            logger.exception("[Twilio] Failed to dump session logs")
         await task.cancel()
 
     runner = PipelineRunner(handle_sigint=False)

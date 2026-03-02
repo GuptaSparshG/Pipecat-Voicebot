@@ -1,4 +1,4 @@
-pipecat-ai[silero,websocket,azure,openai,google]==0.0.103
+pipecat-ai[silero,websocket,azure,openai,google,twilio]==0.0.103
 pipecat-ai-flows==0.0.22
 fastapi==0.121.2
 uvicorn==0.38.0
@@ -14,3 +14,4 @@ azure-ai-voicelive[aiohttp]
 azure-ai-voicelive==1.1.0
 azure-identity==1.25.2
 azure-core==1.38.2
+

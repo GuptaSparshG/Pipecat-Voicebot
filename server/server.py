@@ -354,7 +354,7 @@ from typing import Any, Dict
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, WebSocket
+from fastapi import FastAPI, Request, WebSocket, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from bot_fast_api import run_bot, run_bot_rtvi
@@ -445,8 +445,20 @@ async def genesys_endpoint(websocket: WebSocket):
 # ✅ GENESYS also connects here (old URL kept for compatibility)
 @app.websocket("/intelliconverse/tel:{phone_number}")
 async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
+    
+    api_key = websocket.headers.get("X-Api-Key")
+    print(f"Received WebSocket connection with headers: {websocket.headers}")
+    logger.info(f"Genesys WebSocket connection attempt for phone number: {phone_number} with API Key: {api_key}")
+    require_api_key = os.getenv("REQUIRE_API_KEY", "false").lower() == "true"
+    if require_api_key and api_key != os.getenv("GENESYS_API_KEY"):
+        logger.error("Unauthorized connection attempt: Invalid API Key")
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
+    session_id = websocket.headers.get("Audiohook-Session-Id", "unknown-session")
+    logger.info(f"[{session_id}] WebSocket connection attempt.")
     await websocket.accept()
-    logger.info(f"Genesys connected via /intelliconverse/tel - phone_number: {phone_number}")
+    logger.info(f"Genesys connected via /intelliconverse/tel - phone_number: {phone_number} and session_id: {session_id} ")
     try:
         await run_bot(websocket, phone_number=phone_number)
     except Exception as e:

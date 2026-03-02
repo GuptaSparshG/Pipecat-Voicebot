@@ -1,0 +1,49 @@
+{
+    "get_flight_status": {
+        "description": "Get flight status by PNR and surname",
+        "url": "https://intelliconverse.aionos.co/data/api/v1/status/flight-status",
+        "method": "GET",
+        "headers": {
+            "x-api-key": "p8xK4bT7gH9jN2qR5vZ3wA6sD1fL0mC9",
+            "Content-Type": "application/json"
+        },
+        "params_map": {
+            "pnr": "pnr",
+            "surname": "surname"
+        }
+    },
+    "faq_lookup": {
+        "description": "FAQ / RAG lookup for IndiGo policies",
+        "url": "https://dev.intelliconverse.aionos.co/rag/query",
+        "method": "POST",
+        "headers": {
+            "x-api-key": "7fA4kQ2zP9xV1mB",
+            "Content-Type": "application/json"
+        },
+        "body_map": {
+            "question": "question"
+        }
+    },
+    "search_flights": {
+        "description": "Search available flights",
+        "url": "https://intelliconverse.aionos.co/data/api/v1/flights/search",
+        "method": "POST",
+        "headers": {
+            "x-api-key": "p8xK4bT7gH9jN2qR5vZ3wA6sD1fL0mC9",
+            "Content-Type": "application/json"
+        },
+        "body_map": {
+            "source": "source",
+            "destination": "destination",
+            "date": "date",
+            "time": "time"
+        }
+    },
+    "transfer_to_agent": {
+        "description": "Transfer call to human agent via Genesys disconnect",
+        "type": "transfer",
+        "params_map": {
+            "reason": "reason"
+        }
+    }
+}

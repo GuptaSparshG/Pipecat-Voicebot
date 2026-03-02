@@ -14,6 +14,7 @@ import json
 from enum import Enum
 from datetime import datetime
 from typing import Optional, Dict, Any, Tuple, List
+import certifi
 
 import httpx
 import redis as redis_lib
@@ -203,11 +204,12 @@ def load_config_from_redis() -> Tuple[Optional[str], Optional[str], Any, Dict[st
     data: Optional[Dict[str, Any]] = None
 
     try:
-        r = redis_lib.Redis(host=HOST, port=PORT, password=PASSWORD, decode_responses=True)
+        r = redis_lib.Redis(host=HOST, port=PORT, password=PASSWORD, decode_responses=True, ssl=True, ssl_ca_certs=certifi.where())
         r.ping()
         logger.info("[pipecat_config] Connected to Redis")
 
-        keys = r.keys("*")
+        # keys = r.keys("*")
+        keys = r.scan_iter("*")
         chosen_key = find_matching_key(keys, EMAIL_KEY)
 
         if chosen_key:

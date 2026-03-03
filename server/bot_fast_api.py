@@ -474,7 +474,9 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
         logger.info(f"Session {session_id} started for mobile: {mobile_number}")
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
-    system_prompt, greeting_message, redis_tools, full_config = load_config_from_redis()
+    system_prompt, greeting_message, redis_tools, full_config, voice = load_config_from_redis()
+
+    print("&&&&&&&&&&&&&",voice,"&&&&&&&&&&&&&&&&&&&&")
 
     logger.info(f"Loaded system prompt: {system_prompt[:100]}...")
 
@@ -501,6 +503,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
     initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
+        voice=voice,
         ws_transport=ws_transport,
         system_prompt=system_prompt,
         tools_list=tools_list,
@@ -715,7 +718,7 @@ async def run_bot(websocket_client, phone_number: str = ""):
         logger.info(f"Session {session_id} started for phone: {phone_number}")
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
-    system_prompt, greeting_message, redis_tools, full_config = load_config_from_redis()
+    system_prompt, greeting_message, redis_tools, full_config,voice = load_config_from_redis()
 
     # Build tool schemas — Redis tools + human transfer (file-based)
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
@@ -750,6 +753,7 @@ async def run_bot(websocket_client, phone_number: str = ""):
     initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
+        voice=voice,
         ws_transport=ws_transport,
         system_prompt=system_prompt,
         tools_list=tools_list,

@@ -1,0 +1,37 @@
+{
+    "session_id": "1f0aad3e-8ae",
+    "started_at": "2026-02-26T12:21:59.331804",
+    "ended_at": "2026-02-26T06:52:26.245341",
+    "transcript": [
+        {
+            "role": "assistant",
+            "content": "Hey  there !",
+            "timestamp": "2026-02-26T06:52:04.188439"
+        },
+        {
+            "role": "user",
+            "content": "",
+            "timestamp": "2026-02-26T06:52:05.219280"
+        },
+        {
+            "role": "assistant",
+            "content": "\u0928 \u092e \u0938\u094d\u0924 \u0947 !  \u092e\u0948\u0902  \u0939\u0942\u0901  Indi Go  Airlines  \u0915\u0940  Voice  Assistant .  \u092e\u0948\u0902  \u0906\u092a\u0915\u0940  \u092e\u0926\u0926  \u0915\u0947  \u0932\u093f\u090f  \u0924\u0948\u092f\u093e\u0930  \u0939\u0942\u0901  \u2013  \u092c \u0941\u0915",
+            "timestamp": "2026-02-26T06:52:08.629074"
+        },
+        {
+            "role": "user",
+            "content": "All right, namaste.",
+            "timestamp": "2026-02-26T06:52:10.166581"
+        },
+        {
+            "role": "assistant",
+            "content": "\u0928 \u092e \u0938\u094d\u0924 \u0947 !  \u092e\u0948\u0902  \u0939\u0942\u0901  Ind i Go  Airlines  \u0915\u093e  Voice  Assistant \u0964  \u092e\u0948\u0902  \u0906\u092a\u0915\u0940  \u0939\u0930  \u092b\u094d\u0932 \u093e\u0907\u091f  \u0938\u0947  \u091c\u0941 \u0921\u093c\u0940  \u091c\u093c \u0930 \u0942\u0930\u0924  \u092e\u0947\u0902  \u092e\u0926\u0926  \u0915\u0930\u0928\u0947  \u0915\u0947  \u0932\u093f\u090f  \u0924\u0948\u092f\u093e\u0930  \u0939\u0942\u0901 \u0964  \u0906\u092a  \u0915\u094d\u092f\u093e  \u091c\u093e \u0928 \u0928\u093e  \u091a\u093e\u0939\u0924\u0947  \u0939\u0948\u0902 ?",
+            "timestamp": "2026-02-26T06:52:20.043393"
+        },
+        {
+            "role": "user",
+            "content": "I'm going to pee.",
+            "timestamp": "2026-02-26T06:52:23.152861"
+        }
+    ]
+}

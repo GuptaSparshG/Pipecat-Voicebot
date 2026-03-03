@@ -28,6 +28,7 @@ from pipecat.processors.frame_processor import FrameProcessor
 
 def build_pipeline_from_config(
     config: Dict[str, Any],
+    voice:str,
     ws_transport,
     system_prompt: str,
     tools_list: List[dict],
@@ -66,6 +67,8 @@ def build_pipeline_from_config(
     (Pipeline, service)
         service is the LLMService — call register_function() on it.
     """
+
+    print("**************voice here *************",voice);
     model_cfg = config.get("model_config", {})
     agent_cfg  = config.get("config", {})
     model_obj  = agent_cfg.get("model", {})
@@ -75,7 +78,7 @@ def build_pipeline_from_config(
     llm_provider = model_cfg.get("llm", "").strip().lower()
     tts_provider = model_cfg.get("tts", "").strip().lower()
 
-    voice       = agent_cfg.get("voice", os.getenv("model_voice", "coral"))
+    voice       = voice if voice else agent_cfg.get("voice", os.getenv("model_voice", "coral"))
     temperature = float(agent_cfg.get("temperature", 0.8))
 
     logger.info(

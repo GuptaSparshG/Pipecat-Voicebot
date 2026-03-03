@@ -476,7 +476,6 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
     system_prompt, greeting_message, redis_tools, full_config, voice = load_config_from_redis()
 
-    print("&&&&&&&&&&&&&",voice,"&&&&&&&&&&&&&&&&&&&&")
 
     logger.info(f"Loaded system prompt: {system_prompt[:100]}...")
 

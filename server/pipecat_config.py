@@ -204,7 +204,12 @@ def load_config_from_redis() -> Tuple[Optional[str], Optional[str], Any, Dict[st
     data: Optional[Dict[str, Any]] = None
 
     try:
-        r = redis_lib.Redis(host=HOST, port=PORT, password=PASSWORD, decode_responses=True, ssl=True, ssl_ca_certs=certifi.where())
+        r = redis_lib.Redis(
+            host=HOST, port=PORT, password=PASSWORD,
+            decode_responses=True, ssl=True, ssl_ca_certs=certifi.where(),
+            socket_connect_timeout=5,
+            socket_timeout=5,
+        )
         r.ping()
         logger.info("[pipecat_config] Connected to Redis")
 

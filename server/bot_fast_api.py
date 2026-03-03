@@ -782,6 +782,21 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         cancel_on_idle_timeout=False  # Don't auto-cancel
     )
 
+    @genesys_serializer.event_handler("on_open")
+    async def on_open(serializer, message):
+        participant = genesys_serializer.participant
+        input_vars = genesys_serializer.input_variables
+
+        if participant:
+            caller_number = participant.get("ani", "unknown")
+            called_number = participant.get("dnis", "unknown")
+            logger.info(f"📞 Caller ANI: {caller_number}, DNIS: {called_number}")
+            print(f"📞 Caller ANI: {caller_number}, DNIS: {called_number}")
+
+        if input_vars:
+            logger.info(f"📋 Input variables: {input_vars}")
+            print(f"📋 Input variables: {input_vars}")
+
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
         duration_secs = len(audio) / (sample_rate * num_channels * 2)

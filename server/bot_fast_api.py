@@ -458,7 +458,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
 # BOT ENTRYPOINTS
 ########################
 
-async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
+async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: str = "", organization_id: str = ""):
     """For the pipecat web client (RTVI + Protobuf)
 
     Args:
@@ -466,7 +466,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
         mobile_number: Optional mobile number from the client for tracking
     """
 
-    session_id = str(uuid.uuid4())[:12]
+    # session_id = str(uuid.uuid4())[:12]
     start_time = datetime.now()
     turn_tracker = TurnTracker()
 
@@ -564,6 +564,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = ""):
                 start_time=start_time,
                 end_time=datetime.now(),
                 phone_no=mobile_number,
+                org_id=organization_id
             )
             logger.info(f"📊 Session log result: {result}")
         except Exception:
@@ -692,6 +693,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
                 phone_no=phone_number,
                 start_time=start_time,
                 end_time=datetime.now(),
+                org_id=os.getenv("ORGANIZATION_ID", "")
             )
             logger.info(f"📊 [Twilio] Session log result: {result}")
         except Exception:
@@ -702,7 +704,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
     await runner.run(task)
 
 
-async def run_bot(websocket_client, phone_number: str = ""):
+async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = ""):
     """For Genesys AudioHook
 
     Args:
@@ -710,7 +712,7 @@ async def run_bot(websocket_client, phone_number: str = ""):
         phone_number: Optional phone number from URL path parameter or query string for tracking
     """
 
-    session_id = str(uuid.uuid4())[:12]
+    # session_id = str(uuid.uuid4())[:12]
     start_time = datetime.now()
     turn_tracker = TurnTracker()
 
@@ -823,7 +825,7 @@ async def run_bot(websocket_client, phone_number: str = ""):
                 phone_no=phone_number,
                 start_time=start_time,
                 end_time=datetime.now(),
-                org_id="",
+                org_id=organization_id,
             )
             logger.info(f"📊 Session log result: {result}")
         except Exception:

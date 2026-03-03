@@ -195,8 +195,6 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
         "tools": tools_raw,
     }
 
-    print("voicehere",voice);
-
     return system_prompt, "", tools_raw, full_config,voice
 
 

@@ -68,7 +68,6 @@ def build_pipeline_from_config(
         service is the LLMService — call register_function() on it.
     """
 
-    print("**************voice here *************",voice);
     model_cfg = config.get("model_config", {})
     agent_cfg  = config.get("config", {})
     model_obj  = agent_cfg.get("model", {})
@@ -272,7 +271,7 @@ def _build_azure_voicelive(
         endpoint=os.getenv("AZURE_VOICELIVE_ENDPOINT", ""),
         credential=AzureKeyCredential(os.getenv("AZURE_VOICELIVE_API_KEY", "")),
         model=os.getenv("AZURE_VOICELIVE_MODEL", "gpt-4o"),
-        voice=os.getenv("AZURE_VOICELIVE_VOICE", voice),
+        voice=voice,
         instructions=system_prompt,
         tools=tools_list,
         params=InputParams(

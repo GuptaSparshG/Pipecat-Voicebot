@@ -549,7 +549,7 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     # Extract mobileNumber from query parameters if provided
     mobile_number = websocket.query_params.get("mobileNumber", "")
-    organization_id = websocket.query_params.get("organizationId", OS.getenv("ORGANIZATION_ID", "unknown"))
+    organization_id = websocket.query_params.get("organizationId", os.getenv("ORGANIZATION_ID", "unknown"))
     session_id = f"{POD_NAME}:webui:{mobile_number or 'unknown'}"
     
     logger.info(f"Web UI connected via /ws - mobileNumber: {mobile_number}, organizationId: {organization_id}")

@@ -145,8 +145,26 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
         logger.error(f"[pipecat_config] system_prompt.txt not found at {prompt_path}")
         system_prompt = ""
 
-       # ── voice ──
-    voice = os.getenv("voice", "coral")
+     # ── voice ──
+    voice_path = os.path.join(_BASE_DIR, "voice.txt")
+    try:
+        with open(voice_path, "r", encoding="utf-8") as f:
+            voice = f.read().strip()
+        logger.info(f"[pipecat_config] Loaded voice.txt ({len(voice)} chars)")
+    except FileNotFoundError:
+        logger.error(f"[pipecat_config] voice.txt not found at {voice_path}")
+        voice = os.getenv("voice", "coral")
+
+    # ── System prompt ──
+    prompt_path = os.path.join(_BASE_DIR, "system_prompt.txt")
+    try:
+        with open(prompt_path, "r", encoding="utf-8") as f:
+            system_prompt = f.read().replace("{{TODAY_DATE}}", today)
+        logger.info(f"[pipecat_config] Loaded system_prompt.txt ({len(system_prompt)} chars)")
+    except FileNotFoundError:
+        logger.error(f"[pipecat_config] system_prompt.txt not found at {prompt_path}")
+        system_prompt = ""
+
 
     # ── Tool schema ──
     schema_path = os.path.join(_BASE_DIR, "tool_schema.txt")
@@ -165,7 +183,7 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
             "model": {"architecture": "REALTIME"},
             "systemPrompt": system_prompt,
             "greetingMessage": "",
-            "voice": os.getenv("model_voice", "coral"),
+            "voice":voice,
             "temperature": float(os.getenv("model_temperature", "0.8")),
             "defaultLanguage": os.getenv("model_language", "en-IN"),
         },
@@ -244,6 +262,7 @@ def load_config_from_redis() -> Tuple[Optional[str], Optional[str], Any, Dict[st
             return None, None, {}, {}
 
     system_prompt, greeting_message, tools_raw,voice = _extract_config(data)
+
     tools_count = len(tools_raw) if isinstance(tools_raw, (dict, list)) else 0
     logger.info(f"[pipecat_config] Config ready — {tools_count} tools loaded")
     print("***************",voice,"*****************");

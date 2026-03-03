@@ -395,6 +395,9 @@ active_bots = Gauge(
     "Number of active bot sessions",
     ["pod"]
 )
+
+active_bots.labels(pod=os.getenv("POD_NAME", "unknown")).set(0)
+
 total_sessions = Counter(
     "voice_total_bot_sessions",
     "Total bot sessions handled",

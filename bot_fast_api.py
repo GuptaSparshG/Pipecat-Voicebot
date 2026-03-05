@@ -458,7 +458,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
 # BOT ENTRYPOINTS
 ########################
 
-async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: str = "", organization_id: str = ""):
+async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: str = "", organization_id: str = "", email: str = ""):
     """For the pipecat web client (RTVI + Protobuf)
 
     Args:
@@ -474,7 +474,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         logger.info(f"Session {session_id} started for mobile: {mobile_number}")
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
-    system_prompt, greeting_message, redis_tools, full_config, voice = load_config_from_redis()
+    system_prompt, greeting_message, redis_tools, full_config, voice = load_config_from_redis(email)
 
 
     logger.info(f"Loaded system prompt: {system_prompt[:100]}...")
@@ -574,7 +574,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     await runner.run(task)
 
 
-async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str = "", phone_number: str = ""):
+async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str = "", phone_number: str = "", email: str = ""):
     """For Twilio Media Streams
 
     Args:
@@ -582,6 +582,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
         stream_sid: The Twilio Stream SID (from the 'start' event)
         call_sid: The Twilio Call SID (needed for auto_hang_up)
         phone_number: Optional caller phone number for tracking
+        email: The email address for Redis configuration
     """
 
     session_id = str(uuid.uuid4())[:12]
@@ -594,7 +595,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
     )
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
-    system_prompt, greeting_message, redis_tools, full_config = load_config_from_redis()
+    system_prompt, greeting_message, redis_tools, full_config = load_config_from_redis(email)
 
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
     tools = ToolsSchema(standard_tools=function_schemas)
@@ -703,7 +704,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
     await runner.run(task)
 
 
-async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = ""):
+async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = ""):
     """For Genesys AudioHook
 
     Args:
@@ -719,7 +720,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         logger.info(f"Session {session_id} started for phone: {phone_number}")
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
-    system_prompt, greeting_message, redis_tools, full_config,voice = load_config_from_redis()
+    system_prompt, greeting_message, redis_tools, full_config,voice = load_config_from_redis(email)
 
     # Build tool schemas — Redis tools + human transfer (file-based)
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)

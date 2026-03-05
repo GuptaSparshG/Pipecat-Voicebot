@@ -550,13 +550,14 @@ async def websocket_endpoint(websocket: WebSocket):
     # Extract mobileNumber from query parameters if provided
     mobile_number = websocket.query_params.get("mobileNumber", "")
     organization_id = websocket.query_params.get("organizationId", os.getenv("ORGANIZATION_ID", "unknown"))
+    email = websocket.query_params.get("email", os.getenv("REDIS_EMAIL_KEY", "unknown"))
     session_id = f"{POD_NAME}:webui:{mobile_number or 'unknown'}"
     
     logger.info(f"Web UI connected via /ws - mobileNumber: {mobile_number}, organizationId: {organization_id}")
     
     await tracker.add(session_id, "webui", mobile_number or "unknown")
     try:
-        await run_bot_rtvi(websocket, mobile_number=mobile_number, organization_id=organization_id, session_id=session_id)
+        await run_bot_rtvi(websocket, mobile_number=mobile_number, organization_id=organization_id, session_id=session_id, email=email)
     except Exception as e:
         logger.error(f"Exception in run_bot_rtvi: {e}", exc_info=True)
     finally:
@@ -578,6 +579,7 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
     api_key = websocket.headers.get("X-Api-Key")
     # organization_id = websocket.headers.get("Audiohook-Organization-Id", os.getenv("ORGANIZATION_ID", "unknown"))
     organization_id =os.getenv("ORGANIZATION_ID", "unknown")
+    email = websocket.headers.get("Audiohook-Email", os.getenv("REDIS_EMAIL_KEY", "unknown"))
 
     session_id = websocket.headers.get("Audiohook-Session-Id", "unknown-session")
     print(f"Received WebSocket connection with headers: {websocket.headers}")
@@ -597,7 +599,7 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
     await tracker.add(track_id, "genesys_audiohook", phone_number)
     
     try:
-        await run_bot(websocket, phone_number=phone_number, session_id=session_id, organization_id=organization_id)
+        await run_bot(websocket, phone_number=phone_number, session_id=session_id, organization_id=organization_id,email=email)
     except Exception as e:
         logger.error(f"Exception in run_bot: {e}", exc_info=True)
     finally:
@@ -647,6 +649,7 @@ async def twilio_media_stream(websocket: WebSocket):
         return
 
     await websocket.accept()
+    email = os.getenv("REDIS_EMAIL_KEY", "unknown")
 
     stream_sid = ""
     phone_number = ""
@@ -682,7 +685,7 @@ async def twilio_media_stream(websocket: WebSocket):
 
     await tracker.add(session_id, "twilio", f"{phone_number}:{call_sid}")
     try:
-        await run_bot_twilio(websocket, stream_sid=stream_sid, call_sid=call_sid, phone_number=phone_number)
+        await run_bot_twilio(websocket, stream_sid=stream_sid, call_sid=call_sid, phone_number=phone_number, email=email)
     except Exception as e:
         logger.error(f"Exception in run_bot_twilio: {e}", exc_info=True)
     finally:

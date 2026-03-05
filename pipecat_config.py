@@ -198,7 +198,7 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
     return system_prompt, "", tools_raw, full_config,voice
 
 
-def load_config_from_redis() -> Tuple[Optional[str], Optional[str], Any, Dict[str, Any],Optional[str]]:
+def load_config_from_redis(email: str = os.getenv("REDIS_EMAIL_KEY", "unknown")) -> Tuple[Optional[str], Optional[str], Any, Dict[str, Any],Optional[str]]:
     """
     Load agent config from Redis or local files.
 
@@ -221,7 +221,7 @@ def load_config_from_redis() -> Tuple[Optional[str], Optional[str], Any, Dict[st
     HOST = os.getenv("REDIS_HOST")
     PORT = int(os.getenv("REDIS_PORT", "6379"))
     PASSWORD = os.getenv("REDIS_PASSWORD")
-    EMAIL_KEY = os.getenv("REDIS_EMAIL_KEY", "")
+    EMAIL_KEY = email oros.getenv("REDIS_EMAIL_KEY", "")
 
     data: Optional[Dict[str, Any]] = None
 

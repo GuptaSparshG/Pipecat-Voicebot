@@ -7,6 +7,8 @@ __pycache__/
 node_modules/
 .DS_Store
 venv/
+myenv
+
 
 # Ignore zip artifacts
 *.zip
@@ -15,3 +17,4 @@ server/venv/*
 client/node_modules/*
 .python-version
 
+ngrok.yml

@@ -1,57 +1,24 @@
-# Voice Agent
-
-A Pipecat example demonstrating the simplest way to create a voice agent using `WebsocketTransport`.
-
-## 🚀 Quick Start
-
-### 1️⃣ Start the Bot Server
-
-#### 🔧 Set Up the Environment
-1. Create and activate a virtual environment:
-   ```bash
-   python3 -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
-
-2. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. Configure environment variables:
-   - Copy `env.example` to `.env`
-   ```bash
-   cp env.example .env
-   ```
-   - Add your API keys
-   - Choose what do you wish to use, 'fast_api' or 'websocket_server'
-
-#### ▶️ Run the Server
+# pipecat-websocket-bot
+### Development Mode
 ```bash
-python server/server.py
+uvicorn src.audioconnector.main:app --reload
 ```
 
-#### For Genesys
-ngrok start --all --config ngrok.yml
+### Production Mode
+```bash
+uvicorn src.audioconnector.main:app --host 0.0.0.0 --port 8080
+## Docker
 
-### 3️⃣ Connect Using a Custom Client App
+To build and run with Docker:
 
-For client-side setup, refer to the:
-- [Typescript Guide](client/README.md).
+1. Build the image:
+   ```bash
+   docker build -t pipecat-server .
+   ```
 
-## ⚠️ Important Note
-Ensure the bot server is running before using any client implementations.
+2. Run the container:
+   ```bash
+   docker run -p 7860:7860 --env-file .env pipecat-server
+   ```
 
-## 📌 Requirements
-
-- Python **3.10+**
-- Node.js **16+** (for JavaScript components)
-- Google API Key
-
----
-
-### 💡 Notes
-- Ensure all dependencies are installed before running the server.
-- Check the `.env` file for missing configurations.
-
-Happy coding! 🎉# pipecat-ws-voicebot
+Make sure to provide the necessary environment variables via `--env-file` or `-e` flags.

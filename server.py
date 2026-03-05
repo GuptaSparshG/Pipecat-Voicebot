@@ -519,17 +519,20 @@ async def bot_connect(request: Request) -> Dict[Any, Any]:
         body = await request.json()
         mobile_number = body.get("mobileNumber", "")
         organization_id = body.get("organizationId", "")
+        email = body.get("email", "")
     except Exception:
         print("No JSON body in /connect request, defaulting mobileNumber to empty string")
         mobile_number = ""
         organization_id = ""
-    
+        email = ""
     # Build WebSocket URL with mobileNumber and organizationId as query parameters if provided
     ws_url = f"{proto}://{host}/ws"
     if mobile_number:
         ws_url += f"?mobileNumber={mobile_number}"
     if organization_id:
         ws_url += f"&organizationId={organization_id}"
+    if email:
+        ws_url += f"&email={email}"    
     
     logger.info(f"Connect request - mobileNumber: {mobile_number}, organizationId: {organization_id}")
     return {"ws_url": ws_url}

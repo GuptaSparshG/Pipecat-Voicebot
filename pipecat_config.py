@@ -225,18 +225,22 @@ def load_config_from_redis(email: str = os.getenv("REDIS_EMAIL_KEY", "unknown"))
 
     data: Optional[Dict[str, Any]] = None
 
+    use_ssl = os.getenv("REDIS_SSL", "true").strip().lower() == "true"
+    ssl_kwargs = {"ssl": True, "ssl_ca_certs": certifi.where()} if use_ssl else {}
+
     try:
         r = redis_lib.Redis(
             host=HOST, port=PORT, password=PASSWORD,
-            decode_responses=True, ssl=True, ssl_ca_certs=certifi.where(),
+            decode_responses=True,
             socket_connect_timeout=2,
             socket_timeout=2,
+            **ssl_kwargs,
         )
         r.ping()
         logger.info("[pipecat_config] Connected to Redis")
 
-        # keys = r.keys("*")
-        keys = r.scan_iter("*")
+        keys = list(r.scan_iter("*"))
+        logger.info(f"[pipecat_config] Redis keys: {keys}")
         chosen_key = find_matching_key(keys, EMAIL_KEY)
 
         if chosen_key:

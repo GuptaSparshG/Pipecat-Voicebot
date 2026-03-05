@@ -471,13 +471,13 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     turn_tracker = TurnTracker()
 
     if mobile_number:
-        logger.info(f"Session {session_id} started for mobile: {mobile_number}")
+        logger.info(f"Session {session_id} started for mobile: {mobile_number} email: {email}")
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
     system_prompt, greeting_message, redis_tools, full_config, voice = load_config_from_redis(email)
 
 
-    logger.info(f"Loaded system prompt: {system_prompt[:100]}...")
+    logger.info(f"Loaded system prompt: {system_prompt[:100]}...  voice={voice}")
 
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
     tools = ToolsSchema(standard_tools=function_schemas)

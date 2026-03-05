@@ -556,7 +556,7 @@ async def websocket_endpoint(websocket: WebSocket):
     email = websocket.query_params.get("email", os.getenv("REDIS_EMAIL_KEY", "unknown"))
     session_id = f"{POD_NAME}:webui:{mobile_number or 'unknown'}"
     
-    logger.info(f"Web UI connected via /ws - mobileNumber: {mobile_number}, organizationId: {organization_id}")
+    logger.info(f"Web UI connected via /ws - mobileNumber: {mobile_number}, organizationId: {organization_id}, email: {email}, session_id: {session_id}")
     
     await tracker.add(session_id, "webui", mobile_number or "unknown")
     try:

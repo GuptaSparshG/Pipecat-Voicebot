@@ -221,7 +221,7 @@ def load_config_from_redis(email: str = os.getenv("REDIS_EMAIL_KEY", "unknown"))
     HOST = os.getenv("REDIS_HOST")
     PORT = int(os.getenv("REDIS_PORT", "6379"))
     PASSWORD = os.getenv("REDIS_PASSWORD")
-    EMAIL_KEY = email oros.getenv("REDIS_EMAIL_KEY", "")
+    EMAIL_KEY = email 
 
     data: Optional[Dict[str, Any]] = None
 

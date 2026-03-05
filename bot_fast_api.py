@@ -595,7 +595,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
     )
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
-    system_prompt, greeting_message, redis_tools, full_config = load_config_from_redis(email)
+    system_prompt, greeting_message, redis_tools, full_config, voice = load_config_from_redis(email)
 
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
     tools = ToolsSchema(standard_tools=function_schemas)
@@ -628,6 +628,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
     initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
+        voice=voice,
         ws_transport=ws_transport,
         system_prompt=system_prompt,
         tools_list=tools_list,

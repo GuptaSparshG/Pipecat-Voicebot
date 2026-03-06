@@ -1,0 +1,20 @@
+webs_env/
+
+# Secrets & common python junk
+.env
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+venv/
+myenv
+
+
+# Ignore zip artifacts
+*.zip
+.DS_Store
+server/venv/*
+client/node_modules/*
+.python-version
+
+ngrok.yml

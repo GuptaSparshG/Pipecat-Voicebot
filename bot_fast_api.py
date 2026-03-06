@@ -797,6 +797,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             called_number = participant.get("dnis", "unknown")
             logger.info(f"📞 Caller ANI: {caller_number}, DNIS: {called_number}")
             print(f"📞 Caller ANI: {caller_number}, DNIS: {called_number}")
+            print("📞 Full Participant Object:")
+            print(json.dumps(participant, indent=2))
+
+        logger.info("📞 Full Participant Object: %s", json.dumps(participant))
+
 
         if input_vars:
             logger.info(f"📋 Input variables: {input_vars}")

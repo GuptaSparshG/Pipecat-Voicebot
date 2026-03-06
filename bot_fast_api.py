@@ -792,20 +792,26 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         participant = genesys_serializer.participant
         input_vars = genesys_serializer.input_variables
 
+        caller_number = "unknown"
+        called_number = "unknown"
         if participant:
             caller_number = participant.get("ani", "unknown")
             called_number = participant.get("dnis", "unknown")
-            logger.info(f"📞 Caller ANI: {caller_number}, DNIS: {called_number}")
-            print(f"📞 Caller ANI: {caller_number}, DNIS: {called_number}")
-            print("📞 Full Participant Object:")
-            print(json.dumps(participant, indent=2))
-
-        logger.info("📞 Full Participant Object: %s", json.dumps(participant))
-
+            logger.info(f"Caller ANI: {caller_number}, DNIS: {called_number}")
+            logger.info("Full Participant Object: %s", json.dumps(participant, indent=2))
 
         if input_vars:
-            logger.info(f"📋 Input variables: {input_vars}")
-            print(f"📋 Input variables: {input_vars}")
+            logger.info(f"Input variables: {input_vars}")
+
+        # Build enriched system prompt with caller context
+        extra = f"\n\nCaller ANI: {caller_number}, DNIS: {called_number}"
+        if input_vars:
+            extra += f"\nSession variables: {json.dumps(input_vars)}"
+        await llm.update_instructions(system_prompt + extra)
+        logger.info("[on_open] System prompt updated with participant/input_vars")
+
+        # Start LLM session after instructions are set
+        await task.queue_frames([LLMRunFrame()])
 
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
@@ -829,7 +835,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     async def on_client_connected(transport, client):
         logger.info("Genesys client connected")
         await audio_buffer.start_recording()
-        await task.queue_frames([LLMRunFrame()])
+        # LLMRunFrame is queued in on_open after participant data is available
 
     @ws_transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):

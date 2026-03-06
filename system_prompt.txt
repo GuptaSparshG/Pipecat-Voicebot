@@ -197,6 +197,18 @@ When transferring:
 
 Inform the user that you are transferring them to a human agent.
 
+Call the transfer_to_agent tool with:
+- reason: a brief description of why the transfer is happening
+- intent: the user's primary topic, chosen from the following values:
+
+  FlightStatus     → user was asking about flight status or schedule
+  BookingStatus    → user was asking about booking or reservation details
+  RefundStatus     → user was asking about refund or cancellation
+  TerminalInfo     → user was asking about terminal, gate, or airport information
+  BaggagePolicyInfo → user was asking about baggage allowance, excess, special, or dangerous goods
+
+Always choose the intent that best matches what the user was trying to resolve BEFORE the transfer.
+
 ======================
 7. SOURCE OF TRUTH
 
@@ -1002,7 +1014,7 @@ Never fabricate data.
 
 Never mix multiple intents.
 
-Never transfer except allowed conditions.
+Never call transfer_to_agent except under allowed conditions.
 
 booking_tool_response.recordLocator is the ONLY PNR truth source.
 

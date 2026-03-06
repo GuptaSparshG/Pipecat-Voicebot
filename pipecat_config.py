@@ -50,7 +50,10 @@ class ConvIntent(str, Enum):
     human transfer. Genesys Architect uses this to route the call.
     """
     FlightStatus = "FlightStatus"
-    Cancellation = "Cancellation"
+    BookingStatus = "BookingStatus"
+    RefundStatus = "RefundStatus"
+    TerminalInfo = "TerminalInfo"
+    BaggagePolicyInfo = "BaggagePolicyInfo"
 
 
 # =====================================================================
@@ -155,16 +158,6 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
         logger.error(f"[pipecat_config] voice.txt not found at {voice_path}")
         voice = os.getenv("voice", "coral")
 
-    # ── System prompt ──
-    prompt_path = os.path.join(_BASE_DIR, "system_prompt.txt")
-    try:
-        with open(prompt_path, "r", encoding="utf-8") as f:
-            system_prompt = f.read().replace("{{TODAY_DATE}}", today)
-        logger.info(f"[pipecat_config] Loaded system_prompt.txt ({len(system_prompt)} chars)")
-    except FileNotFoundError:
-        logger.error(f"[pipecat_config] system_prompt.txt not found at {prompt_path}")
-        system_prompt = ""
-
 
     # ── Tool schema ──
     schema_path = os.path.join(_BASE_DIR, "tool_schema.txt")
@@ -183,12 +176,13 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
             "model": {"architecture": "REALTIME"},
             "systemPrompt": system_prompt,
             "greetingMessage": "",
-            "voice":voice,
+            "voice": os.getenv("AZURE_VOICELIVE_VOICE", "coral"),
             "temperature": float(os.getenv("model_temperature", "0.8")),
             "defaultLanguage": os.getenv("model_language", "en-IN"),
         },
         "model_config": {
-            "stt": "azure-realtime",
+            # "stt": "azure-realtime",
+            "stt": "azure-voicelive",
             "llm": "",
             "tts": "",
         },

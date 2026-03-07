@@ -199,8 +199,10 @@ Required .env:
 import json
 import logging
 import os
+import re
 import ssl
 from datetime import datetime
+from typing import Tuple
 
 from aiokafka import AIOKafkaProducer
 
@@ -215,14 +217,39 @@ KAFKA_LOCAL_BOOTSTRAP = os.getenv("KAFKA_LOCAL_BOOTSTRAP_SERVERS", "localhost:90
 
 # ── MSK config (used when KAFKA_LOCAL=false) ──
 KAFKA_BOOTSTRAP_SERVERS = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "")
-KAFKA_USERNAME = os.getenv("KAFKA_USERNAME", "")
-KAFKA_PASSWORD = os.getenv("KAFKA_PASSWORD", "")
 KAFKA_SECURITY_PROTOCOL = os.getenv("KAFKA_SECURITY_PROTOCOL", "SASL_SSL")
 KAFKA_SASL_MECHANISM = os.getenv("KAFKA_SASL_MECHANISM", "SCRAM-SHA-512")
 KAFKA_SSL_CA_FILE = os.getenv("KAFKA_SSL_CA_FILE", "")
 
+# ── Auth: KAFKA_JAAS_CONFIG takes priority over individual username/password vars ──
+# Same env var used by the Java/Spring service (sasl.jaas.config).
+# Format: org.apache.kafka.common.security.scram.ScramLoginModule required username="u" password="p";
+KAFKA_JAAS_CONFIG = os.getenv("KAFKA_JAAS_CONFIG", "")
+KAFKA_USERNAME = os.getenv("KAFKA_USERNAME", "")
+KAFKA_PASSWORD = os.getenv("KAFKA_PASSWORD", "")
+
 # ── Shared config ──
-KAFKA_TOPIC = os.getenv("KAFKA_TRANSCRIPTION_TOPIC", "call-transcriptions")
+KAFKA_TOPIC = os.getenv("KAFKA_TRANSCRIPTION_TOPIC", "pc-transcriptions")
+
+
+def _parse_jaas_config(jaas: str) -> Tuple[str, str]:
+    """Extract username and password from a sasl.jaas.config string."""
+    username = re.search(r'username=["\']([^"\']+)["\']', jaas)
+    password = re.search(r'password=["\']([^"\']+)["\']', jaas)
+    return (
+        username.group(1) if username else "",
+        password.group(1) if password else "",
+    )
+
+
+def _resolve_credentials() -> Tuple[str, str]:
+    """Return (username, password) — jaas config string takes priority."""
+    if KAFKA_JAAS_CONFIG:
+        u, p = _parse_jaas_config(KAFKA_JAAS_CONFIG)
+        if u and p:
+            return u, p
+        logger.warning("[Kafka] KAFKA_JAAS_CONFIG set but could not parse username/password — falling back to KAFKA_USERNAME/KAFKA_PASSWORD")
+    return KAFKA_USERNAME, KAFKA_PASSWORD
 
 
 def _create_ssl_context():
@@ -265,17 +292,20 @@ class TranscriptionKafkaProducer:
                 if not KAFKA_BOOTSTRAP_SERVERS:
                     logger.warning("[Kafka] KAFKA_LOCAL=false but KAFKA_BOOTSTRAP_SERVERS not set — producer disabled")
                     return
-                if not KAFKA_USERNAME or not KAFKA_PASSWORD:
-                    logger.warning("[Kafka] KAFKA_LOCAL=false but KAFKA_USERNAME/KAFKA_PASSWORD not set — producer disabled")
+
+                username, password = _resolve_credentials()
+                if not username or not password:
+                    logger.warning("[Kafka] No credentials found — set KAFKA_JAAS_CONFIG or KAFKA_USERNAME/KAFKA_PASSWORD — producer disabled")
                     return
 
                 producer_kwargs["bootstrap_servers"] = KAFKA_BOOTSTRAP_SERVERS
                 producer_kwargs["security_protocol"] = KAFKA_SECURITY_PROTOCOL
                 producer_kwargs["sasl_mechanism"] = KAFKA_SASL_MECHANISM
-                producer_kwargs["sasl_plain_username"] = KAFKA_USERNAME
-                producer_kwargs["sasl_plain_password"] = KAFKA_PASSWORD
+                producer_kwargs["sasl_plain_username"] = username
+                producer_kwargs["sasl_plain_password"] = password
                 producer_kwargs["ssl_context"] = _create_ssl_context()
-                mode_label = f"MSK ({KAFKA_BOOTSTRAP_SERVERS.split(',')[0]}..., {KAFKA_SASL_MECHANISM})"
+                auth_source = "jaas_config" if KAFKA_JAAS_CONFIG else "env_vars"
+                mode_label = f"MSK ({KAFKA_BOOTSTRAP_SERVERS.split(',')[0]}..., {KAFKA_SASL_MECHANISM}, auth={auth_source})"
 
             self._producer = AIOKafkaProducer(**producer_kwargs)
             await self._producer.start()

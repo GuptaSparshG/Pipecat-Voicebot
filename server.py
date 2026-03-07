@@ -1006,7 +1006,8 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
     organization_id =os.getenv("ORGANIZATION_ID", "unknown")
     email = websocket.headers.get("Audiohook-Email", os.getenv("REDIS_EMAIL_KEY", "unknown"))
 
-    session_id = f"genesys-{websocket.headers.get("Audiohook-Session-Id", "unknown-session")}"
+    raw_session_id = websocket.headers.get("Audiohook-Session-Id", "unknown-session")
+    session_id = f"genesys-{raw_session_id}"
     print(f"Received WebSocket connection with headers: {websocket.headers}")
     logger.info(f"Genesys WebSocket connection attempt for phone number: {phone_number} with API Key: {api_key}")
     require_api_key = os.getenv("REQUIRE_API_KEY", "false").lower() == "true"

@@ -968,7 +968,7 @@ async def websocket_endpoint(websocket: WebSocket):
     mobile_number = websocket.query_params.get("mobileNumber", "")
     organization_id = websocket.query_params.get("organizationId", os.getenv("ORGANIZATION_ID", "unknown"))
     email = websocket.query_params.get("email", os.getenv("REDIS_EMAIL_KEY", "unknown"))
-    session_id = f"{POD_NAME}:webui:{mobile_number or 'unknown'}"
+    session_id = f"web-{mobile_number or 'unknown'}"
     
     logger.info(f"Web UI connected via /ws - mobileNumber: {mobile_number}, organizationId: {organization_id}, email: {email}, session_id: {session_id}")
     
@@ -1006,7 +1006,7 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
     organization_id =os.getenv("ORGANIZATION_ID", "unknown")
     email = websocket.headers.get("Audiohook-Email", os.getenv("REDIS_EMAIL_KEY", "unknown"))
 
-    session_id = websocket.headers.get("Audiohook-Session-Id", "unknown-session")
+    session_id = f"genesys-{websocket.headers.get("Audiohook-Session-Id", "unknown-session")}"
     print(f"Received WebSocket connection with headers: {websocket.headers}")
     logger.info(f"Genesys WebSocket connection attempt for phone number: {phone_number} with API Key: {api_key}")
     require_api_key = os.getenv("REQUIRE_API_KEY", "false").lower() == "true"
@@ -1106,7 +1106,7 @@ async def twilio_media_stream(websocket: WebSocket):
                 call_sid = start_info.get("callSid", "")
                 custom_params = start_info.get("customParameters", {})
                 phone_number = custom_params.get("caller", "")
-                session_id = f"{POD_NAME}:twilio:{stream_sid}"
+                session_id = f"twilio-{stream_sid}"
                 logger.info(
                     f"[Twilio WS] Stream started | "
                     f"streamSid={stream_sid} callSid={call_sid} caller={phone_number}"

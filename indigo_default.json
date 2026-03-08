@@ -88,6 +88,21 @@
     "tools": [
       {
         "type": "function",
+        "name": "retrieve_booking_by_pnr",
+        "description": "Retrieve IndiGo booking details by PNR / record locator. Returns passenger names, flight segments, dates, status, and fare details. Call this when the user provides a booking reference or PNR.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "record_locator": {
+              "type": "string",
+              "description": "The PNR or record locator code for the IndiGo booking (e.g., 'LTS63G'). 6-character alphanumeric code."
+            }
+          },
+          "required": ["record_locator"]
+        }
+      },
+      {
+        "type": "function",
         "name": "get_flight_status",
         "description": "Get flight status information using PNR and passenger surname",
         "parameters": {

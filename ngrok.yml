@@ -1,7 +1,7 @@
 version: 3
 agent:
-  #authtoken: 3AKeaGLZOzd88pvpbsvjpQN10ow_2gd7itRCVavnkWafQKLWi
-  authtoken: 39TcDFkjrXn6C6fprB1EgKiZkbw_5HZU6WgiZvc3J99napMfH
+  #authtoken: 
+  authtoken: 
 endpoints:
   - name: voicebot
     #url: gecko-top-painfully.ngrok-free.app

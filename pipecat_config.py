@@ -129,7 +129,7 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
     """
     Load config from local files (CONFIG_SOURCE=file mode).
 
-      system_prompt.txt → systemPrompt (with {{TODAY_DATE}} substitution)
+      system_prompt.md → systemPrompt (with {{TODAY_DATE}} substitution)
       tool_schema.txt   → tools (OpenAI list format)
 
     Returns the same 4-tuple as the Redis path so callers are identical.
@@ -139,13 +139,13 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
     today = datetime.now().strftime("%Y-%m-%d")
 
     # ── System prompt ──
-    prompt_path = os.path.join(_BASE_DIR, "system_prompt.txt")
+    prompt_path = os.path.join(_BASE_DIR, "system_prompt.md")
     try:
         with open(prompt_path, "r", encoding="utf-8") as f:
             system_prompt = f.read().replace("{{TODAY_DATE}}", today)
-        logger.info(f"[pipecat_config] Loaded system_prompt.txt ({len(system_prompt)} chars)")
+        logger.info(f"[pipecat_config] Loaded system_prompt.md ({len(system_prompt)} chars)")
     except FileNotFoundError:
-        logger.error(f"[pipecat_config] system_prompt.txt not found at {prompt_path}")
+        logger.error(f"[pipecat_config] system_prompt.md not found at {prompt_path}")
         system_prompt = ""
 
      # ── voice ──

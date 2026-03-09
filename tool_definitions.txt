@@ -56,13 +56,7 @@
             "date": "date",
             "time": "time"
         }
-    },
-    "transfer_to_agent": {
-        "description": "Transfer call to human agent (hardcoded handler — not an HTTP call)",
-        "type": "transfer",
-        "params_map": {
-            "reason": "reason",
-            "intent": "intent"
-        }
     }
+    
 }
+  

@@ -7952,3 +7952,552 @@ Amount: ₹3,82'
 2026-03-09 12:04:54.615 | DEBUG    | pipecat.pipeline.task:run:616 - Pipeline task PipelineTask#1 is finishing...
 2026-03-09 12:04:54.616 | DEBUG    | pipecat.pipeline.task:run:621 - Pipeline task PipelineTask#1 has finished
 2026-03-09 12:04:54.616 | DEBUG    | pipecat.pipeline.runner:run:95 - Runner PipelineRunner#1 finished running PipelineTask#1
+2026-03-09 12:15:24.276 | INFO     | bot_fast_api:run_bot:1343 - Session genesys-790cee12-7db8-41d5-9498-96a277d75a3a started for phone: +917007998199
+2026-03-09 12:15:24.276 | INFO     | pipecat_config:load_config_from_redis:715 - [pipecat_config] CONFIG_SOURCE=file — loading from local files
+2026-03-09 12:15:24.276 | INFO     | pipecat_config:_load_file_config:593 - [pipecat_config] Loaded system_prompt.md (9389 chars)
+2026-03-09 12:15:24.276 | INFO     | pipecat_config:_load_file_config:603 - [pipecat_config] Loaded voice.txt (17 chars)
+2026-03-09 12:15:24.276 | INFO     | pipecat_config:_load_file_config:614 - [pipecat_config] Loaded tool_schema.txt — 5 tools
+2026-03-09 12:15:24.276 | INFO     | pipecat_config:_load_file_config:624 - [pipecat_config] Loaded tool_definitions.txt — 5 definitions
+2026-03-09 12:15:24.277 | INFO     | pipecat_config:_load_file_config:672 - [pipecat_config] Merged 5 tools into Redis dict format for auto-registration
+2026-03-09 12:15:24.364 | INFO     | pipeline_factory:build_pipeline_from_config:83 - [pipeline_factory] arch=REALTIME  stt=azure-voicelive  llm=—  tts=—
+2026-03-09 12:15:25.579 | DEBUG    | pipecat.audio.turn.smart_turn.local_smart_turn_v3:__init__:74 - Loading Local Smart Turn v3.x model from /home/ubuntu/voicebot/Testing/pipecat/indigo/idle_pipeline/red103_venv/lib/python3.12/site-packages/pipecat/audio/turn/smart_turn/data/smart-turn-v3.2-cpu.onnx...
+2026-03-09 12:15:25.630 | DEBUG    | pipecat.audio.turn.smart_turn.local_smart_turn_v3:__init__:85 - Loaded Local Smart Turn v3.x
+2026-03-09 12:15:25.630 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking Pipeline#0::Source -> FastAPIWebsocketInputTransport#0
+2026-03-09 12:15:25.630 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking FastAPIWebsocketInputTransport#0 -> LLMUserAggregator#0
+2026-03-09 12:15:25.630 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking LLMUserAggregator#0 -> AzureVoiceLiveLLMService#0
+2026-03-09 12:15:25.631 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking AzureVoiceLiveLLMService#0 -> MetricsCollector#0
+2026-03-09 12:15:25.631 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking MetricsCollector#0 -> UserTranscriptProcessor#0
+2026-03-09 12:15:25.631 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking UserTranscriptProcessor#0 -> FastAPIWebsocketOutputTransport#0
+2026-03-09 12:15:25.631 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking FastAPIWebsocketOutputTransport#0 -> AudioStreamProcessor#0
+2026-03-09 12:15:25.631 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking AudioStreamProcessor#0 -> AudioBufferProcessor#0
+2026-03-09 12:15:25.631 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking AudioBufferProcessor#0 -> AssistantTranscriptProcessor#0
+2026-03-09 12:15:25.631 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking AssistantTranscriptProcessor#0 -> LLMAssistantAggregator#0
+2026-03-09 12:15:25.631 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking LLMAssistantAggregator#0 -> Pipeline#0::Sink
+2026-03-09 12:15:25.631 | DEBUG    | azure_voicelive:register_function:1199 - Registered function handler: retrieve_booking_by_pnr
+2026-03-09 12:15:25.631 | DEBUG    | azure_voicelive:register_function:1199 - Registered function handler: loyalty_lookup
+2026-03-09 12:15:25.631 | DEBUG    | azure_voicelive:register_function:1199 - Registered function handler: search_bookings_by_phone
+2026-03-09 12:15:25.631 | DEBUG    | azure_voicelive:register_function:1199 - Registered function handler: baggage_allowance
+2026-03-09 12:15:25.631 | DEBUG    | azure_voicelive:register_function:1199 - Registered function handler: flight_status
+2026-03-09 12:15:25.631 | DEBUG    | azure_voicelive:register_function:1199 - Registered function handler: transfer_to_agent
+2026-03-09 12:15:25.632 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking PipelineTask#0::Source -> RTVIProcessor#0
+2026-03-09 12:15:25.632 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking RTVIProcessor#0 -> Pipeline#0
+2026-03-09 12:15:25.632 | DEBUG    | pipecat.processors.frame_processor:link:581 - Linking Pipeline#0 -> PipelineTask#0::Sink
+2026-03-09 12:15:25.632 | DEBUG    | pipecat.pipeline.runner:run:71 - Runner PipelineRunner#0 started running PipelineTask#0
+2026-03-09 12:15:25.634 | DEBUG    | pipecat.pipeline.task:_wait_for_pipeline_start:723 - PipelineTask#0: Starting. Waiting for StartFrame#0 to reach the end of the pipeline...
+2026-03-09 12:15:25.635 | DEBUG    | pipecat.serializers.genesys:setup:271 - GenesysAudioHookSerializer setup with sample_rate=16000
+2026-03-09 12:15:25.636 | INFO     | bot_fast_api:on_client_connected:1482 - Genesys client connected
+2026-03-09 12:15:25.636 | INFO     | azure_voicelive:_connect:1301 - Connecting to Azure Voice Live: endpoint=https://rg-af-conversationalai-sea.cognitiveservices.azure.com/ model=gpt-4.1
+2026-03-09 12:15:25.637 | DEBUG    | pipecat.serializers.genesys:setup:271 - GenesysAudioHookSerializer setup with sample_rate=16000
+2026-03-09 12:15:25.637 | DEBUG    | pipecat.serializers.genesys:_handle_open:792 - 📡 Genesys audio config: format=PCMU, channels=['external'], rate=8000
+2026-03-09 12:15:25.638 | DEBUG    | pipecat.serializers.genesys:_handle_open:802 - 📡 Mono mode: external channel
+2026-03-09 12:15:25.638 | INFO     | pipecat.serializers.genesys:_handle_open:809 - AudioHook open request: session=790cee12-7db8-41d5-9498-96a277d75a3a, conversation=6db8a90e-311e-46e8-83a1-4184a1251154, ani=tel:+917007998199
+2026-03-09 12:15:25.638 | DEBUG    | pipecat.serializers.genesys:create_opened_response:398 - AudioHook session opened: 790cee12-7db8-41d5-9498-96a277d75a3a
+2026-03-09 12:15:25.638 | INFO     | bot_fast_api:on_open:1438 - Caller ANI: tel:+917007998199, DNIS: tel:+911206954506
+2026-03-09 12:15:25.638 | INFO     | bot_fast_api:on_open:1439 - Full Participant Object: %s
+2026-03-09 12:15:25.638 | INFO     | bot_fast_api:on_open:1442 - Input variables: {'ivrSelection': 'Flight Status', 'callerNumber': 'tel:+917007998199'}
+2026-03-09 12:15:25.638 | INFO     | bot_fast_api:on_open:1449 - [on_open] System prompt updated with participant/input_vars
+2026-03-09 12:15:25.639 | DEBUG    | pipecat.pipeline.task:_wait_for_pipeline_start:726 - PipelineTask#0: StartFrame#0 reached the end of the pipeline, pipeline is now ready.
+2026-03-09 12:15:25.640 | DEBUG    | metrics_collector:process_frame:53 - 📊 TTFB: AzureVoiceLiveLLMService#0 = 0.000s
+2026-03-09 12:15:25.640 | DEBUG    | metrics_collector:process_frame:56 - 📊 Processing: AzureVoiceLiveLLMService#0 = 0.000s
+2026-03-09 12:15:25.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:25.805 | INFO     | azure_voicelive:process_frame:1246 - First audio frame received: sample_rate=16000, size=3032 bytes
+2026-03-09 12:15:25.937 | INFO     | azure_voicelive:_connection_task_handler:1319 - Connected to Azure Voice Live
+2026-03-09 12:15:25.938 | INFO     | azure_voicelive:_setup_session:1345 - Voice Live voice config: {'name': 'en-IN-AashiNeural', 'type': 'azure-standard'}
+2026-03-09 12:15:25.942 | INFO     | azure_voicelive:_setup_session:1392 - Voice Live session configured
+2026-03-09 12:15:25.943 | INFO     | azure_voicelive:_handle_event:1562 - Voice Live session created
+2026-03-09 12:15:26.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:26.058 | INFO     | azure_voicelive:_handle_event:1568 - Voice Live session ready: sess_6UQJo9wePv1eMHxx5LE3GK
+2026-03-09 12:15:26.059 | DEBUG    | azure_voicelive:_create_initial_response:1809 - Triggered initial response
+2026-03-09 12:15:26.117 | DEBUG    | azure_voicelive:_handle_event:1602 - Response created
+2026-03-09 12:15:26.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:26.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:26.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:26.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:27.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:27.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:27.278 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:15:27.333 | DEBUG    | pipecat.transports.base_output:_bot_started_speaking:620 - Bot started speaking
+2026-03-09 12:15:27.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:27.419 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:15:27.544 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:15:27.580 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:15:27.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:27.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:27.844 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:15:27.859 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:15:28.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:28.124 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:15:28.141 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:15:28.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:28.279 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:15:28.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:28.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:28.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:29.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:29.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:29.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:29.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:29.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:30.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:30.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:30.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:30.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:30.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:31.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:31.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:31.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:31.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:31.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:32.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:32.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:32.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:32.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:32.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:33.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:33.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:33.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:33.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:33.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:34.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:34.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:34.279 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:15:34.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:34.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:34.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:35.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:35.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:35.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:35.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:35.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:36.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:36.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:36.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:36.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:36.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:37.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:37.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:37.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:37.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:37.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:38.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:38.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:38.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:38.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:38.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:39.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:39.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:39.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:39.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:39.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:40.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:40.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:40.280 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:15:40.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:40.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:40.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:41.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:41.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:41.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:41.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:41.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:42.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:42.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:42.205 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:15:42.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:42.489 | DEBUG    | pipecat.transports.base_output:_bot_stopped_speaking:647 - Bot stopped speaking
+2026-03-09 12:15:42.489 | INFO     | metrics_tracker:record_assistant_response:275 - 🤖 Turn 1 assistant: 'Thank you for calling. I'm your airline voice assistant. I can see you're callin'
+2026-03-09 12:15:42.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:42.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:43.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:43.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:43.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:43.469 | DEBUG    | azure_voicelive:_handle_event:1576 - VAD: user started speaking
+2026-03-09 12:15:43.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:43.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:44.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:44.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:44.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:44.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:44.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:45.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:45.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:45.271 | DEBUG    | azure_voicelive:_handle_event:1582 - VAD: user stopped speaking
+2026-03-09 12:15:45.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:45.479 | DEBUG    | azure_voicelive:_handle_event:1589 - [Transcription:user] [Sharma.]
+2026-03-09 12:15:45.480 | DEBUG    | pipecat.processors.aggregators.llm_response_universal:_on_user_turn_started:683 - LLMUserAggregator#0: User started speaking (strategy: TranscriptionUserTurnStartStrategy#0)
+2026-03-09 12:15:45.481 | DEBUG    | pipecat.pipeline.task:_source_push_frame:872 - PipelineTask#0: received interruption task frame InterruptionTaskFrame#0
+2026-03-09 12:15:45.482 | INFO     | metrics_tracker:record_user_transcription:262 - 📝 Turn 1 user: 'Sharma.'
+2026-03-09 12:15:45.482 | DEBUG    | azure_voicelive:_handle_event:1602 - Response created
+2026-03-09 12:15:45.483 | DEBUG    | pipecat.processors.metrics.frame_processor_metrics:stop_ttfb_metrics:141 - AzureVoiceLiveLLMService#0 TTFB: 0.211s
+2026-03-09 12:15:45.483 | DEBUG    | metrics_collector:process_frame:53 - 📊 TTFB: AzureVoiceLiveLLMService#0 = 0.211s
+2026-03-09 12:15:45.485 | DEBUG    | pipecat.serializers.genesys:create_barge_in_event:485 - 🔇 Barge-in event sent to Genesys
+2026-03-09 12:15:45.485 | DEBUG    | pipecat.processors.aggregators.llm_response_universal:_on_user_turn_stopped:703 - LLMUserAggregator#0: User stopped speaking (strategy: TurnAnalyzerUserTurnStopStrategy#0)
+2026-03-09 12:15:45.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:45.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:46.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:46.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:46.279 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:15:46.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:46.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:46.650 | INFO     | azure_voicelive:_handle_event:1690 - Function call initiated: retrieve_booking_by_pnr (call_id=call_sVlmaJd0Zi1j7qOgar370Sqj)
+2026-03-09 12:15:46.797 | INFO     | azure_voicelive:_handle_event:1696 - Function arguments received for call_sVlmaJd0Zi1j7qOgar370Sqj
+2026-03-09 12:15:46.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:46.831 | INFO     | pipecat_config:handler:907 - [tool:retrieve_booking_by_pnr] called with args: {'recordLocator': 'LTS63G'}
+2026-03-09 12:15:47.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:47.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:47.405 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:47.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:47.791 | INFO     | metrics_tracker:record_tool_call:288 - 🔧 Tool 'retrieve_booking_by_pnr' → turn 1
+2026-03-09 12:15:47.791 | INFO     | azure_voicelive:result_callback:1740 - Function retrieve_booking_by_pnr completed, sending result to Voice Live
+2026-03-09 12:15:47.792 | INFO     | azure_voicelive:_send_function_output:1773 - Function result sent and response triggered (call_id=call_sVlmaJd0Zi1j7qOgar370Sqj)
+2026-03-09 12:15:47.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:47.852 | DEBUG    | azure_voicelive:_handle_event:1602 - Response created
+2026-03-09 12:15:48.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:48.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:48.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:48.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:48.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:49.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:49.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:49.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:49.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:49.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:50.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:50.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:50.346 | DEBUG    | pipecat.processors.metrics.frame_processor_metrics:stop_ttfb_metrics:141 - AzureVoiceLiveLLMService#0 TTFB: 4.860s
+2026-03-09 12:15:50.346 | DEBUG    | metrics_collector:process_frame:53 - 📊 TTFB: AzureVoiceLiveLLMService#0 = 4.860s
+2026-03-09 12:15:50.347 | DEBUG    | pipecat.transports.base_output:_bot_started_speaking:620 - Bot started speaking
+2026-03-09 12:15:50.405 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:50.432 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:15:50.565 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:15:50.592 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:15:50.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:50.806 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:50.865 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:15:50.872 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:15:51.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:51.145 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:15:51.153 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:15:51.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:51.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:51.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:51.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:52.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:52.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:52.280 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:15:52.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:52.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:52.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:53.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:53.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:53.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:53.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:53.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:54.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:54.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:54.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:54.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:54.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:55.008 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:55.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:55.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:55.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:55.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:56.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:56.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:56.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:56.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:56.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:57.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:57.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:57.405 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:57.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:57.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:58.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:58.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:58.280 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:15:58.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:58.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:58.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:59.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:59.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:59.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:59.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:15:59.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:00.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:00.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:00.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:00.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:00.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:01.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:01.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:01.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:01.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:01.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:02.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:02.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:02.405 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:02.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:02.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:03.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:03.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:03.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:03.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:03.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:04.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:04.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:04.281 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:16:04.405 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:04.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:04.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:05.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:05.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:05.405 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:05.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:05.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:06.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:06.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:06.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:06.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:06.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:07.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:07.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:07.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:07.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:07.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:08.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:08.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:08.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:08.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:08.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:09.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:09.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:09.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:09.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:09.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:10.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:10.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:10.281 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:16:10.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:10.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:10.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:11.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:11.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:11.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:11.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:11.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:12.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:12.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:12.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:12.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:12.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:12.964 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:16:13.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:13.141 | DEBUG    | pipecat.transports.base_output:_bot_stopped_speaking:647 - Bot stopped speaking
+2026-03-09 12:16:13.142 | INFO     | metrics_tracker:record_assistant_response:275 - 🤖 Turn 1 assistant: 'Thank you for confirming your last name.
+
+Your booking LTS63G is under the name '
+2026-03-09 12:16:13.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:13.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:13.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:13.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:14.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:14.205 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:14.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:14.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:14.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:15.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:15.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:15.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:15.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:15.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:16.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:16.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:16.282 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:16:16.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:16.471 | DEBUG    | azure_voicelive:_handle_event:1576 - VAD: user started speaking
+2026-03-09 12:16:16.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:16.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:17.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:17.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:17.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:17.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:17.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:18.007 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:18.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:18.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:18.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:18.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:19.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:19.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:19.274 | DEBUG    | azure_voicelive:_handle_event:1582 - VAD: user stopped speaking
+2026-03-09 12:16:19.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:19.505 | DEBUG    | azure_voicelive:_handle_event:1589 - [Transcription:user] [OK. Can you call my transfer for your money?]
+2026-03-09 12:16:19.506 | DEBUG    | pipecat.processors.aggregators.llm_response_universal:_on_user_turn_started:683 - LLMUserAggregator#0: User started speaking (strategy: TranscriptionUserTurnStartStrategy#0)
+2026-03-09 12:16:19.506 | DEBUG    | pipecat.pipeline.task:_source_push_frame:872 - PipelineTask#0: received interruption task frame InterruptionTaskFrame#1
+2026-03-09 12:16:19.507 | INFO     | metrics_tracker:record_user_transcription:262 - 📝 Turn 2 user: 'OK. Can you call my transfer for your money?'
+2026-03-09 12:16:19.508 | DEBUG    | azure_voicelive:_handle_event:1602 - Response created
+2026-03-09 12:16:19.508 | DEBUG    | pipecat.processors.metrics.frame_processor_metrics:stop_ttfb_metrics:141 - AzureVoiceLiveLLMService#0 TTFB: 0.235s
+2026-03-09 12:16:19.509 | DEBUG    | metrics_collector:process_frame:53 - 📊 TTFB: AzureVoiceLiveLLMService#0 = 0.235s
+2026-03-09 12:16:19.510 | DEBUG    | pipecat.serializers.genesys:create_barge_in_event:485 - 🔇 Barge-in event sent to Genesys
+2026-03-09 12:16:19.511 | DEBUG    | pipecat.processors.aggregators.llm_response_universal:_on_user_turn_stopped:703 - LLMUserAggregator#0: User stopped speaking (strategy: TurnAnalyzerUserTurnStopStrategy#0)
+2026-03-09 12:16:19.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:19.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:20.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:20.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:20.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:20.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:20.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:21.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:21.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:21.338 | DEBUG    | pipecat.processors.metrics.frame_processor_metrics:stop_ttfb_metrics:141 - AzureVoiceLiveLLMService#0 TTFB: 1.827s
+2026-03-09 12:16:21.338 | DEBUG    | metrics_collector:process_frame:53 - 📊 TTFB: AzureVoiceLiveLLMService#0 = 1.827s
+2026-03-09 12:16:21.339 | DEBUG    | pipecat.transports.base_output:_bot_started_speaking:620 - Bot started speaking
+2026-03-09 12:16:21.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:21.424 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:16:21.568 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:16:21.586 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:16:21.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:21.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:21.865 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:16:21.865 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:16:22.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:22.144 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:16:22.144 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:747 - Playback started (from Genesys)
+2026-03-09 12:16:22.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:22.281 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:16:22.406 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:22.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:22.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:23.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:23.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:23.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:23.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:23.806 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:24.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:24.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:24.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:24.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:24.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:25.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:25.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:25.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:25.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:25.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:26.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:26.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:26.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:26.604 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:26.805 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:27.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:27.075 | DEBUG    | azure_voicelive:_handle_event:1576 - VAD: user started speaking
+2026-03-09 12:16:27.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:27.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:27.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:27.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:28.005 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:28.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:28.282 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:16:28.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:28.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:28.804 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:29.004 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:29.204 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:29.404 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:29.468 | DEBUG    | azure_voicelive:_handle_event:1582 - VAD: user stopped speaking
+2026-03-09 12:16:29.605 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:29.647 | DEBUG    | azure_voicelive:_handle_event:1589 - [Transcription:user] [OK, please transfer my call to you, management.]
+2026-03-09 12:16:29.647 | DEBUG    | pipecat.processors.aggregators.llm_response_universal:_on_user_turn_started:683 - LLMUserAggregator#0: User started speaking (strategy: TranscriptionUserTurnStartStrategy#0)
+2026-03-09 12:16:29.648 | DEBUG    | pipecat.pipeline.task:_source_push_frame:872 - PipelineTask#0: received interruption task frame InterruptionTaskFrame#2
+2026-03-09 12:16:29.649 | INFO     | metrics_tracker:record_user_transcription:262 - 📝 Turn 2 user: 'OK, please transfer my call to you, management.'
+2026-03-09 12:16:29.649 | DEBUG    | azure_voicelive:_handle_event:1602 - Response created
+2026-03-09 12:16:29.650 | DEBUG    | pipecat.processors.metrics.frame_processor_metrics:stop_ttfb_metrics:141 - AzureVoiceLiveLLMService#0 TTFB: 0.182s
+2026-03-09 12:16:29.650 | DEBUG    | metrics_collector:process_frame:53 - 📊 TTFB: AzureVoiceLiveLLMService#0 = 0.182s
+2026-03-09 12:16:29.651 | DEBUG    | pipecat.transports.base_output:_bot_stopped_speaking:647 - Bot stopped speaking
+2026-03-09 12:16:29.652 | DEBUG    | pipecat.serializers.genesys:create_barge_in_event:485 - 🔇 Barge-in event sent to Genesys
+2026-03-09 12:16:29.653 | INFO     | metrics_tracker:record_assistant_response:275 - 🤖 Turn 2 assistant: 'I’m sorry, I can only assist in English or Hindi.
+
+If you’re asking about a refu'
+2026-03-09 12:16:29.653 | DEBUG    | pipecat.processors.aggregators.llm_response_universal:_on_user_turn_stopped:703 - LLMUserAggregator#0: User stopped speaking (strategy: TurnAnalyzerUserTurnStopStrategy#0)
+2026-03-09 12:16:29.655 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 480 bytes from Genesys
+2026-03-09 12:16:29.700 | DEBUG    | pipecat.serializers.genesys:_handle_control_message:751 - Playback completed (from Genesys)
+2026-03-09 12:16:29.864 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:30.064 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:30.265 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:30.465 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:30.664 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:30.865 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:31.064 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:31.088 | INFO     | azure_voicelive:_handle_event:1690 - Function call initiated: transfer_to_agent (call_id=call_T9pVRhR0EYrQ6Oj6aRr7tQwM)
+2026-03-09 12:16:31.264 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:31.297 | INFO     | azure_voicelive:_handle_event:1696 - Function arguments received for call_T9pVRhR0EYrQ6Oj6aRr7tQwM
+2026-03-09 12:16:31.328 | DEBUG    | azure_voicelive:_handle_event:1576 - VAD: user started speaking
+2026-03-09 12:16:31.334 | INFO     | bot_fast_api:transfer_to_agent:957 - [transfer_to_agent] reason='Customer requested to speak to management or human agent', intent='FlightStatus'
+2026-03-09 12:16:31.335 | INFO     | metrics_tracker:record_tool_call:288 - 🔧 Tool 'transfer_to_agent' → turn 2
+2026-03-09 12:16:31.335 | INFO     | azure_voicelive:result_callback:1740 - Function transfer_to_agent completed, sending result to Voice Live
+2026-03-09 12:16:31.335 | INFO     | azure_voicelive:_send_function_output:1773 - Function result sent and response triggered (call_id=call_T9pVRhR0EYrQ6Oj6aRr7tQwM)
+2026-03-09 12:16:31.464 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:31.665 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:31.864 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:32.064 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:32.264 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:32.465 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:32.664 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:32.865 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:33.065 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:33.264 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:33.465 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:33.665 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:33.865 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:34.064 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:34.264 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:34.282 | INFO     | pipecat.serializers.genesys:_handle_ping:866 - Sending pong response to Genesys...
+2026-03-09 12:16:34.464 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:34.664 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:34.865 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:35.064 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:35.264 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:35.464 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:35.665 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:35.865 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:36.065 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:36.264 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:36.465 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:36.664 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:36.866 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:37.065 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:37.264 | DEBUG    | pipecat.serializers.genesys:deserialize:645 - [AUDIO IN] Received 1600 bytes from Genesys
+2026-03-09 12:16:37.337 | DEBUG    | pipecat.serializers.genesys:set_output_variables:262 - Output variables set: {'convIntent': 'FlightStatus', 'transferReason': 'Customer requested to speak to management or human agent'}
+2026-03-09 12:16:37.337 | DEBUG    | pipecat.serializers.genesys:create_disconnect_message:523 - AudioHook disconnect: reason=completed, action=transfer
+2026-03-09 12:16:37.337 | INFO     | bot_fast_api:transfer_to_agent:979 - [transfer_to_agent] Disconnect sent with intent='FlightStatus'
+2026-03-09 12:16:37.338 | DEBUG    | azure_voicelive:_handle_event:1602 - Response created
+2026-03-09 12:16:37.338 | DEBUG    | azure_voicelive:_handle_event:1582 - VAD: user stopped speaking
+2026-03-09 12:16:37.338 | DEBUG    | azure_voicelive:_handle_event:1589 - [Transcription:user] [Transfer my call to you, Majid.]
+2026-03-09 12:16:37.341 | DEBUG    | pipecat.processors.metrics.frame_processor_metrics:stop_ttfb_metrics:141 - AzureVoiceLiveLLMService#0 TTFB: 0.003s
+2026-03-09 12:16:37.345 | DEBUG    | metrics_collector:process_frame:53 - 📊 TTFB: AzureVoiceLiveLLMService#0 = 0.003s
+2026-03-09 12:16:37.346 | DEBUG    | pipecat.processors.aggregators.llm_response_universal:_on_user_turn_started:683 - LLMUserAggregator#0: User started speaking (strategy: TranscriptionUserTurnStartStrategy#0)
+2026-03-09 12:16:37.354 | DEBUG    | azure_voicelive:_handle_event:1602 - Response created
+2026-03-09 12:16:37.360 | DEBUG    | pipecat.pipeline.task:_source_push_frame:872 - PipelineTask#0: received interruption task frame InterruptionTaskFrame#3
+2026-03-09 12:16:37.363 | INFO     | pipecat.serializers.genesys:_handle_close:841 - 🔴 Genesys closed the connection: disconnect
+2026-03-09 12:16:37.363 | INFO     | pipecat.serializers.genesys:_handle_close:845 - Sending closed response to Genesys...
+2026-03-09 12:16:37.363 | DEBUG    | pipecat.serializers.genesys:create_closed_response:441 - AudioHook session closed: 790cee12-7db8-41d5-9498-96a277d75a3a
+2026-03-09 12:16:37.367 | INFO     | metrics_tracker:record_user_transcription:262 - 📝 Turn 3 user: 'Transfer my call to you, Majid.'
+2026-03-09 12:16:37.372 | DEBUG    | pipecat.transports.base_output:_bot_started_speaking:620 - Bot started speaking
+2026-03-09 12:16:37.390 | INFO     | bot_fast_api:on_client_disconnected:1491 - Genesys client disconnected — finalizing audio upload & dumping session logs
+2026-03-09 12:16:37.390 | DEBUG    | audio_upload_util:finalize_upload:351 - No multipart upload to finalize
+2026-03-09 12:16:37.390 | INFO     | bot_fast_api:on_client_disconnected:1495 - Audio saved: s3://indigo-pipecat/indigo-testcalls/genesys-790cee12-7db8-41d5-9498-96a277d75a3a.wav
+2026-03-09 12:16:37.390 | WARNING  | logs_payload:dump_session_logs:177 - LOGGER_URL not set — returning payload without posting
+2026-03-09 12:16:37.391 | INFO     | bot_fast_api:on_client_disconnected:1507 - 📊 Session log result: {'auditCategory': 'voicebot_auth_key', 'metaMap': {'room_name': 'genesys-790cee12-7db8-41d5-9498-96a277d75a3a', 'timestamp': '20260309_121637', 'pid': '', 'job_id': '', 'mobile_number': '+917007998199', 'start_time': '2026-03-09 12:15:24', 'end_time': '2026-03-09 12:16:37', 'audio_file_path': '/genesys-790cee12-7db8-41d5-9498-96a277d75a3a.ogg'}, 'modelMetrics': {'total_turns': 3, 'pending_turns': 0, 'successful_api_logs': 0, 'total_stt_duration': 0.0, 'total_llm_duration': 0.0, 'total_tts_duration': 0.0, 'total_latency': 4.863, 'total_prompt_tokens': 0, 'total_completion_tokens': 0, 'total_tts_characters': 634}, 'transcript': [{'turn_number': '1', 'speech_id': '86b05494-fe44-4190-a675-3382bcecaada', 'timestamp': '2026-03-09T12:15:42.489907', 'user_input': {'text': 'Sharma.', 'stt_duration': 0.0, 'stt_audio_duration': 0.0, 'stt_transcription': 'Sharma.'}, 'llm_processing': {'response': 'Thank you for confirming your last name.\n\nYour booking LTS63G is under the name "TEST," so I am unable to verify "Sharma" as the last name. Could you please confirm the last name exactly as it appears on your ticket or booking? If you’re unsure, please check your confirmation email or message for the correct spelling.', 'ttft': 4.86, 'duration': 0.0, 'prompt_tokens': 0, 'completion_tokens': 0, 'prompt_cached_tokens': 0, 'total_tokens': 0, 'tokens_per_second': 0.0}, 'tts_output': {'synthesized_text': 'Thank you for confirming your last name.\n\nYour booking LTS63G is under the name "TEST," so I am unable to verify "Sharma" as the last name. Could you please confirm the last name exactly as it appears on your ticket or booking? If you’re unsure, please check your confirmation email or message for the correct spelling.', 'ttfb': 0.0, 'duration': 0.0, 'audio_duration': 0.0, 'characters_count': 319}, 'performance': {'total_latency': 4.86}, 'tool_calls': [{'function_name': 'retrieve_booking_by_pnr', 'arguments': '{"recordLocator": "LTS63G"}', 'result': "{'operation': 'retrieve_booking_by_pnr', 'request': {'recordLocator': 'LTS63G'}, 'response': {'data': {'selfServiceMoveAvailable': False, 'bookingKey': 'NDQ5MjM1MTgzIUxUUzYzRyFmYWxzZQ--', 'recordLocator': 'LTS63G', 'currencyCode': 'INR', 'systemCode': None, 'groupName': None, 'locators': {'numericRecordLocator': '230402302413', 'parentRecordLocator': None, 'parentId': 0, 'recordLocators': []}, 'info': {'status': 'Canceled', 'paidStatus': 'PaidInFull', 'priceStatus': 'Valid', 'profileStatus': 'KnowIndividual', 'bookingType': None, 'channelType': 'Direct', 'bookedDate': '2026-03-06T16:32:57.93Z', 'createdDate': '2026-03-06T16:32:57.93Z', 'expirationDate': '2026-04-02T21:00:00Z', 'modifiedDate': '2026-03-06T16:32:57.93Z', 'modifiedAgentId': 18441711, 'createdAgentId': 18441711, 'owningCarrierCode': '6E', 'changeAllowed': True, 'createdUserKey': 'MTg0NDE3MTE-', 'modifiedUserKey': 'MTg0NDE3MTE-'}, 'sales': {'created': {'agentCode': 'RESAS11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'source': {'isoCountryCode': None, 'sourceSystemCode': None, 'agentCode': 'resas11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'modified': None}, 'typeOfSale': {'residentCountry': 'IN', 'promotionCode': None, 'fareTypes': []}, 'hold': None, 'breakdown': {'balanceDue': 0.0, 'pointsBalanceDue': 0.0, 'authorizedBalanceDue': 0.0, 'totalAmount': 3822.0, 'totalPoints': 0.0, 'totalToCollect': 3822.0, 'totalPointsToCollect': 0.0, 'totalCharged': 3822.0, 'passengerTotals': {'services': None, 'specialServices': None, 'seats': None, 'upgrades': None, 'spoilage': None, 'nameChanges': None, 'convenience': None, 'infant': None, 'totalCost': 3822.0}, 'passengers': {'MCFBRFQ-': {'passengerKey': 'MCFBRFQ-', 'services': None, 'specialServices': None, 'seats': None, 'upgrades': None, 'spoilage': None, 'nameChanges': None, 'convenience': None, 'infant': None, 'totalCost': 1911.0}, 'MSFBRFQ-': {'passengerKey': 'MSFBRFQ-', 'services': None, 'specialServices': None, 'seats': None, 'upgrades': None, 'spoilage': None, 'nameChanges': None, 'convenience': None, 'infant': None, 'totalCost': 1911.0}}, 'journeyTotals': {'totalAmount': 2000.0, 'totalPoints': 0.0, 'totalTax': 1822.0, 'totalDiscount': 0.0}, 'journeys': {'NkV_MjMwOH4gfn5ERUx_MDQvMDIvMjAyNiAwMjozMH5NQUF_MDQvMDIvMjAyNiAwNToxNX5_': {'journeyKey': 'NkV_MjMwOH4gfn5ERUx_MDQvMDIvMjAyNiAwMjozMH5NQUF_MDQvMDIvMjAyNiAwNToxNX5_', 'totalAmount': 1000.0, 'totalPoints': 0.0, 'totalTax': 911.0, 'totalDiscount': 0.0}}, 'addOnTotals': {'car': None, 'hotel': None, 'activities': None}}, 'receivedBy': {'receivedBy': None, 'latestReceivedBy': None, 'receivedReference': None, 'latestReceivedReference': None, 'referralCode': None}, 'contacts': {'D': {'contactTypeCode': 'D', 'phoneNumbers': [{'type': 'Discount', 'number': '9999999999'}], 'cultureCode': None, 'address': None, 'emailAddress': 'test@test.com', 'customerNumber': None, 'sourceOrganization': None, 'distributionOption': 'Email', 'notificationPreference': 'Promotional', 'companyName': None, 'name': {'first': 'A', 'middle': None, 'last': 'TEST', 'title': 'MR', 'suffix': None}}}, 'passengers': {'MCFBRFQ-': {'passengerKey': 'MCFBRFQ-', 'passengerAlternateKey': 'NjU1MzUwNzE0', 'customerNumber': None, 'fees': [], 'name': {'first': 'A', 'middle': None, 'last': 'TEST', 'title': 'MR', 'suffix': None}, 'passengerTypeCode': 'ADT', 'discountCode': None, 'bags': [], 'program': None, 'infant': None, 'info': {'nationality': None, 'residentCountry': None, 'gender': 'Male', 'dateOfBirth': None, 'familyNumber': 1}, 'travelDocuments': [], 'addresses': [], 'weightCategory': 1, 'emdCoupons': []}, 'MSFBRFQ-': {'passengerKey': 'MSFBRFQ-', 'passengerAlternateKey': 'NjU1MzUwNzE1', 'customerNumber': None, 'fees': [], 'name': {'first': 'B', 'middle': None, 'last': 'TEST', 'title': 'MRS', 'suffix': None}, 'passengerTypeCode': 'ADT', 'discountCode': None, 'bags': [], 'program': None, 'infant': None, 'info': {'nationality': None, 'residentCountry': None, 'gender': 'Female', 'dateOfBirth': None, 'familyNumber': 2}, 'travelDocuments': [], 'addresses': [], 'weightCategory': 2, 'emdCoupons': []}}, 'journeys': [{'flightType': 1, 'stops': 0, 'designator': {'destination': 'MAA', 'origin': 'DEL', 'arrival': '2026-04-02T05:15:00', 'departure': '2026-04-02T02:30:00'}, 'move': {'maxMoveBackDays': 2, 'maxMoveOutDays': 7}, 'segments': [{'isStandby': False, 'isConfirming': False, 'isConfirmingExternal': False, 'isBlocked': False, 'isHosted': True, 'isChangeOfGauge': False, 'designator': {'destination': 'MAA', 'origin': 'DEL', 'arrival': '2026-04-02T05:15:00', 'departure': '2026-04-02T02:30:00'}, 'isSeatmapViewable': True, 'fares': [{'isGoverning': True, 'carrierCode': '6E', 'fareKey': 'MH5Sfn42RX5STElQfjIzMDF_fjB_MH5_WA--', 'classOfService': 'R', 'classType': None, 'fareApplicationType': 0, 'fareClassOfService': 'R', 'fareBasisCode': 'RLIP', 'fareSequence': 0, 'inboundOutBound': 0, 'fareStatus': 0, 'isAllotmentMarketFare': False, 'originalClassOfService': 'R', 'ruleNumber': '2301', 'productClass': 'O', 'ruleTariff': None, 'travelClassCode': 'Y', 'pricingDate': '2026-03-06T16:32:49.57', 'crossReferenceClassOfService': None, 'fareDesignator': {'fareTypeCodes': ['R']}, 'passengerFares': [{'serviceCharges': [{'amount': 1000.0, 'code': None, 'detail': None, 'type': 'FarePrice', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 1000.0, 'ticketCode': None}, {'amount': 350.0, 'code': 'BKF', 'detail': 'DEL-MAA', 'type': 'TravelFee', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 350.0, 'ticketCode': 'BKF'}, {'amount': 50.0, 'code': 'PHF', 'detail': 'DEL-MAA', 'type': 'TravelFee', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 50.0, 'ticketCode': 'PHF'}, {'amount': 50.0, 'code': 'RCF', 'detail': 'DEL-MAA', 'type': 'TravelFee', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 50.0, 'ticketCode': 'RCF'}, {'amount': 236.0, 'code': 'ASF', 'detail': 'DEL-MAA', 'type': 'TravelFee', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 236.0, 'ticketCode': 'ASF'}, {'amount': 152.0, 'code': 'UDF', 'detail': 'DEL-MAA', 'type': 'TravelFee', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 152.0, 'ticketCode': 'UDF'}, {'amount': 73.0, 'code': '07GST', 'detail': 'DEL-MAA', 'type': 'Tax', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 73.0, 'ticketCode': 'GST'}], 'discountCode': None, 'fareDiscountCode': None, 'ticketFareBasis': None, 'passengerType': 'ADT'}], 'fareLink': 0}], 'segmentKey': 'NkV_MjMwOH4gfn5ERUx_MDQvMDIvMjAyNiAwMjozMH5NQUF_MDQvMDIvMjAyNiAwNToxNX5_', 'identifier': {'identifier': '2308', 'carrierCode': '6E', 'opSuffix': None}, 'passengerSegment': {'MCFBRFQ-': {'seats': [], 'passengerKey': 'MCFBRFQ-', 'activityDate': '2026-03-06T16:32:57.93Z', 'boardingSequence': '0', 'createdDate': '2026-03-06T16:32:57.93Z', 'liftStatus': 0, 'modifiedDate': '2026-03-06T16:32:57.93Z', 'overBookIndicator': 0, 'priorityDate': '2026-03-06T16:32:57.987Z', 'timeChanged': False, 'verifiedTravelDocs': None, 'sourcePointOfSale': {'agentCode': 'resas11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'pointOfSale': {'agentCode': 'RESAS11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'ssrs': [{'isConfirmed': True, 'isConfirmingUnheld': False, 'note': None, 'ssrDuration': 2, 'ssrKey': 'MCFNQ0ZCUkZRLSFDUE1MITEhTUFBITZFITYzOTEwNjkzODAwMDAwMDAwMCFERUwhMjMwOCEg', 'count': 1, 'ssrCode': 'CPML', 'feeCode': 'CPML', 'inBundle': True, 'passengerKey': 'MCFBRFQ-', 'ssrDetail': None, 'ssrNumber': 1, 'market': {'identifier': {'identifier': '2308', 'carrierCode': '6E', 'opSuffix': None}, 'destination': 'MAA', 'origin': 'DEL', 'departureDate': '2026-04-02T02:30:00'}}, {'isConfirmed': True, 'isConfirmingUnheld': False, 'note': None, 'ssrDuration': 2, 'ssrKey': 'MCFNQ0ZCUkZRLSFTVVBSITEhTUFBITZFITYzOTEwNjkzODAwMDAwMDAwMCFERUwhMjMwOCEg', 'count': 1, 'ssrCode': 'SUPR', 'feeCode': None, 'inBundle': True, 'passengerKey': 'MCFBRFQ-', 'ssrDetail': None, 'ssrNumber': 1, 'market': {'identifier': {'identifier': '2308', 'carrierCode': '6E', 'opSuffix': None}, 'destination': 'MAA', 'origin': 'DEL', 'departureDate': '2026-04-02T02:30:00'}}], 'tickets': [], 'bags': [], 'scores': [{'guestValueCode': 'DEF', 'score': 41, 'passengerKey': 'MCFBRFQ-'}], 'boardingPassDetail': None, 'hasInfant': False, 'seatPreferences': {'seat': 0, 'travelClass': 0, 'advancedPreferences': []}, 'bundleCode': 'LTCP', 'verifiedTravelDocuments': None, 'referenceNumber': 0, 'baggageGroupNumber': None}, 'MSFBRFQ-': {'seats': [], 'passengerKey': 'MSFBRFQ-', 'activityDate': '2026-03-06T16:32:57.93Z', 'boardingSequence': '0', 'createdDate': '2026-03-06T16:32:57.93Z', 'liftStatus': 0, 'modifiedDate': '2026-03-06T16:32:57.93Z', 'overBookIndicator': 0, 'priorityDate': '2026-03-06T16:32:57.987Z', 'timeChanged': False, 'verifiedTravelDocs': None, 'sourcePointOfSale': {'agentCode': 'resas11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'pointOfSale': {'agentCode': 'RESAS11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'ssrs': [{'isConfirmed': True, 'isConfirmingUnheld': False, 'note': None, 'ssrDuration': 2, 'ssrKey': 'MCFNU0ZCUkZRLSFDUE1MITEhTUFBITZFITYzOTEwNjkzODAwMDAwMDAwMCFERUwhMjMwOCEg', 'count': 1, 'ssrCode': 'CPML', 'feeCode': 'CPML', 'inBundle': True, 'passengerKey': 'MSFBRFQ-', 'ssrDetail': None, 'ssrNumber': 1, 'market': {'identifier': {'identifier': '2308', 'carrierCode': '6E', 'opSuffix': None}, 'destination': 'MAA', 'origin': 'DEL', 'departureDate': '2026-04-02T02:30:00'}}, {'isConfirmed': True, 'isConfirmingUnheld': False, 'note': None, 'ssrDuration': 2, 'ssrKey': 'MCFNU0ZCUkZRLSFTVVBSITEhTUFBITZFITYzOTEwNjkzODAwMDAwMDAwMCFERUwhMjMwOCEg', 'count': 1, 'ssrCode': 'SUPR', 'feeCode': None, 'inBundle': True, 'passengerKey': 'MSFBRFQ-', 'ssrDetail': None, 'ssrNumber': 1, 'market': {'identifier': {'identifier': '2308', 'carrierCode': '6E', 'opSuffix': None}, 'destination': 'MAA', 'origin': 'DEL', 'departureDate': '2026-04-02T02:30:00'}}], 'tickets': [], 'bags': [], 'scores': [{'guestValueCode': 'DEF', 'score': 41, 'passengerKey': 'MSFBRFQ-'}], 'boardingPassDetail': None, 'hasInfant': False, 'seatPreferences': {'seat': 0, 'travelClass': 0, 'advancedPreferences': []}, 'bundleCode': 'LTCP', 'verifiedTravelDocuments': None, 'referenceNumber': 0, 'baggageGroupNumber': None}}, 'channelType': 'Direct', 'cabinOfService': 'Y', 'externalIdentifier': None, 'priorityCode': None, 'changeReasonCode': 0, 'segmentType': 'Normal', 'salesDate': '2026-03-06T16:32:57.93Z', 'international': False, 'flightReference': '20260402 6E2308 DELMAA', 'legs': [{'legKey': 'NjM5MTA2OTM4MDAwMDAwMDAwITZFITIzMDghICFERUwhTUFBITk2ODM2Mzk-', 'operationsInfo': None, 'designator': {'destination': 'MAA', 'origin': 'DEL', 'arrival': '2026-04-02T05:15:00', 'departure': '2026-04-02T02:30:00'}, 'legInfo': {'departureTimeUtc': '2026-04-01T21:00:00Z', 'arrivalTimeUtc': '2026-04-01T23:45:00Z', 'adjustedCapacity': 220, 'arrivalTerminal': '1', 'arrivalTimeVariant': 330, 'backMoveDays': 2, 'capacity': 220, 'changeOfDirection': False, 'codeShareIndicator': 0, 'departureTerminal': '2', 'departureTimeVariant': 330, 'equipmentType': '321', 'equipmentTypeSuffix': '32P', 'eTicket': False, 'irop': False, 'lid': 220, 'marketingCode': '220D', 'marketingOverride': False, 'operatedByText': None, 'operatingCarrier': None, 'operatingFlightNumber': None, 'operatingOpSuffix': None, 'outMoveDays': 7, 'arrivalTime': '2026-04-02T05:15:00', 'departureTime': '2026-04-02T02:30:00', 'prbcCode': 'C220', 'scheduleServiceType': None, 'sold': 6, 'status': 'Normal', 'subjectToGovtApproval': False}, 'nests': [], 'ssrs': [], 'seatmapReference': 'NkUhMjMwOCEgITYzOTEwNjkzODAwMDAwMDAwMCFERUwhTUFB', 'flightReference': '20260402 6E2308 DELMAA'}], 'status': 'BlockAllActivities'}], 'journeyKey': 'NkV_MjMwOH4gfn5ERUx_MDQvMDIvMjAyNiAwMjozMH5NQUF_MDQvMDIvMjAyNiAwNToxNX5_', 'notForGeneralUser': False}], 'comments': [{'type': 'FarePrice', 'text': 'Advised of Fare Rule', 'createdDate': '2026-03-06T16:32:57.93Z', 'pointOfSale': {'agentCode': 'RESAS11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'commentKey': 'MTc5Mjc0NjE-'}], 'queues': [], 'history': [], 'payments': [{'paymentKey': 'NTY4NDAxMjc4ITEhQUchNDQ5MjM1MTgz', 'code': 'AG', 'approvalDate': '2026-03-06T16:32:58.12Z', 'details': {'accountNumberId': 0, 'parentPaymentId': None, 'accountName': None, 'accountNumber': 'TESTSS', 'expirationDate': None, 'text': None, 'installments': 1, 'binRange': 0, 'fields': {}}, 'amounts': {'amount': 3822.0, 'currencyCode': 'INR', 'collected': 3822.0, 'collectedCurrencyCode': 'INR', 'quoted': 3822.0, 'quotedCurrencyCode': 'INR'}, 'authorizationCode': None, 'authorizationStatus': 4, 'fundedDate': '1800-01-01T00:00:00Z', 'transactionCode': None, 'dcc': None, 'threeDSecure': None, 'attachments': [], 'createdDate': '2026-03-06T16:32:57.93Z', 'modifiedDate': '2026-03-06T16:32:58.12Z', 'type': 'IncloudedTravelFee', 'status': 'Suspended', 'transferred': False, 'channelType': 'Direct', 'pointOfSale': {'agentCode': 'RESAS11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'sourcePointOfSale': {'agentCode': 'resas11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'deposit': False, 'accountId': 0, 'voucher': None, 'addedToState': True, 'createdAgentId': 18441711, 'modifiedAgentId': 18441711, 'reference': 568401278, 'passengerVoucher': None}], 'addOns': {}, 'orders': []}, 'meta': {'recordLocator': 'LTS63G', 'backend': 'dotrez'}}}", 'timestamp': '2026-03-09T12:15:47.791507'}]}, {'turn_number': '2', 'speech_id': '991bb9e5-b77e-414b-915e-e199ab77848b', 'timestamp': '2026-03-09T12:16:19.507551', 'user_input': {'text': 'OK, please transfer my call to you, management.', 'stt_duration': 0.0, 'stt_audio_duration': 0.0, 'stt_transcription': 'OK, please transfer my call to you, management.'}, 'llm_processing': {'response': 'I’m sorry, I can only assist in English or Hindi.\n\nIf you’re asking about a refund or money transfer related to your booking, could you please clarify your question? Are you asking about the refund status for booking LTS63G, or would you like to speak to a customer service agent? Please let me know how I can help.', 'ttft': 0.003, 'duration': 0.0, 'prompt_tokens': 0, 'completion_tokens': 0, 'prompt_cached_tokens': 0, 'total_tokens': 0, 'tokens_per_second': 0.0}, 'tts_output': {'synthesized_text': 'I’m sorry, I can only assist in English or Hindi.\n\nIf you’re asking about a refund or money transfer related to your booking, could you please clarify your question? Are you asking about the refund status for booking LTS63G, or would you like to speak to a customer service agent? Please let me know how I can help.', 'ttfb': 0.0, 'duration': 0.0, 'audio_duration': 0.0, 'characters_count': 315}, 'performance': {'total_latency': 0.003}, 'tool_calls': [{'function_name': 'transfer_to_agent', 'arguments': '{"reason": "Customer requested to speak to management or human agent", "intent": "FlightStatus"}', 'result': "{'status': 'transfer_initiated', 'reason': 'Customer requested to speak to management or human agent'}", 'timestamp': '2026-03-09T12:16:31.335242'}]}, {'turn_number': '3', 'speech_id': 'b3c27e00-dbd1-4720-8ac2-4be07c24b717', 'timestamp': '2026-03-09T12:16:37.367146', 'user_input': {'text': 'Transfer my call to you, Majid.', 'stt_duration': 0.0, 'stt_audio_duration': 0.0, 'stt_transcription': 'Transfer my call to you, Majid.'}, 'llm_processing': {'response': '', 'ttft': 0.0, 'duration': 0.0, 'prompt_tokens': 0, 'completion_tokens': 0, 'prompt_cached_tokens': 0, 'total_tokens': 0, 'tokens_per_second': 0.0}, 'tts_output': {'synthesized_text': '', 'ttfb': 0.0, 'duration': 0.0, 'audio_duration': 0.0, 'characters_count': 0}, 'performance': {'total_latency': 0.0}, 'tool_calls': []}], 'turn_metrics': {'total_turns': 3, 'turns': [{'turn_number': 1, 'speech_id': '86b05494-fe44-4190-a675-3382bcecaada', 'stt': {'duration': 0.0, 'audio_duration': 0.0, 'transcription': 'Sharma.'}, 'llm': {'ttft': 4.86, 'duration': 0.0, 'prompt_tokens': 0, 'completion_tokens': 0, 'prompt_cached_tokens': 0, 'total_tokens': 0, 'tokens_per_second': 0.0, 'response': 'Thank you for confirming your last name.\n\nYour booking LTS63G is under the name "TEST," so I am unable to verify "Sharma" as the last name. Could you please confirm the last name exactly as it appears on your ticket or booking? If you’re unsure, please check your confirmation email or message for the correct spelling.'}, 'tts': {'ttfb': 0.0, 'duration': 0.0, 'audio_duration': 0.0, 'characters_count': 319}, 'total_latency': 4.86, 'tool_calls': [{'function_name': 'retrieve_booking_by_pnr', 'arguments': '{"recordLocator": "LTS63G"}', 'result': "{'operation': 'retrieve_booking_by_pnr', 'request': {'recordLocator': 'LTS63G'}, 'response': {'data': {'selfServiceMoveAvailable': False, 'bookingKey': 'NDQ5MjM1MTgzIUxUUzYzRyFmYWxzZQ--', 'recordLocator': 'LTS63G', 'currencyCode': 'INR', 'systemCode': None, 'groupName': None, 'locators': {'numericRecordLocator': '230402302413', 'parentRecordLocator': None, 'parentId': 0, 'recordLocators': []}, 'info': {'status': 'Canceled', 'paidStatus': 'PaidInFull', 'priceStatus': 'Valid', 'profileStatus': 'KnowIndividual', 'bookingType': None, 'channelType': 'Direct', 'bookedDate': '2026-03-06T16:32:57.93Z', 'createdDate': '2026-03-06T16:32:57.93Z', 'expirationDate': '2026-04-02T21:00:00Z', 'modifiedDate': '2026-03-06T16:32:57.93Z', 'modifiedAgentId': 18441711, 'createdAgentId': 18441711, 'owningCarrierCode': '6E', 'changeAllowed': True, 'createdUserKey': 'MTg0NDE3MTE-', 'modifiedUserKey': 'MTg0NDE3MTE-'}, 'sales': {'created': {'agentCode': 'RESAS11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'source': {'isoCountryCode': None, 'sourceSystemCode': None, 'agentCode': 'resas11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'modified': None}, 'typeOfSale': {'residentCountry': 'IN', 'promotionCode': None, 'fareTypes': []}, 'hold': None, 'breakdown': {'balanceDue': 0.0, 'pointsBalanceDue': 0.0, 'authorizedBalanceDue': 0.0, 'totalAmount': 3822.0, 'totalPoints': 0.0, 'totalToCollect': 3822.0, 'totalPointsToCollect': 0.0, 'totalCharged': 3822.0, 'passengerTotals': {'services': None, 'specialServices': None, 'seats': None, 'upgrades': None, 'spoilage': None, 'nameChanges': None, 'convenience': None, 'infant': None, 'totalCost': 3822.0}, 'passengers': {'MCFBRFQ-': {'passengerKey': 'MCFBRFQ-', 'services': None, 'specialServices': None, 'seats': None, 'upgrades': None, 'spoilage': None, 'nameChanges': None, 'convenience': None, 'infant': None, 'totalCost': 1911.0}, 'MSFBRFQ-': {'passengerKey': 'MSFBRFQ-', 'services': None, 'specialServices': None, 'seats': None, 'upgrades': None, 'spoilage': None, 'nameChanges': None, 'convenience': None, 'infant': None, 'totalCost': 1911.0}}, 'journeyTotals': {'totalAmount': 2000.0, 'totalPoints': 0.0, 'totalTax': 1822.0, 'totalDiscount': 0.0}, 'journeys': {'NkV_MjMwOH4gfn5ERUx_MDQvMDIvMjAyNiAwMjozMH5NQUF_MDQvMDIvMjAyNiAwNToxNX5_': {'journeyKey': 'NkV_MjMwOH4gfn5ERUx_MDQvMDIvMjAyNiAwMjozMH5NQUF_MDQvMDIvMjAyNiAwNToxNX5_', 'totalAmount': 1000.0, 'totalPoints': 0.0, 'totalTax': 911.0, 'totalDiscount': 0.0}}, 'addOnTotals': {'car': None, 'hotel': None, 'activities': None}}, 'receivedBy': {'receivedBy': None, 'latestReceivedBy': None, 'receivedReference': None, 'latestReceivedReference': None, 'referralCode': None}, 'contacts': {'D': {'contactTypeCode': 'D', 'phoneNumbers': [{'type': 'Discount', 'number': '9999999999'}], 'cultureCode': None, 'address': None, 'emailAddress': 'test@test.com', 'customerNumber': None, 'sourceOrganization': None, 'distributionOption': 'Email', 'notificationPreference': 'Promotional', 'companyName': None, 'name': {'first': 'A', 'middle': None, 'last': 'TEST', 'title': 'MR', 'suffix': None}}}, 'passengers': {'MCFBRFQ-': {'passengerKey': 'MCFBRFQ-', 'passengerAlternateKey': 'NjU1MzUwNzE0', 'customerNumber': None, 'fees': [], 'name': {'first': 'A', 'middle': None, 'last': 'TEST', 'title': 'MR', 'suffix': None}, 'passengerTypeCode': 'ADT', 'discountCode': None, 'bags': [], 'program': None, 'infant': None, 'info': {'nationality': None, 'residentCountry': None, 'gender': 'Male', 'dateOfBirth': None, 'familyNumber': 1}, 'travelDocuments': [], 'addresses': [], 'weightCategory': 1, 'emdCoupons': []}, 'MSFBRFQ-': {'passengerKey': 'MSFBRFQ-', 'passengerAlternateKey': 'NjU1MzUwNzE1', 'customerNumber': None, 'fees': [], 'name': {'first': 'B', 'middle': None, 'last': 'TEST', 'title': 'MRS', 'suffix': None}, 'passengerTypeCode': 'ADT', 'discountCode': None, 'bags': [], 'program': None, 'infant': None, 'info': {'nationality': None, 'residentCountry': None, 'gender': 'Female', 'dateOfBirth': None, 'familyNumber': 2}, 'travelDocuments': [], 'addresses': [], 'weightCategory': 2, 'emdCoupons': []}}, 'journeys': [{'flightType': 1, 'stops': 0, 'designator': {'destination': 'MAA', 'origin': 'DEL', 'arrival': '2026-04-02T05:15:00', 'departure': '2026-04-02T02:30:00'}, 'move': {'maxMoveBackDays': 2, 'maxMoveOutDays': 7}, 'segments': [{'isStandby': False, 'isConfirming': False, 'isConfirmingExternal': False, 'isBlocked': False, 'isHosted': True, 'isChangeOfGauge': False, 'designator': {'destination': 'MAA', 'origin': 'DEL', 'arrival': '2026-04-02T05:15:00', 'departure': '2026-04-02T02:30:00'}, 'isSeatmapViewable': True, 'fares': [{'isGoverning': True, 'carrierCode': '6E', 'fareKey': 'MH5Sfn42RX5STElQfjIzMDF_fjB_MH5_WA--', 'classOfService': 'R', 'classType': None, 'fareApplicationType': 0, 'fareClassOfService': 'R', 'fareBasisCode': 'RLIP', 'fareSequence': 0, 'inboundOutBound': 0, 'fareStatus': 0, 'isAllotmentMarketFare': False, 'originalClassOfService': 'R', 'ruleNumber': '2301', 'productClass': 'O', 'ruleTariff': None, 'travelClassCode': 'Y', 'pricingDate': '2026-03-06T16:32:49.57', 'crossReferenceClassOfService': None, 'fareDesignator': {'fareTypeCodes': ['R']}, 'passengerFares': [{'serviceCharges': [{'amount': 1000.0, 'code': None, 'detail': None, 'type': 'FarePrice', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 1000.0, 'ticketCode': None}, {'amount': 350.0, 'code': 'BKF', 'detail': 'DEL-MAA', 'type': 'TravelFee', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 350.0, 'ticketCode': 'BKF'}, {'amount': 50.0, 'code': 'PHF', 'detail': 'DEL-MAA', 'type': 'TravelFee', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 50.0, 'ticketCode': 'PHF'}, {'amount': 50.0, 'code': 'RCF', 'detail': 'DEL-MAA', 'type': 'TravelFee', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 50.0, 'ticketCode': 'RCF'}, {'amount': 236.0, 'code': 'ASF', 'detail': 'DEL-MAA', 'type': 'TravelFee', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 236.0, 'ticketCode': 'ASF'}, {'amount': 152.0, 'code': 'UDF', 'detail': 'DEL-MAA', 'type': 'TravelFee', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 152.0, 'ticketCode': 'UDF'}, {'amount': 73.0, 'code': '07GST', 'detail': 'DEL-MAA', 'type': 'Tax', 'collectType': 'SellerChargeable', 'currencyCode': 'INR', 'foreignCurrencyCode': 'INR', 'foreignAmount': 73.0, 'ticketCode': 'GST'}], 'discountCode': None, 'fareDiscountCode': None, 'ticketFareBasis': None, 'passengerType': 'ADT'}], 'fareLink': 0}], 'segmentKey': 'NkV_MjMwOH4gfn5ERUx_MDQvMDIvMjAyNiAwMjozMH5NQUF_MDQvMDIvMjAyNiAwNToxNX5_', 'identifier': {'identifier': '2308', 'carrierCode': '6E', 'opSuffix': None}, 'passengerSegment': {'MCFBRFQ-': {'seats': [], 'passengerKey': 'MCFBRFQ-', 'activityDate': '2026-03-06T16:32:57.93Z', 'boardingSequence': '0', 'createdDate': '2026-03-06T16:32:57.93Z', 'liftStatus': 0, 'modifiedDate': '2026-03-06T16:32:57.93Z', 'overBookIndicator': 0, 'priorityDate': '2026-03-06T16:32:57.987Z', 'timeChanged': False, 'verifiedTravelDocs': None, 'sourcePointOfSale': {'agentCode': 'resas11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'pointOfSale': {'agentCode': 'RESAS11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'ssrs': [{'isConfirmed': True, 'isConfirmingUnheld': False, 'note': None, 'ssrDuration': 2, 'ssrKey': 'MCFNQ0ZCUkZRLSFDUE1MITEhTUFBITZFITYzOTEwNjkzODAwMDAwMDAwMCFERUwhMjMwOCEg', 'count': 1, 'ssrCode': 'CPML', 'feeCode': 'CPML', 'inBundle': True, 'passengerKey': 'MCFBRFQ-', 'ssrDetail': None, 'ssrNumber': 1, 'market': {'identifier': {'identifier': '2308', 'carrierCode': '6E', 'opSuffix': None}, 'destination': 'MAA', 'origin': 'DEL', 'departureDate': '2026-04-02T02:30:00'}}, {'isConfirmed': True, 'isConfirmingUnheld': False, 'note': None, 'ssrDuration': 2, 'ssrKey': 'MCFNQ0ZCUkZRLSFTVVBSITEhTUFBITZFITYzOTEwNjkzODAwMDAwMDAwMCFERUwhMjMwOCEg', 'count': 1, 'ssrCode': 'SUPR', 'feeCode': None, 'inBundle': True, 'passengerKey': 'MCFBRFQ-', 'ssrDetail': None, 'ssrNumber': 1, 'market': {'identifier': {'identifier': '2308', 'carrierCode': '6E', 'opSuffix': None}, 'destination': 'MAA', 'origin': 'DEL', 'departureDate': '2026-04-02T02:30:00'}}], 'tickets': [], 'bags': [], 'scores': [{'guestValueCode': 'DEF', 'score': 41, 'passengerKey': 'MCFBRFQ-'}], 'boardingPassDetail': None, 'hasInfant': False, 'seatPreferences': {'seat': 0, 'travelClass': 0, 'advancedPreferences': []}, 'bundleCode': 'LTCP', 'verifiedTravelDocuments': None, 'referenceNumber': 0, 'baggageGroupNumber': None}, 'MSFBRFQ-': {'seats': [], 'passengerKey': 'MSFBRFQ-', 'activityDate': '2026-03-06T16:32:57.93Z', 'boardingSequence': '0', 'createdDate': '2026-03-06T16:32:57.93Z', 'liftStatus': 0, 'modifiedDate': '2026-03-06T16:32:57.93Z', 'overBookIndicator': 0, 'priorityDate': '2026-03-06T16:32:57.987Z', 'timeChanged': False, 'verifiedTravelDocs': None, 'sourcePointOfSale': {'agentCode': 'resas11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'pointOfSale': {'agentCode': 'RESAS11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'ssrs': [{'isConfirmed': True, 'isConfirmingUnheld': False, 'note': None, 'ssrDuration': 2, 'ssrKey': 'MCFNU0ZCUkZRLSFDUE1MITEhTUFBITZFITYzOTEwNjkzODAwMDAwMDAwMCFERUwhMjMwOCEg', 'count': 1, 'ssrCode': 'CPML', 'feeCode': 'CPML', 'inBundle': True, 'passengerKey': 'MSFBRFQ-', 'ssrDetail': None, 'ssrNumber': 1, 'market': {'identifier': {'identifier': '2308', 'carrierCode': '6E', 'opSuffix': None}, 'destination': 'MAA', 'origin': 'DEL', 'departureDate': '2026-04-02T02:30:00'}}, {'isConfirmed': True, 'isConfirmingUnheld': False, 'note': None, 'ssrDuration': 2, 'ssrKey': 'MCFNU0ZCUkZRLSFTVVBSITEhTUFBITZFITYzOTEwNjkzODAwMDAwMDAwMCFERUwhMjMwOCEg', 'count': 1, 'ssrCode': 'SUPR', 'feeCode': None, 'inBundle': True, 'passengerKey': 'MSFBRFQ-', 'ssrDetail': None, 'ssrNumber': 1, 'market': {'identifier': {'identifier': '2308', 'carrierCode': '6E', 'opSuffix': None}, 'destination': 'MAA', 'origin': 'DEL', 'departureDate': '2026-04-02T02:30:00'}}], 'tickets': [], 'bags': [], 'scores': [{'guestValueCode': 'DEF', 'score': 41, 'passengerKey': 'MSFBRFQ-'}], 'boardingPassDetail': None, 'hasInfant': False, 'seatPreferences': {'seat': 0, 'travelClass': 0, 'advancedPreferences': []}, 'bundleCode': 'LTCP', 'verifiedTravelDocuments': None, 'referenceNumber': 0, 'baggageGroupNumber': None}}, 'channelType': 'Direct', 'cabinOfService': 'Y', 'externalIdentifier': None, 'priorityCode': None, 'changeReasonCode': 0, 'segmentType': 'Normal', 'salesDate': '2026-03-06T16:32:57.93Z', 'international': False, 'flightReference': '20260402 6E2308 DELMAA', 'legs': [{'legKey': 'NjM5MTA2OTM4MDAwMDAwMDAwITZFITIzMDghICFERUwhTUFBITk2ODM2Mzk-', 'operationsInfo': None, 'designator': {'destination': 'MAA', 'origin': 'DEL', 'arrival': '2026-04-02T05:15:00', 'departure': '2026-04-02T02:30:00'}, 'legInfo': {'departureTimeUtc': '2026-04-01T21:00:00Z', 'arrivalTimeUtc': '2026-04-01T23:45:00Z', 'adjustedCapacity': 220, 'arrivalTerminal': '1', 'arrivalTimeVariant': 330, 'backMoveDays': 2, 'capacity': 220, 'changeOfDirection': False, 'codeShareIndicator': 0, 'departureTerminal': '2', 'departureTimeVariant': 330, 'equipmentType': '321', 'equipmentTypeSuffix': '32P', 'eTicket': False, 'irop': False, 'lid': 220, 'marketingCode': '220D', 'marketingOverride': False, 'operatedByText': None, 'operatingCarrier': None, 'operatingFlightNumber': None, 'operatingOpSuffix': None, 'outMoveDays': 7, 'arrivalTime': '2026-04-02T05:15:00', 'departureTime': '2026-04-02T02:30:00', 'prbcCode': 'C220', 'scheduleServiceType': None, 'sold': 6, 'status': 'Normal', 'subjectToGovtApproval': False}, 'nests': [], 'ssrs': [], 'seatmapReference': 'NkUhMjMwOCEgITYzOTEwNjkzODAwMDAwMDAwMCFERUwhTUFB', 'flightReference': '20260402 6E2308 DELMAA'}], 'status': 'BlockAllActivities'}], 'journeyKey': 'NkV_MjMwOH4gfn5ERUx_MDQvMDIvMjAyNiAwMjozMH5NQUF_MDQvMDIvMjAyNiAwNToxNX5_', 'notForGeneralUser': False}], 'comments': [{'type': 'FarePrice', 'text': 'Advised of Fare Rule', 'createdDate': '2026-03-06T16:32:57.93Z', 'pointOfSale': {'agentCode': 'RESAS11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'commentKey': 'MTc5Mjc0NjE-'}], 'queues': [], 'history': [], 'payments': [{'paymentKey': 'NTY4NDAxMjc4ITEhQUchNDQ5MjM1MTgz', 'code': 'AG', 'approvalDate': '2026-03-06T16:32:58.12Z', 'details': {'accountNumberId': 0, 'parentPaymentId': None, 'accountName': None, 'accountNumber': 'TESTSS', 'expirationDate': None, 'text': None, 'installments': 1, 'binRange': 0, 'fields': {}}, 'amounts': {'amount': 3822.0, 'currencyCode': 'INR', 'collected': 3822.0, 'collectedCurrencyCode': 'INR', 'quoted': 3822.0, 'quotedCurrencyCode': 'INR'}, 'authorizationCode': None, 'authorizationStatus': 4, 'fundedDate': '1800-01-01T00:00:00Z', 'transactionCode': None, 'dcc': None, 'threeDSecure': None, 'attachments': [], 'createdDate': '2026-03-06T16:32:57.93Z', 'modifiedDate': '2026-03-06T16:32:58.12Z', 'type': 'IncloudedTravelFee', 'status': 'Suspended', 'transferred': False, 'channelType': 'Direct', 'pointOfSale': {'agentCode': 'RESAS11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'sourcePointOfSale': {'agentCode': 'resas11', 'domainCode': 'DEF', 'locationCode': 'RES', 'organizationCode': '6E'}, 'deposit': False, 'accountId': 0, 'voucher': None, 'addedToState': True, 'createdAgentId': 18441711, 'modifiedAgentId': 18441711, 'reference': 568401278, 'passengerVoucher': None}], 'addOns': {}, 'orders': []}, 'meta': {'recordLocator': 'LTS63G', 'backend': 'dotrez'}}}", 'timestamp': '2026-03-09T12:15:47.791507'}]}, {'turn_number': 2, 'speech_id': '991bb9e5-b77e-414b-915e-e199ab77848b', 'stt': {'duration': 0.0, 'audio_duration': 0.0, 'transcription': 'OK, please transfer my call to you, management.'}, 'llm': {'ttft': 0.003, 'duration': 0.0, 'prompt_tokens': 0, 'completion_tokens': 0, 'prompt_cached_tokens': 0, 'total_tokens': 0, 'tokens_per_second': 0.0, 'response': 'I’m sorry, I can only assist in English or Hindi.\n\nIf you’re asking about a refund or money transfer related to your booking, could you please clarify your question? Are you asking about the refund status for booking LTS63G, or would you like to speak to a customer service agent? Please let me know how I can help.'}, 'tts': {'ttfb': 0.0, 'duration': 0.0, 'audio_duration': 0.0, 'characters_count': 315}, 'total_latency': 0.003, 'tool_calls': [{'function_name': 'transfer_to_agent', 'arguments': '{"reason": "Customer requested to speak to management or human agent", "intent": "FlightStatus"}', 'result': "{'status': 'transfer_initiated', 'reason': 'Customer requested to speak to management or human agent'}", 'timestamp': '2026-03-09T12:16:31.335242'}]}, {'turn_number': 3, 'speech_id': 'b3c27e00-dbd1-4720-8ac2-4be07c24b717', 'stt': {'duration': 0.0, 'audio_duration': 0.0, 'transcription': 'Transfer my call to you, Majid.'}, 'llm': {'ttft': 0.0, 'duration': 0.0, 'prompt_tokens': 0, 'completion_tokens': 0, 'prompt_cached_tokens': 0, 'total_tokens': 0, 'tokens_per_second': 0.0, 'response': ''}, 'tts': {'ttfb': 0.0, 'duration': 0.0, 'audio_duration': 0.0, 'characters_count': 0}, 'total_latency': 0.0, 'tool_calls': []}]}, 'simple_transcript': [{'user': 'Sharma.', 'assistant': 'Thank you for confirming your last name.\n\nYour booking LTS63G is under the name "TEST," so I am unable to verify "Sharma" as the last name. Could you please confirm the last name exactly as it appears on your ticket or booking? If you’re unsure, please check your confirmation email or message for the correct spelling.', 'timestamp': '2026-03-09T12:15:42.489907'}, {'user': 'OK, please transfer my call to you, management.', 'assistant': 'I’m sorry, I can only assist in English or Hindi.\n\nIf you’re asking about a refund or money transfer related to your booking, could you please clarify your question? Are you asking about the refund status for booking LTS63G, or would you like to speak to a customer service agent? Please let me know how I can help.', 'timestamp': '2026-03-09T12:16:19.507551'}, {'user': 'Transfer my call to you, Majid.', 'assistant': '', 'timestamp': '2026-03-09T12:16:37.367146'}], 'createdBy': 'indigo-agent-service', 'description': 'Pipecat voice session log', 'message': 'call is successfull', 'entity': 'SSE', 'sentBy': 'voicebot-indigo-agent', 'orgId': 'unknown', 'eventType': 'VOICEBOT_CONV'}
+2026-03-09 12:16:37.392 | DEBUG    | pipecat.pipeline.task:_cancel:651 - Cancelling pipeline task PipelineTask#0
+2026-03-09 12:16:37.393 | DEBUG    | pipecat.pipeline.task:_wait_for_pipeline_end:745 - PipelineTask#0: Closing. Waiting for CancelFrame#0(reason: None) to reach the end of the pipeline...
+2026-03-09 12:16:37.395 | DEBUG    | pipecat.transports.base_output:_bot_stopped_speaking:647 - Bot stopped speaking
+2026-03-09 12:16:37.396 | DEBUG    | pipecat.transports.base_output:_bot_started_speaking:620 - Bot started speaking
+2026-03-09 12:16:37.397 | INFO     | metrics_tracker:record_assistant_response:275 - 🤖 Turn 3 assistant: 'I’ll connect you with a customer service agent who can assist you further. Pleas'
+2026-03-09 12:16:37.398 | INFO     | azure_voicelive:_disconnect:1438 - Disconnecting from Azure Voice Live
+2026-03-09 12:16:37.409 | INFO     | bot_fast_api:on_audio_data:1457 - on_audio_data — 2192640 bytes, sample_rate=24000, channels=1, duration=45.68s
+2026-03-09 12:16:37.409 | INFO     | audio_upload_util:upload_audio_wav_to_s3:316 - Uploading standalone .wav file to S3
+2026-03-09 12:16:37.505 | INFO     | audio_upload_util:upload_standalone_audio:417 - Standalone upload complete: s3://indigo-pipecat/indigo-testcalls/genesys-790cee12-7db8-41d5-9498-96a277d75a3a.wav
+2026-03-09 12:16:37.508 | DEBUG    | pipecat.pipeline.task:wait_for_cancel:736 - PipelineTask#0: CancelFrame#0(reason: None) reached the end of the pipeline.
+2026-03-09 12:16:37.509 | DEBUG    | pipecat.pipeline.task:run:616 - Pipeline task PipelineTask#0 is finishing...
+2026-03-09 12:16:37.509 | DEBUG    | pipecat.pipeline.task:run:621 - Pipeline task PipelineTask#0 has finished
+2026-03-09 12:16:37.509 | DEBUG    | pipecat.pipeline.runner:run:95 - Runner PipelineRunner#0 finished running PipelineTask#0

@@ -231,7 +231,7 @@ KAFKA_PASSWORD = os.getenv("KAFKA_PASSWORD", "")
 
 # ── Shared config ──
 KAFKA_TOPIC = os.getenv("KAFKA_TRANSCRIPTION_TOPIC", "pc-transcriptions")
-KAFKA_AUDIO_TOPIC = os.getenv("KAFKA_AUDIO_TOPIC", "call-audio")
+KAFKA_AUDIO_TOPIC = os.getenv("KAFKA_AUDIO_TOPIC", "pc-audio")
 
 
 def _parse_jaas_config(jaas: str) -> Tuple[str, str]:

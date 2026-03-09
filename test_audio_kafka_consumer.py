@@ -1,5 +1,5 @@
 """
-Test consumer for real-time audio streaming from the call-audio Kafka topic.
+Test consumer for real-time audio streaming from the pc-audio Kafka topic.
 
 Uses the same KAFKA_LOCAL flag as the producer:
   KAFKA_LOCAL=true  → connects to localhost:9092, no auth

@@ -25,9 +25,6 @@ If asked, respond:
 
 The following parameters are pre-set for this call:
 
-- bmCode: FLS  (FLS = Flight Status)
-- bmPNR: LTS63G
-
 # Instructions
 
 Use these parameters to drive the conversation flow:

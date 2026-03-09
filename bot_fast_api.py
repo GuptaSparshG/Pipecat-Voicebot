@@ -922,6 +922,7 @@ from transcription_broadcaster import broadcaster, TranscriptionBroadcastObserve
 # [CHANGE] Import Kafka producer for real-time transcription
 # ──────────────────────────────────────────────────────────────
 from transcription_kafka_producer import kafka_producer
+from audio_stream_processor import AudioStreamProcessor
 
 load_dotenv(override=True)
 logger.remove(0)
@@ -1034,6 +1035,9 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE)
     audio_uploader = AudioUploader(session_id, AUDIO_BUFFER_SIZE, S3_KEY_PREFIX)
 
+    # ── Real-time audio streaming to Kafka (admin live-listen) ──
+    audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
+
     initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
@@ -1044,7 +1048,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         tools_schema=tools,
         initial_message=initial_message,
         after_llm_processors=[metrics_collector, transcript.user()],
-        after_output_processors=[audio_buffer, transcript.assistant()],
+        after_output_processors=[audio_streamer, audio_buffer, transcript.assistant()],
     )
 
     # Register async tool handlers
@@ -1100,11 +1104,15 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     async def on_client_connected(transport, client):
         logger.info("Client connected")
         await audio_buffer.start_recording()
+        await kafka_producer.publish_audio_stream_event(
+            broadcast_id, "stream_started", input_sample_rate=16000
+        )
         await task.queue_frames([LLMRunFrame()])
 
     @ws_transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
         logger.info("Client disconnected — finalizing audio upload & dumping session logs")
+        await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
         try:
             await audio_uploader.finalize_upload()
             logger.info(f"Audio saved: s3://{os.getenv('AWS_BUCKET_NAME')}/{S3_KEY_PREFIX}/{session_id}.wav")
@@ -1192,6 +1200,9 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
     audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE)
     audio_uploader = AudioUploader(session_id, AUDIO_BUFFER_SIZE, S3_KEY_PREFIX)
 
+    # ── Real-time audio streaming to Kafka (admin live-listen) ──
+    audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
+
     initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
@@ -1202,7 +1213,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
         tools_schema=tools,
         initial_message=initial_message,
         after_llm_processors=[metrics_collector, transcript.user()],
-        after_output_processors=[audio_buffer, transcript.assistant()],
+        after_output_processors=[audio_streamer, audio_buffer, transcript.assistant()],
     )
 
     # Register async tool handlers
@@ -1262,11 +1273,15 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
     async def on_client_connected(transport, client):
         logger.info("[Twilio] Client connected")
         await audio_buffer.start_recording()
+        await kafka_producer.publish_audio_stream_event(
+            broadcast_id, "stream_started", input_sample_rate=8000
+        )
         await task.queue_frames([LLMRunFrame()])
 
     @ws_transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
         logger.info("[Twilio] Client disconnected — finalizing audio upload & dumping session logs")
+        await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
         try:
             await audio_uploader.finalize_upload()
             logger.info(f"[Twilio] Audio saved: s3://{os.getenv('AWS_BUCKET_NAME')}/{S3_KEY_PREFIX}/{session_id}.wav")
@@ -1351,6 +1366,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE)
     audio_uploader = AudioUploader(session_id, AUDIO_BUFFER_SIZE, S3_KEY_PREFIX)
 
+    # ── Real-time audio streaming to Kafka (admin live-listen) ──
+    audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
+
     initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
@@ -1361,7 +1379,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         tools_schema=tools,
         initial_message=initial_message,
         after_llm_processors=[metrics_collector, transcript.user()],
-        after_output_processors=[audio_buffer, transcript.assistant()],
+        after_output_processors=[audio_streamer, audio_buffer, transcript.assistant()],
     )
 
     # Register async tool handlers
@@ -1451,11 +1469,15 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     async def on_client_connected(transport, client):
         logger.info("Genesys client connected")
         await audio_buffer.start_recording()
+        await kafka_producer.publish_audio_stream_event(
+            broadcast_id, "stream_started", input_sample_rate=8000
+        )
         # LLMRunFrame is queued in on_open after participant data is available
 
     @ws_transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
         logger.info("Genesys client disconnected — finalizing audio upload & dumping session logs")
+        await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
         try:
             await audio_uploader.finalize_upload()
             logger.info(f"Audio saved: s3://{os.getenv('AWS_BUCKET_NAME')}/{S3_KEY_PREFIX}/{session_id}.wav")

@@ -196,6 +196,7 @@ Required .env:
     KAFKA_SASL_MECHANISM=SCRAM-SHA-512
 """
 
+import base64
 import json
 import logging
 import os
@@ -230,6 +231,7 @@ KAFKA_PASSWORD = os.getenv("KAFKA_PASSWORD", "")
 
 # ── Shared config ──
 KAFKA_TOPIC = os.getenv("KAFKA_TRANSCRIPTION_TOPIC", "pc-transcriptions")
+KAFKA_AUDIO_TOPIC = os.getenv("KAFKA_AUDIO_TOPIC", "call-audio")
 
 
 def _parse_jaas_config(jaas: str) -> Tuple[str, str]:
@@ -357,6 +359,96 @@ class TranscriptionKafkaProducer:
             )
         except Exception as e:
             logger.error(f"[Kafka] Failed to publish transcription for session {session_id}: {e}")
+
+    async def publish_audio_stream_event(
+        self,
+        session_id: str,
+        event_type: str,
+        input_sample_rate: int = 8000,
+        output_sample_rate: int = 24000,
+        num_channels: int = 1,
+    ):
+        """
+        Publish stream lifecycle events to the audio Kafka topic.
+
+        Args:
+            session_id:          Call session ID
+            event_type:          "stream_started" or "stream_ended"
+            input_sample_rate:   User audio rate (8000 for Genesys/Twilio, 16000 for Web)
+            output_sample_rate:  Bot TTS audio rate (always 24000 for Azure)
+            num_channels:        Audio channels (typically 1)
+        """
+        if not self._started or not self._producer:
+            return
+
+        message = {
+            "event": event_type,
+            "session_id": session_id,
+            "sample_rate": output_sample_rate,      # primary rate (bot output)
+            "input_sample_rate": input_sample_rate,
+            "output_sample_rate": output_sample_rate,
+            "num_channels": num_channels,
+            "encoding": "pcm_s16le",
+            "timestamp": datetime.utcnow().isoformat(),
+        }
+
+        try:
+            await self._producer.send(
+                KAFKA_AUDIO_TOPIC,
+                key=session_id,
+                value=message,
+            )
+            logger.info(f"[Kafka] Published {event_type} for session {session_id}")
+        except Exception as e:
+            logger.error(f"[Kafka] Failed to publish {event_type} for session {session_id}: {e}")
+
+    async def publish_audio(
+        self,
+        session_id: str,
+        channel: str,
+        audio: bytes,
+        sample_rate: int,
+        num_channels: int,
+        sequence: int,
+    ):
+        """
+        Publish a raw PCM audio chunk to the audio Kafka topic.
+
+        Args:
+            session_id:   Call session ID (Kafka partition key for ordering)
+            channel:      "input"  = user audio (8 kHz from Genesys)
+                          "output" = bot TTS audio (24 kHz)
+            audio:        Raw 16-bit little-endian PCM bytes
+            sample_rate:  Samples per second (8000 or 24000)
+            num_channels: Number of audio channels (typically 1)
+            sequence:     Monotonically increasing counter per channel per session
+        """
+        if not self._started or not self._producer:
+            return
+
+        message = {
+            "event": "audio_chunk",
+            "session_id": session_id,
+            "channel": channel,
+            "sample_rate": sample_rate,
+            "num_channels": num_channels,
+            "bit_depth": 16,
+            "sequence": sequence,
+            "audio": base64.b64encode(audio).decode("ascii"),
+            "timestamp": datetime.utcnow().isoformat(),
+        }
+
+        try:
+            await self._producer.send(
+                KAFKA_AUDIO_TOPIC,
+                key=session_id,
+                value=message,
+            )
+        except Exception as e:
+            logger.error(
+                f"[Kafka] Failed to publish audio chunk "
+                f"session={session_id} channel={channel} seq={sequence}: {e}"
+            )
 
     async def publish_session_event(self, session_id: str, event_type: str, metadata: dict = None):
         """

@@ -912,6 +912,7 @@ from pipecat_config import (
     sanitize_tool_name,
 )
 from pipeline_factory import build_pipeline_from_config
+from worker_helper import build_retrieve_booking_handler
 
 # ──────────────────────────────────────────────────────────────
 # [CHANGE] Import WebSocket broadcaster + pipeline observer
@@ -925,7 +926,8 @@ from transcription_kafka_producer import kafka_producer
 
 load_dotenv(override=True)
 logger.remove(0)
-logger.add(sys.stderr, level="DEBUG")
+logger.add(sys.stderr, level="INFO", filter=lambda record: record["name"] != "pipecat.serializers.genesys")
+logger.add("debug.log", level="DEBUG", rotation="10 MB", retention="1 week")
 
 for var in ["AZURE_REALTIME_API_KEY", "AZURE_REALTIME_BASE_URL"]:
     if not os.getenv(var):
@@ -1056,6 +1058,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot_rtvi] Tools loaded from default file — no HTTP handlers registered")
+        llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
@@ -1214,6 +1217,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot_twilio] Tools loaded from default file — no HTTP handlers registered")
+        llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
@@ -1374,6 +1378,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         else:
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
 
+        llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
         # Register human transfer handler (file-based — sends Genesys disconnect event)
         transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))

@@ -886,6 +886,7 @@ from pipecat.frames.frames import LLMRunFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
+from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
 from pipecat.serializers.genesys import GenesysAudioHookSerializer
@@ -1062,7 +1063,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot_rtvi] Tools loaded from default file — no HTTP handlers registered")
-        llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
+        # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
@@ -1076,6 +1077,8 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
             enable_usage_metrics=True,
             # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
+            allow_interruptions=True,
+            # interruption_strategies=[MinWordsInterruptionStrategy(min_words=3)],
         ),
         idle_timeout_secs=180,  # 3 minutes
         cancel_on_idle_timeout=False  # Don't auto-cancel
@@ -1228,7 +1231,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot_twilio] Tools loaded from default file — no HTTP handlers registered")
-        llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
+        # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
@@ -1242,6 +1245,8 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
             enable_usage_metrics=True,
             # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
+            allow_interruptions=True,
+            # interruption_strategies=[MinWordsInterruptionStrategy(min_words=3)]
         ),
         idle_timeout_secs=180,
         cancel_on_idle_timeout=False,
@@ -1396,7 +1401,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         else:
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
 
-        llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
+        # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
         # Register human transfer handler (file-based — sends Genesys disconnect event)
         transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
@@ -1413,6 +1418,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             enable_usage_metrics=True,
             # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
+            allow_interruptions=True,
+            # interruption_strategies=[MinWordsInterruptionStrategy(min_words=3)],
         ),
         idle_timeout_secs=180,  # 3 minutes
         cancel_on_idle_timeout=False  # Don't auto-cancel

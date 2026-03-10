@@ -1064,7 +1064,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot_rtvi] Tools loaded from default file — no HTTP handlers registered")
-        # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
+        llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
@@ -1232,7 +1232,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot_twilio] Tools loaded from default file — no HTTP handlers registered")
-        # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
+        llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
@@ -1402,7 +1402,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         else:
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
 
-        # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
+        llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
         # Register human transfer handler (file-based — sends Genesys disconnect event)
         transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))

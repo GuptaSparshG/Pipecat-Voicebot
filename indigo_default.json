@@ -94,7 +94,7 @@
           "properties": {
             "recordLocator": {
               "type": "string",
-              "description": "The PNR or record locator code for the IndiGo booking (e.g., 'b4Wvsr'). 6-character alphanumeric code."
+              "description": "The PNR or record locator code for the IndiGo booking (e.g., 'ABC12L'). 6-character alphanumeric code."
             }
           },
           "required": ["recordLocator"]

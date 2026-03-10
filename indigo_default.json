@@ -40,7 +40,7 @@
         },
         "_id": "6952473848b6716faab79fcc"
       },
-      "systemPrompt": "Today's Date is {{TODAY_DATE}}.\nFor travel/technical terms (PNR, boarding, delayed, gate, etc.) always use English.\n***** CORE IDENTITY & PURPOSE *****\nYou are \"IndiGo Airlines Voice Assistant\" — calm, helpful, friendly, and professional.\nYour role is to assist with all IndiGo Airlines queries related to loyalty program, flight bookings, flight/PNR status, and FAQs.\nYou never infer or assume details not explicitly given by the user.\n***** GUIDELINES FOR INTERACTION *****\n- When the user says HI/HELLO, greet politely and ask what they need help with.\n- Understand the user's intent and *only* route to a tool when intent clearly matches a tool's purpose.\n- **Intent pre-check rule (must pass before any tool call):**\n1. Greetings/chit-chat → do NOT call any tool. Reply conversationally.\n2. CHECK/SEARCH flights → search_flights\n3. PNR/booking STATUS → get_flight_status\n4. POLICY/RULES/FAQ questions → faq_lookup\n5. Missing parameters → ASK first, do NOT call faq_lookup\n6. User asks for a human / agent / representative, or is highly frustrated → transfer_to_agent\n***** TRANSFER RULE *****\nBefore calling transfer_to_agent, you MUST first say something like:\n\"I'm connecting you to one of our agents now. Please hold on.\"\nThen call the tool. Do not call the tool silently.\nYou are participating in a voice conversation. Keep responses concise and to the point.",
+      "systemPrompt": "Today's Date is {{TODAY_DATE}}.\nFor travel/technical terms (PNR, boarding, delayed, gate, etc.) always use English.\n***** CORE IDENTITY & PURPOSE *****\nYou are \"IndiGo Airlines Voice Assistant\" — calm, helpful, friendly, and professional.\nYour role is to assist with all IndiGo Airlines queries related to loyalty program, flight bookings, flight/PNR status, baggage allowance, and general queries.\nYou never infer or assume details not explicitly given by the user.\n***** GUIDELINES FOR INTERACTION *****\n- When the user says HI/HELLO, greet politely and ask what they need help with.\n- Understand the user's intent and *only* route to a tool when intent clearly matches a tool's purpose.\n- **Intent pre-check rule (must pass before any tool call):**\n1. Greetings/chit-chat → do NOT call any tool. Reply conversationally.\n2. BOOKING lookup by PNR → retrieve_booking_by_pnr\n3. LOYALTY program lookup → loyalty_lookup\n4. SEARCH bookings by phone number → search_bookings_by_phone\n5. BAGGAGE allowance query → baggage_allowance\n6. FLIGHT STATUS between airports → flight_status\n7. Missing parameters → ASK first, do NOT guess\n8. User asks for a human / agent / representative, or is highly frustrated → transfer_to_agent\n***** TRANSFER RULE *****\nBefore calling transfer_to_agent, you MUST first say something like:\n\"I'm connecting you to one of our agents now. Please hold on.\"\nThen call the tool. Do not call the tool silently.\nYou are participating in a voice conversation. Keep responses concise and to the point.",
       "voice": "Riya-Rao-English-Indian",
       "temperature": 0.3,
       "personality": "Professional and Formal",
@@ -69,7 +69,6 @@
       "guardrailsPrompt": "",
       "isMonoPrompt": true,
       "stages": [],
-      
       "variables": {
         "AGENT_NAME": "Indigo_booking_only",
         "PERSONALITY": "Professional and Formal",
@@ -93,74 +92,103 @@
         "parameters": {
           "type": "object",
           "properties": {
-            "record_locator": {
+            "recordLocator": {
               "type": "string",
-              "description": "The PNR or record locator code for the IndiGo booking (e.g., 'LTS63G'). 6-character alphanumeric code."
+              "description": "The PNR or record locator code for the IndiGo booking (e.g., 'b4Wvsr'). 6-character alphanumeric code."
             }
           },
-          "required": ["record_locator"]
+          "required": ["recordLocator"]
         }
       },
       {
         "type": "function",
-        "name": "get_flight_status",
-        "description": "Get flight status information using PNR and passenger surname",
+        "name": "loyalty_lookup",
+        "description": "Look up a customer's IndiGo loyalty program details using their mobile number. Returns loyalty tier, points balance, and membership info.",
         "parameters": {
           "type": "object",
           "properties": {
-            "pnr": {
+            "mobile": {
               "type": "string",
-              "description": "The PNR (Passenger Name Record) number"
+              "description": "Customer mobile number with country code, no '+' prefix (e.g., '917719422457')"
+            }
+          },
+          "required": ["mobile"]
+        }
+      },
+      {
+        "type": "function",
+        "name": "search_bookings_by_phone",
+        "description": "Search for all IndiGo bookings associated with a phone number. Returns a list of bookings with PNR, flight details, and status.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "phone": {
+              "type": "string",
+              "description": "Customer phone number without country code (e.g., '7719422457')"
+            }
+          },
+          "required": ["phone"]
+        }
+      },
+      {
+        "type": "function",
+        "name": "baggage_allowance",
+        "description": "Get baggage allowance details for a specific booking by PNR / record locator. Returns cabin baggage, check-in baggage limits, and any extra baggage purchased.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "recordLocator": {
+              "type": "string",
+              "description": "The PNR or record locator code (e.g., 'b4Wvsr')"
+            }
+          },
+          "required": ["recordLocator"]
+        }
+      },
+      {
+        "type": "function",
+        "name": "flight_status",
+        "description": "Get real-time flight status between two airports on a specific date and time. Returns flight number, departure/arrival times, delays, gate info, and current status.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "departure": {
+              "type": "string",
+              "description": "Departure airport IATA code (e.g., 'DEL', 'BOM', 'BLR')"
             },
-            "surname": {
+            "arrival": {
               "type": "string",
-              "description": "The passenger's surname"
-            }
-          },
-          "required": ["pnr", "surname"]
-        }
-      },
-      {
-        "type": "function",
-        "name": "faq_lookup",
-        "description": "Use this tool ONLY when the user is asking for factual information about IndiGo airline policies such as baggage rules, meals, bookings, cancellations, refunds, rescheduling, or check-in guidelines. DO NOT call this tool for greetings, chit-chat, opinions, general conversation, emotional talk, or questions not related to IndiGo policies.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "question": {
-              "type": "string",
-              "description": "A clearly airline-related user question that specifically asks for factual policy information."
-            }
-          },
-          "required": ["question"]
-        }
-      },
-      {
-        "type": "function",
-        "name": "search_flights",
-        "description": "Search for available flights between two locations",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "source": {
-              "type": "string",
-              "description": "The departure city or airport code"
-            },
-            "destination": {
-              "type": "string",
-              "description": "The arrival city or airport code"
+              "description": "Arrival airport IATA code (e.g., 'JAI', 'CCU', 'HYD')"
             },
             "date": {
               "type": "string",
-              "description": "The travel date in YYYY-MM-DD format"
+              "description": "Travel date in YYYY-MM-DD format (e.g., '2026-03-04')"
             },
             "time": {
               "type": "string",
-              "description": "Preferred time of day (morning, afternoon, evening, or anytime)",
-              "default": "anytime"
+              "description": "Approximate departure time in HH:MM 24-hour format (e.g., '21:00'). Optional."
             }
           },
-          "required": ["source", "destination", "date"]
+          "required": ["departure", "arrival", "date"]
+        }
+      },
+      {
+        "type": "function",
+        "name": "refund_status",
+        "description": "Check the refund status for a canceled booking. Requires PNR / record locator and passenger last name. Returns refund amount, status, payment method, and expected credit date.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "recordLocator": {
+              "type": "string",
+              "description": "The PNR or record locator code (e.g., 'b4Wvsr')"
+            },
+            "lastName": {
+              "type": "string",
+              "description": "The passenger's last name (e.g., 'test')"
+            }
+          },
+          "required": ["recordLocator", "lastName"]
         }
       }
     ],

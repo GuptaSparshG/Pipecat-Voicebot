@@ -280,7 +280,7 @@ def _build_azure_voicelive(
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
             vad=AzureVoiceLiveVADParams(
-                threshold=0.9,
+                threshold=0.6,## 0.9
                 prefix_padding_ms=300,
                 silence_duration_ms=500,
             ),

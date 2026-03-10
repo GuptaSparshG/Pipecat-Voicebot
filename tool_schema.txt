@@ -86,5 +86,24 @@
             },
             "required": ["departure", "arrival", "date"]
         }
+    },
+    {
+        "type": "function",
+        "name": "refund_status",
+        "description": "Check the refund status for a canceled booking. Requires PNR / record locator and passenger last name. Returns refund amount, status, payment method, and expected credit date.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "recordLocator": {
+                    "type": "string",
+                    "description": "The PNR or record locator code (e.g., 'b4Wvsr')"
+                },
+                "lastName": {
+                    "type": "string",
+                    "description": "The passenger's last name (e.g., 'test')"
+                }
+            },
+            "required": ["recordLocator", "lastName"]
+        }
     }
 ]

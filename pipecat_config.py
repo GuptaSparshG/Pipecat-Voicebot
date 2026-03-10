@@ -679,8 +679,8 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
             "model": {"architecture": "REALTIME"},
             "systemPrompt": system_prompt,
             "greetingMessage": "",
-            "voice": os.getenv("AZURE_VOICELIVE_VOICE", "coral"),
-            "temperature": float(os.getenv("model_temperature", "0.8")),
+            "voice": os.getenv("AZURE_VOICELIVE_VOICE", "hi-IN-Meera:DragonHDV2.3NeuralAashiNeural"),
+            "temperature": float(os.getenv("model_temperature", "0.2")),
             "defaultLanguage": os.getenv("model_language", "en-IN"),
         },
         "model_config": {

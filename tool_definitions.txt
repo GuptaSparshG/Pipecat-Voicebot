@@ -56,7 +56,17 @@
             "date": "date",
             "time": "time"
         }
+    },
+    "refund_status": {
+        "description": "Check refund status for a canceled booking",
+        "url": "/api/tool-service/tool/refund/status",
+        "method": "POST",
+        "headers": {
+            "Content-Type": "application/json"
+        },
+        "body_map": {
+            "recordLocator": "recordLocator",
+            "lastName": "lastName"
+        }
     }
-    
 }
-  

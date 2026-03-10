@@ -1,0 +1,175 @@
+{
+  "success": true,
+  "data": {
+    "config": {
+      "_id": "69620763a372a76fd4dfce41",
+      "agent": {
+        "_id": "6950decafb04f789c2a9428e",
+        "name": "Indigo_booking_only",
+        "user": {
+          "role": "ADMIN",
+          "organization": "693672fbb6a2027d80beac33",
+          "name": "Parminder Singh",
+          "active": true,
+          "userId": "6936784cb6a2027d80beac38",
+          "email": "parminder.singh@whilter.ai"
+        }
+      },
+      "user": "parminder.singh@whilter.ai",
+      "name": "Indigo_booking_only",
+      "version": "2.7",
+      "voiceTone": "Casual",
+      "model": {
+        "architecture": "REALTIME",
+        "stt": {
+          "_id": "6936725a3ad0ca6c30d67561",
+          "name": "Azure-Realtime",
+          "value": "Azure-Realtime",
+          "type": "stt",
+          "active": true,
+          "price": "0.10",
+          "orgId": "",
+          "architectureType": ["REALTIME"],
+          "ttsVoices": [
+            {
+              "name": "",
+              "value": ""
+            }
+          ],
+          "__v": 0
+        },
+        "_id": "6952473848b6716faab79fcc"
+      },
+      "systemPrompt": "Today's Date is {{TODAY_DATE}}.\nFor travel/technical terms (PNR, boarding, delayed, gate, etc.) always use English.\n***** CORE IDENTITY & PURPOSE *****\nYou are \"IndiGo Airlines Voice Assistant\" — calm, helpful, friendly, and professional.\nYour role is to assist with all IndiGo Airlines queries related to loyalty program, flight bookings, flight/PNR status, and FAQs.\nYou never infer or assume details not explicitly given by the user.\n***** GUIDELINES FOR INTERACTION *****\n- When the user says HI/HELLO, greet politely and ask what they need help with.\n- Understand the user's intent and *only* route to a tool when intent clearly matches a tool's purpose.\n- **Intent pre-check rule (must pass before any tool call):**\n1. Greetings/chit-chat → do NOT call any tool. Reply conversationally.\n2. CHECK/SEARCH flights → search_flights\n3. PNR/booking STATUS → get_flight_status\n4. POLICY/RULES/FAQ questions → faq_lookup\n5. Missing parameters → ASK first, do NOT call faq_lookup\n6. User asks for a human / agent / representative, or is highly frustrated → transfer_to_agent\n***** TRANSFER RULE *****\nBefore calling transfer_to_agent, you MUST first say something like:\n\"I'm connecting you to one of our agents now. Please hold on.\"\nThen call the tool. Do not call the tool silently.\nYou are participating in a voice conversation. Keep responses concise and to the point.",
+      "voice": "Riya-Rao-English-Indian",
+      "temperature": 0.3,
+      "personality": "Professional and Formal",
+      "firstSpeaker": "FIRST_SPEAKER_AGENT",
+      "inactivityMessages": [
+        {
+          "message": "Are you still there?",
+          "duration": "5s"
+        },
+        {
+          "message": "If there's nothing else, may I end the call?",
+          "duration": "10s"
+        },
+        {
+          "message": "Thank you for calling. Have a great day. Goodbye.",
+          "duration": "15s",
+          "endBehavior": "END_BEHAVIOR_HANG_UP_SOFT"
+        }
+      ],
+      "agentMobileNumber": "+919454583964",
+      "gender": "Female",
+      "greetingMessage": "HI this is your Indigo flight companion, let me help you get started for your booking.",
+      "greetingStage": "",
+      "defaultLanguage": "English",
+      "fallbackLanguage": "English",
+      "guardrailsPrompt": "",
+      "isMonoPrompt": true,
+      "stages": [],
+      
+      "variables": {
+        "AGENT_NAME": "Indigo_booking_only",
+        "PERSONALITY": "Professional and Formal",
+        "FIRST_SPEAKER": "FIRST_SPEAKER_AGENT",
+        "GENDER": "Female",
+        "DEFAULT_LANGUAGE": "English",
+        "GREETING_STAGE": "",
+        "AGENT_MOBILE_NUMBER": "+919454583964",
+        "GREETING_MESSAGE": "HI this is your Indigo flight companion, let me help you get started for your booking."
+      },
+      "createdAt": "2026-01-10T07:31:08.922Z",
+      "updatedAt": "2026-01-10T17:06:32.875Z",
+      "__v": 0
+    },
+    "callStages": {},
+    "tools": [
+      {
+        "type": "function",
+        "name": "retrieve_booking_by_pnr",
+        "description": "Retrieve IndiGo booking details by PNR / record locator. Returns passenger names, flight segments, dates, status, and fare details. Call this when the user provides a booking reference or PNR.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "record_locator": {
+              "type": "string",
+              "description": "The PNR or record locator code for the IndiGo booking (e.g., 'LTS63G'). 6-character alphanumeric code."
+            }
+          },
+          "required": ["record_locator"]
+        }
+      },
+      {
+        "type": "function",
+        "name": "get_flight_status",
+        "description": "Get flight status information using PNR and passenger surname",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pnr": {
+              "type": "string",
+              "description": "The PNR (Passenger Name Record) number"
+            },
+            "surname": {
+              "type": "string",
+              "description": "The passenger's surname"
+            }
+          },
+          "required": ["pnr", "surname"]
+        }
+      },
+      {
+        "type": "function",
+        "name": "faq_lookup",
+        "description": "Use this tool ONLY when the user is asking for factual information about IndiGo airline policies such as baggage rules, meals, bookings, cancellations, refunds, rescheduling, or check-in guidelines. DO NOT call this tool for greetings, chit-chat, opinions, general conversation, emotional talk, or questions not related to IndiGo policies.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "question": {
+              "type": "string",
+              "description": "A clearly airline-related user question that specifically asks for factual policy information."
+            }
+          },
+          "required": ["question"]
+        }
+      },
+      {
+        "type": "function",
+        "name": "search_flights",
+        "description": "Search for available flights between two locations",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "source": {
+              "type": "string",
+              "description": "The departure city or airport code"
+            },
+            "destination": {
+              "type": "string",
+              "description": "The arrival city or airport code"
+            },
+            "date": {
+              "type": "string",
+              "description": "The travel date in YYYY-MM-DD format"
+            },
+            "time": {
+              "type": "string",
+              "description": "Preferred time of day (morning, afternoon, evening, or anytime)",
+              "default": "anytime"
+            }
+          },
+          "required": ["source", "destination", "date"]
+        }
+      }
+    ],
+    "model_config": {
+      "email": "parminder.singh@whilter.ai",
+      "stt": "Azure-Voicelive",
+      "llm": "",
+      "tts": "",
+      "orgId": "693672fbb6a2027d80beac33"
+    }
+  }
+}

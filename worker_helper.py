@@ -8,11 +8,11 @@ from loguru import logger as log
 load_dotenv()
 
 # IndiGo Navitaire API base URL and credentials
-INDIGO_BASE_URL = os.getenv("INDIGO_BASE_URL", "https://api-dotrez-nonprod-az-navitaire.goindigo.in/api/nsk")
-INDIGO_USER_KEY = os.getenv("INDIGO_USER_KEY", "ee71569ade365208d6bb9351debfaa89")
-INDIGO_USERNAME = os.getenv("INDIGO_USERNAME", "AIonOSVoiceBot")
-INDIGO_PASSWORD = os.getenv("INDIGO_PASSWORD", "Aion$vb847")
-INDIGO_DOMAIN = os.getenv("INDIGO_DOMAIN", "EXT")
+INDIGO_BASE_URL = os.getenv("INDIGO_BASE_URL", "")
+INDIGO_USER_KEY = os.getenv("INDIGO_USER_KEY", "")
+INDIGO_USERNAME = os.getenv("INDIGO_USERNAME", "")
+INDIGO_PASSWORD = os.getenv("INDIGO_PASSWORD", "")
+INDIGO_DOMAIN = os.getenv("INDIGO_DOMAIN", "")
 
 
 def _indigo_base_headers() -> dict:

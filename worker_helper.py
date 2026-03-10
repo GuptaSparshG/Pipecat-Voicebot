@@ -61,10 +61,10 @@ def build_retrieve_booking_handler():
     async def handler(params):
         try:
             args = params.arguments
-            record_locator = (args.get("record_locator") or "").strip().upper()
+            record_locator = (args.get("recordLocator") or args.get("record_locator") or "").strip().upper()
 
             if not record_locator:
-                await params.result_callback({"error": "record_locator is required"})
+                await params.result_callback({"error": "recordLocator is required"})
                 return
 
             log.info("retrieve_booking_by_pnr: record_locator=%s", record_locator)
@@ -91,6 +91,12 @@ def build_retrieve_booking_handler():
                         headers=headers,
                         timeout=30,
                     )
+                    log.info("retrieve_booking_by_pnr: HTTP %s for record_locator=%s", resp.status_code, record_locator)
+                    if resp.status_code == 404:
+                        log.warning("retrieve_booking_by_pnr: 404 not found for record_locator=%s body=%s", record_locator, resp.text[:300])
+                        await params.result_callback({"error": f"Booking not found for PNR {record_locator}"})
+                        return
+                    resp.raise_for_status()
                     data = resp.json()
                 except Exception:
                     log.exception("retrieve_booking_by_pnr: HTTP error for record_locator=%s", record_locator)

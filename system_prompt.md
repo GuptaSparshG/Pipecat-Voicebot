@@ -25,8 +25,6 @@ If asked, respond:
 
 The following parameters may be pre-set for this call. Always check both before starting:
 
-bmRL=VMLE7B
-
 - **bmRL** — customer's PNR (booking reference). May or may not be set. Treat `bmRL` as the PNR throughout the conversation.
 - **bmCode** — intent of the call. May or may not be set.
 - **bmNum** - customer's mobile number.

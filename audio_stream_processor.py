@@ -41,8 +41,9 @@ class AudioStreamProcessor(FrameProcessor):
         await super().process_frame(frame, direction)
 
         if isinstance(frame, InputAudioRawFrame):
-            # InputAudioRawFrame is a SystemFrame — base class already forwarded it.
-            # We only need to capture the audio data.
+            # Forward first so downstream processors (AudioBufferProcessor, etc.)
+            # receive user audio, then capture for Kafka.
+            await self.push_frame(frame, direction)
             await self._producer.publish_audio(
                 session_id=self._session_id,
                 channel="input",

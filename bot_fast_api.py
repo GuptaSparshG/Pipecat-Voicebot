@@ -1247,7 +1247,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
             # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
             allow_interruptions=True,
-            interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
+            # interruption_strategies=[MinWordsInterruptionStrategy(min_words=2)]
         ),
         idle_timeout_secs=180,
         cancel_on_idle_timeout=False,
@@ -1357,7 +1357,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     ))
     tools = ToolsSchema(standard_tools=function_schemas)
 
-    genesys_serializer = GenesysAudioHookSerializer()
+    genesys_serializer = GenesysAudioHookSerializer(
+        params=GenesysAudioHookSerializer.InputParams(
+            sample_rate=24000
+        )
+    )
 
     ws_transport = FastAPIWebsocketTransport(
         websocket=websocket_client,

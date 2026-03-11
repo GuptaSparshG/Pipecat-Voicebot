@@ -1247,7 +1247,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
             # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
             allow_interruptions=True,
-            interruption_strategies=[MinWordsInterruptionStrategy(min_words=2)]
+            # interruption_strategies=[MinWordsInterruptionStrategy(min_words=2)]
         ),
         idle_timeout_secs=180,
         cancel_on_idle_timeout=False,

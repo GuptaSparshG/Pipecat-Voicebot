@@ -2543,15 +2543,19 @@ class AzureVoiceLiveLLMService(LLMService):
             self._user_is_speaking = True
             if self._bot_is_responding:
                 logger.info("VAD: barge-in detected — cancelling server response")
-                # Cancel server-side response so it stops generating
+                self._bot_is_responding = False
                 if self._connection:
                     try:
                         await self._connection.response.cancel()
-                        logger.info("Server-side response cancelled")
                     except Exception as e:
-                        logger.debug(f"response.cancel() failed (likely already done): {e}")
-                # Push interruption through the pipeline (clears audio buffers etc.)
-                await self.push_interruption_task_frame_and_wait()
+                        logger.debug(f"response.cancel() failed: {e}")
+                await self.push_frame(TTSStoppedFrame())
+            # Always trigger pipeline interruption non-blocking.
+            # Even when _bot_is_responding=False, Genesys may still be
+            # playing buffered audio — this ensures the barge-in signal
+            # is sent immediately without blocking the event loop.
+            asyncio.create_task(self.push_interruption_task_frame_and_wait())
+
 
         elif etype == ServerEventType.INPUT_AUDIO_BUFFER_SPEECH_STOPPED:
             logger.info("VAD: user stopped speaking")
@@ -2581,25 +2585,25 @@ class AzureVoiceLiveLLMService(LLMService):
         # ── Audio Delta (streaming audio output) ──
         elif etype == ServerEventType.RESPONSE_AUDIO_DELTA:
             await self.stop_ttfb_metrics()
+            if not self._user_is_speaking:   # guard: ignore deltas during barge-in
+                if not self._bot_is_responding:
+                    await self._set_bot_is_responding(True)
+                    await self.push_frame(TTSStartedFrame())
+                    await self.push_frame(LLMFullResponseStartFrame())
 
-            if not self._bot_is_responding:
-                await self._set_bot_is_responding(True)
-                await self.push_frame(TTSStartedFrame())
-                await self.push_frame(LLMFullResponseStartFrame())
-
-            if hasattr(event, "delta") and event.delta:
-                audio_bytes = (
-                    event.delta
-                    if isinstance(event.delta, bytes)
-                    else base64.b64decode(event.delta)
-                )
-                await self.push_frame(
-                    TTSAudioRawFrame(
-                        audio=audio_bytes,
-                        sample_rate=self._sample_rate,
-                        num_channels=1,
+                if hasattr(event, "delta") and event.delta:
+                    audio_bytes = (
+                        event.delta
+                        if isinstance(event.delta, bytes)
+                        else base64.b64decode(event.delta)
                     )
-                )
+                    await self.push_frame(
+                        TTSAudioRawFrame(
+                            audio=audio_bytes,
+                            sample_rate=self._sample_rate,
+                            num_channels=1,
+                        )
+                    )
 
         # ── Audio Done ──
         elif etype == ServerEventType.RESPONSE_AUDIO_DONE:

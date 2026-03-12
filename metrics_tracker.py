@@ -253,7 +253,9 @@ class TurnTracker:
         if not text:
             return self._latest() or self._new_turn()
         latest = self._latest()
-        if latest is None or (latest.user_input and latest.llm_response):
+        # Start a new turn if there is no prior turn, or the prior turn already
+        # has user_input (even if llm_response is empty — e.g. interrupted turn).
+        if latest is None or latest.user_input:
             turn = self._new_turn()
         else:
             turn = latest

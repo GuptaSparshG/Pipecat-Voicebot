@@ -279,9 +279,9 @@ class TurnTracker:
 
     def record_tool_call(self, function_name: str, arguments: Any, result: Any):
         info = {
-            "tool": function_name,
+            "function_name": function_name,
             "arguments": arguments if isinstance(arguments, str) else json.dumps(arguments or {}),
-            "response": str(result) if result is not None else "",
+            "result": str(result) if result is not None else "",
             "timestamp": datetime.datetime.now().isoformat(),
         }
         turn = self._latest()

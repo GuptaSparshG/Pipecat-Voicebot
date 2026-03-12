@@ -1379,7 +1379,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # ── Audio recording setup ──
     # num_channels=2 → stereo WAV: left=user, right=bot
     # This keeps both tracks separate so they can be inspected independently.
-    audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE, num_channels=2)
+    # audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE, num_channels=2)
+    audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE)
     audio_uploader = AudioUploader(session_id, AUDIO_BUFFER_SIZE, S3_KEY_PREFIX)
 
     # ── Real-time audio streaming to Kafka (admin live-listen) ──

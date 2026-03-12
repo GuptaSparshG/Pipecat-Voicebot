@@ -276,17 +276,25 @@ def _build_azure_voicelive(
         tools=tools_list,
         params=InputParams(
             echo_cancellation=True,
+            echo_cancellation_type="server_echo_cancellation", 
             noise_reduction=True,
+            turn_detection_type="azure_semantic_vad_multilingual", ##### Added New 
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
+            transcription_model="azure-speech", 
+            # input_transcription_model="whisper-1", 
+            transcription_language="en-IN,hi-IN",  
+            input_language="en-IN,hi-IN",
+            # input_transcription_language="en-IN,hi-IN",
             vad=AzureVoiceLiveVADParams(
-                threshold=0.6,## 0.9
-                prefix_padding_ms=300,
-                silence_duration_ms=500,
+                threshold=0.8,## 0.9
+                prefix_padding_ms=600,##300
+                silence_duration_ms=1200,
             ),
         ),
         start_audio_paused=False,
-        temperature=temperature,
+        temperature=0.2,
+        # temperature=temperature,
     )
 
     context = OpenAILLMContext(

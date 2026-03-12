@@ -253,7 +253,9 @@ class TurnTracker:
         if not text:
             return self._latest() or self._new_turn()
         latest = self._latest()
-        if latest is None or (latest.user_input and latest.llm_response):
+        # Start a new turn if there is no prior turn, or the prior turn already
+        # has user_input (even if llm_response is empty — e.g. interrupted turn).
+        if latest is None or latest.user_input:
             turn = self._new_turn()
         else:
             turn = latest
@@ -277,9 +279,9 @@ class TurnTracker:
 
     def record_tool_call(self, function_name: str, arguments: Any, result: Any):
         info = {
-            "function_name": function_name,
+            "tool": function_name,
             "arguments": arguments if isinstance(arguments, str) else json.dumps(arguments or {}),
-            "result": str(result) if result is not None else "",
+            "response": str(result) if result is not None else "",
             "timestamp": datetime.datetime.now().isoformat(),
         }
         turn = self._latest()

@@ -320,7 +320,7 @@ def _build_azure_voicelive(
             transcription_language="en-IN,hi-IN",  
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
-            input_audio_sampling_rate=16000,          # ← ADD — native 16kHz for Genesys
+            input_audio_sampling_rate=16000,        # ← ADD — native 16kHz for Genesys
             remove_filler_words=False,
             eou_threshold=0.01,
             eou_timeout=2,

@@ -1,3 +1,4 @@
+###### sample rate issue for PNR ########
 """Azure Voice Live API service implementation for Pipecat.
 
 Drop-in replacement for AzureRealtimeBetaLLMService using Azure's

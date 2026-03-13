@@ -144,7 +144,7 @@ def dump_session_logs(
             "mobile_number": phone_no or "",
             "start_time": start_time.strftime("%Y-%m-%d %H:%M:%S"),
             "end_time": end_time.strftime("%Y-%m-%d %H:%M:%S"),
-            "audio_file_path": f"{os.getenv('S3_BUCKET_PATH', '')}/{session_id}.ogg",
+            "audio_file_path": f"{os.getenv('S3_BUCKET_PATH', '')}/{session_id}.wav",
         },
         "modelMetrics": {
             "total_turns": len(all_turns),

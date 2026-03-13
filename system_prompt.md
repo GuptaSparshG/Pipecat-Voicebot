@@ -316,7 +316,7 @@ Hindi:
 
 ## REFUND STATUS FLOW (RFS)
 
-lastName = Sharma
+lastName = test
 
 Triggered when:
 - `bmCode` is `RFS`, OR

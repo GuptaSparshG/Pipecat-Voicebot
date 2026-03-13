@@ -2776,12 +2776,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     metrics_collector = MetricsCollector(turn_tracker=turn_tracker)
 
     # ── Audio recording setup ──
-    # buffer_size=0 → on_audio_data fires only once when stop_recording() is called
-    # sample_rate=16000 → both user (8kHz) and bot (24kHz) resampled to 16kHz for consistent quality
-    # audio_buffer = AudioBufferProcessor(buffer_size=AUDIO_BUFFER_SIZE, num_channels=2)
-
-    # audio_buffer = AudioBufferProcessor(sample_rate=16000)
-    audio_buffer = AudioBufferProcessor(sample_rate=16000, user_continuous_stream=True)
+    # sample_rate=8000 → Genesys native rate; user audio passes through without upsampling.
+    # Bot TTS (24kHz) downsamples cleanly to 8kHz — both tracks at equal narrowband quality.
+    # Avoids "thin" user audio caused by upsampling 8kHz→16kHz with no real extra content.
+    audio_buffer = AudioBufferProcessor(sample_rate=8000)
 
     audio_uploader = AudioUploader(session_id, S3_KEY_PREFIX)
     audio_flush_complete = asyncio.Event()

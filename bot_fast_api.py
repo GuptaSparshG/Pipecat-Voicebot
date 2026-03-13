@@ -2918,6 +2918,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info(f"Audio saved: {s3_path}")
         except Exception:
             logger.exception("Failed to finalize audio upload")
+
+        # Flush any buffered assistant text that hasn't been flushed yet
+        # (happens when call drops while bot is still speaking — BotStoppedSpeakingFrame never fires)
+        assistant_proc = transcript._assistant_processor
+        if assistant_proc and assistant_proc._current_assistant_text_parts:
+            logger.info("Flushing pending assistant transcript before logging")
+            await assistant_proc._emit_aggregated_assistant_text()
+
         try:
             result = dump_session_logs(
                 turn_tracker=turn_tracker,

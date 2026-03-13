@@ -253,9 +253,12 @@ class TurnTracker:
         if not text:
             return self._latest() or self._new_turn()
         latest = self._latest()
-        # Start a new turn if there is no prior turn, or the prior turn already
-        # has user_input (even if llm_response is empty — e.g. interrupted turn).
-        if latest is None or latest.user_input:
+        # Create a new turn if:
+        # - No turns exist yet
+        # - The latest turn already has a user_input (interrupted turn or next turn)
+        # - The latest turn has a bot greeting (llm_response set, no user_input yet)
+        #   — preserve the greeting as its own turn, start fresh for the user
+        if latest is None or latest.user_input or latest.llm_response:
             turn = self._new_turn()
         else:
             turn = latest

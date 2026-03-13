@@ -267,6 +267,41 @@ def _build_azure_voicelive(
         InputParams,
     )
 
+    # llm = AzureVoiceLiveLLMService(
+    #     endpoint=os.getenv("AZURE_VOICELIVE_ENDPOINT", ""),
+    #     credential=AzureKeyCredential(os.getenv("AZURE_VOICELIVE_API_KEY", "")),
+    #     model=os.getenv("AZURE_VOICELIVE_MODEL", "gpt-4o"),
+    #     voice=voice,
+    #     instructions=system_prompt,
+    #     tools=tools_list,
+    #     params=InputParams(
+    #         echo_cancellation=True,
+    #         echo_cancellation_type="server_echo_cancellation", 
+    #         noise_reduction=True,
+    #         turn_detection_type="azure_semantic_vad_multilingual", ##### Added New 
+    #         noise_reduction_type="azure_deep_noise_suppression",
+    #         enable_input_transcription=True,
+    #         transcription_model="azure-speech", 
+    #         # input_transcription_model="whisper-1", 
+    #         transcription_language="en-IN,hi-IN",  
+    #         input_language="en-IN,hi-IN",
+    #         # input_transcription_language="en-IN,hi-IN",
+    #                 # EOU Detection — the key addition
+    #         remove_filler_words=False,
+    #         eou_threshold=0.01,      # very conservative — waits for complete sentences
+    #         eou_timeout=2,           # max 2 seconds before forcing turn end
+    #         vad=AzureVoiceLiveVADParams(
+    #             threshold=0.8,## 0.9
+    #             prefix_padding_ms=600,##300
+    #             silence_duration_ms=1200,
+    #         ),
+    #     ),
+    #     start_audio_paused=False,
+    #     temperature=0.2,
+    #     # temperature=temperature,
+    # )
+
+
     llm = AzureVoiceLiveLLMService(
         endpoint=os.getenv("AZURE_VOICELIVE_ENDPOINT", ""),
         credential=AzureKeyCredential(os.getenv("AZURE_VOICELIVE_API_KEY", "")),
@@ -278,23 +313,25 @@ def _build_azure_voicelive(
             echo_cancellation=True,
             echo_cancellation_type="server_echo_cancellation", 
             noise_reduction=True,
-            turn_detection_type="azure_semantic_vad_multilingual", ##### Added New 
+            turn_detection_type="azure_semantic_vad_multilingual",
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
             transcription_model="azure-speech", 
-            # input_transcription_model="whisper-1", 
             transcription_language="en-IN,hi-IN",  
-            input_language="en-IN,hi-IN",
-            # input_transcription_language="en-IN,hi-IN",
+            # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
+            input_audio_format="pcm16",             # ← ADD
+            input_audio_sampling_rate=16000,          # ← ADD — native 16kHz for Genesys
+            remove_filler_words=False,
+            eou_threshold=0.01,
+            eou_timeout=2,
             vad=AzureVoiceLiveVADParams(
-                threshold=0.8,## 0.9
-                prefix_padding_ms=600,##300
-                silence_duration_ms=1200,
+                threshold=0.5,                       # ← lowered from 0.8 — EOU handles the smart part
+                prefix_padding_ms=600,
+                silence_duration_ms=500,             # ← lowered from 1200 — EOU prevents premature cuts
             ),
         ),
         start_audio_paused=False,
         temperature=0.2,
-        # temperature=temperature,
     )
 
     context = OpenAILLMContext(

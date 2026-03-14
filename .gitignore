@@ -19,3 +19,8 @@ client/node_modules/*
 
 ngrok.yml
 debug.log
+
+# Prompt review files
+prompt_review.md
+prompt_review_*.md
+review.md

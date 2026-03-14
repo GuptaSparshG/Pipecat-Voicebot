@@ -51,10 +51,11 @@
             "Content-Type": "application/json"
         },
         "params_map": {
-            "departure": "departure",
-            "arrival": "arrival",
-            "date": "date",
-            "time": "time"
+            "Origin": "Origin",
+            "Destination": "Destination",
+            "BeginDate": "BeginDate",
+            "EndDate": "EndDate",
+            "Identifier": "Identifier"
         }
     },
     "refund_status": {

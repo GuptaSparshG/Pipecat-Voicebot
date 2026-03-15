@@ -107,8 +107,14 @@ class TurnTracker:
         turn = self._latest()
         if turn is None:
             turn = self._new_turn()
-        turn.llm_response = text
-        turn.tts_characters_count = len(text)
+        if turn.llm_response:
+            # Multiple agent utterances on the same turn (e.g. "Pulling your info."
+            # followed by "I'm sorry..." before the user speaks) — append so neither
+            # response is silently overwritten.
+            turn.llm_response = turn.llm_response + "\n" + text
+        else:
+            turn.llm_response = text
+        turn.tts_characters_count = len(turn.llm_response)
         turn.is_complete = True
         logger.info(f"🤖 Turn {turn.turn_number} assistant: '{text[:80]}'")
         return turn

@@ -481,6 +481,14 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
             logger.info(f"[Twilio] Audio saved: {s3_path}")
         except Exception:
             logger.exception("[Twilio] Failed to finalize audio upload")
+
+        # Flush any buffered assistant text that hasn't been flushed yet
+        # (happens when call drops while bot is still speaking — BotStoppedSpeakingFrame never fires)
+        assistant_proc = transcript._assistant_processor
+        if assistant_proc and assistant_proc._current_assistant_text_parts:
+            logger.info("[Twilio] Flushing pending assistant transcript before logging")
+            await assistant_proc._emit_aggregated_assistant_text()
+
         try:
             result = dump_session_logs(
                 turn_tracker=turn_tracker,

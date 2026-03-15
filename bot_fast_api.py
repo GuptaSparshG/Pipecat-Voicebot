@@ -74,6 +74,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
     async def transfer_to_agent(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Customer requested a human agent")
         intent = params.arguments.get("intent", ConvIntent.FlightStatus.value)
+        language = params.arguments.get("language", "English")
 
         # Validate intent against the enum; fall back to FlightStatus if unknown
         valid_intents = {e.value for e in ConvIntent}
@@ -89,8 +90,12 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {
-            "convIntent": intent,
-            "transferReason": reason,
+            # "convIntent": intent,
+            # "transferReason": reason,
+            "Agent_Transfer": "true",
+            "Queue": intent,  # Assuming intent maps directly to a queue name in Genesys
+            "SKill": intent,  # Assuming skill name is the same as intent for routing
+            "Language": language
         }
         serializer.set_output_variables(output_vars)
 

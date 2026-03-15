@@ -68,5 +68,13 @@
             "recordLocator": "recordLocator",
             "lastName": "lastName"
         }
+    },
+    "send_whatsapp_message": {
+        "description": "Send a WhatsApp message to the caller",
+        "url": "https://prod.iwhats6e.aionos.ai/api/sfmc/messages",
+        "method": "POST",
+        "headers": {
+            "Content-Type": "application/json"
+        }
     }
 }

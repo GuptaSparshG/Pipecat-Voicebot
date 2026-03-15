@@ -14,6 +14,8 @@ from prometheus_client import Gauge, Counter, Histogram, generate_latest, CONTEN
 
 from bot_fast_api import run_bot, run_bot_rtvi, run_bot_twilio
 
+from session_registry import session_registry
+
 # ──────────────────────────────────────────────────────────────
 # [CHANGE] Import WebSocket broadcaster
 # ──────────────────────────────────────────────────────────────
@@ -177,6 +179,170 @@ async def list_sessions():
         }
     }
 
+
+
+# ──────────────────────────────────────────────────────────────
+# NEW — List transferable sessions
+# ──────────────────────────────────────────────────────────────
+# @app.get("/transfer/sessions")
+# async def list_transferable_sessions():
+#     """List all active Genesys sessions that can be transferred."""
+#     return {"transferable_sessions": session_registry.list_sessions()}
+
+
+@app.get("/transfer/sessions")
+async def list_transferable_sessions():
+    """List all active Genesys sessions that can be transferred."""
+    registry_sessions = session_registry.list_sessions()
+
+    transferable = []
+    for sid, info in tracker.active_sessions.items():
+        if "genesys" in info.get("type", ""):
+            clean_sid = sid.split(":")[-1] if ":" in sid else sid
+            transferable.append({
+                "session_id": clean_sid,
+                "phone_number": info["identifier"],
+                "type": info["type"],
+                "pod": info["pod"],
+            })
+
+    return {
+        "transferable_sessions": transferable,
+        "registry_sessions": registry_sessions,
+    }
+
+# ──────────────────────────────────────────────────────────────
+# NEW — Transfer active Genesys call to human agent
+# ──────────────────────────────────────────────────────────────
+@app.post("/transfer/{session_id}")
+async def transfer_to_human(session_id: str, request: Request):
+    """
+    Transfer an active Genesys call to a human agent.
+    Use session_id from GET /transfer/sessions.
+    Optional JSON body: {"reason": "...", "intent": "..."}
+    """
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    reason = body.get("reason", "Supervisor initiated transfer to human agent")
+    intent = body.get("intent", "FlightStatus")
+
+    session = session_registry.get(session_id)
+    if not session:
+        return {
+            "status": "error",
+            "message": f"Session '{session_id}' not found. Use GET /transfer/sessions to list transferable sessions.",
+        }
+
+    logger.info(f"[Transfer] Initiating transfer for session: {session.session_id}, reason: {reason}")
+
+    try:
+        serializer = session.serializer
+        ws = session.websocket
+        output_vars = {"convIntent": intent, "transferReason": reason}
+        serializer.set_output_variables(output_vars)
+        disconnect_msg = serializer.create_disconnect_message(
+            reason="completed", action="transfer", output_variables=output_vars, info=reason,
+        )
+        await ws.send_text(json.dumps(disconnect_msg))
+
+        logger.info(f"[Transfer] Successfully transferred session: {session.session_id}, intent='{intent}'")
+        return {"status": "success", "session_id": session.session_id, "reason": reason, "intent": intent}
+    except Exception as e:
+        logger.error(f"[Transfer] Failed for session {session.session_id}: {e}")
+        return {"status": "error", "message": str(e)}
+
+
+######### Whatsapp message input ############
+
+# ──────────────────────────────────────────────────────────────
+# NEW — Inject text message into active call (e.g. from WhatsApp)
+# ──────────────────────────────────────────────────────────────
+
+@app.post("/message/{session_id}")
+async def inject_message(session_id: str, request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        return {"status": "error", "message": "JSON body required with 'text' field"}
+
+    text = body.get("text", "").strip()
+    if not text:
+        return {"status": "error", "message": "'text' field is required"}
+
+    session = session_registry.get(session_id)
+    if not session:
+        return {"status": "error", "message": f"Session '{session_id}' not found"}
+
+    logger.info(f"[Message] Injecting into session {session.session_id}: {text}")
+
+    try:
+        llm = session.extra.get("llm")
+
+        # Azure Voice Live
+        if llm and hasattr(llm, 'inject_text_input'):
+            await llm.inject_text_input(text)
+            logger.info(f"[Message] Injected via Voice Live")
+            return {"status": "success", "session_id": session.session_id, "text": text}
+
+        # Standard LLMs
+        if session.task:
+            from pipecat.frames.frames import LLMMessagesAppendFrame, LLMRunFrame
+            msg = [{"role": "user", "content": text}]
+            await session.task.queue_frames([LLMMessagesAppendFrame(messages=msg), LLMRunFrame()])
+            logger.info(f"[Message] Injected via pipeline frames")
+            return {"status": "success", "session_id": session.session_id, "text": text}
+
+        return {"status": "error", "message": "No LLM or task found"}
+    except Exception as e:
+        logger.error(f"[Message] Failed: {e}")
+        return {"status": "error", "message": str(e)}
+
+####### Phone number mapping endpoint for whatsapp #####
+
+@app.post("/message/phone/{phone_number:path}")
+async def inject_message_by_phone(phone_number: str, request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        return {"status": "error", "message": "JSON body required with 'text' field"}
+
+    text = body.get("text", "").strip()
+    if not text:
+        return {"status": "error", "message": "'text' field is required"}
+
+    # Find session by phone number from tracker
+    session_id = None
+    for sid, info in tracker.active_sessions.items():
+        if info.get("identifier") == phone_number and "genesys" in info.get("type", ""):
+            session_id = sid.split(":")[-1] if ":" in sid else sid
+            break
+
+    if not session_id:
+        return {"status": "error", "message": f"No active session for phone '{phone_number}'"}
+
+    session = session_registry.get(session_id)
+    if not session:
+        return {"status": "error", "message": f"Session '{session_id}' not found in registry"}
+
+    try:
+        llm = session.extra.get("llm")
+
+        if llm and hasattr(llm, 'inject_text_input'):
+            await llm.inject_text_input(text)
+            return {"status": "success", "session_id": session_id, "phone": phone_number, "text": text}
+
+        if session.task:
+            from pipecat.frames.frames import LLMMessagesAppendFrame, LLMRunFrame
+            msg = [{"role": "user", "content": text}]
+            await session.task.queue_frames([LLMMessagesAppendFrame(messages=msg), LLMRunFrame()])
+            return {"status": "success", "session_id": session_id, "phone": phone_number, "text": text}
+
+        return {"status": "error", "message": "No LLM or task found"}
+    except Exception as e:
+        logger.error(f"[Message] Failed for {phone_number}: {e}")
+        return {"status": "error", "message": str(e)}
 
 # ──────────────────────────────────────────────────────────────
 # [CHANGE] NEW ENDPOINT — Real-time transcription observer feed
@@ -432,3 +598,20 @@ if __name__ == "__main__":
 #### curl http://localhost:7860/health
 #### curl http://localhost:7860/ready
 #### curl http://localhost:7860/sessions          # [CHANGE] NEW — list active sessions
+#### curl http://localhost:7860/transfer/sessions
+#### Human Call Transfer
+# curl -X POST "http://localhost:7860/transfer/genesys-+917007998199-b6777300-903d-4d45-a505-20ebc6fe9434" \
+#   -H "Content-Type: application/json" \
+#   -d '{"reason": "Supervisor transfer", "intent": "FlightStatus"}'
+
+
+###### Sending Whatsapp message 
+# curl -X POST "https://gecko-top-painfully.ngrok-free.app/message/genesys-+917007998199-6909043c-4950-46be-a23e-ba5e4ff4d9f4" \
+#   -H "Content-Type: application/json" \
+#   -d '{"text": "My PNR is 7YO372"}'
+
+##### WhatsApp phone number mapping with session id ######
+
+# curl -X POST "https://gecko-top-painfully.ngrok-free.app/message/phone/+917007998199" \
+#   -H "Content-Type: application/json" \
+#   -d '{"text": "My PNR is B4WBSR"}'

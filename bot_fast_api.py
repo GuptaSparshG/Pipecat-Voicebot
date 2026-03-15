@@ -15,6 +15,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
 from pipecat.serializers.genesys import GenesysAudioHookSerializer
@@ -31,6 +32,7 @@ from metrics_tracker import TurnTracker
 from metrics_collector import MetricsCollector, wrap_tool
 from logs_payload import dump_session_logs
 from audio_upload_util import AudioUploader
+from session_registry import session_registry
 
 from pipecat_config import (
     ConvIntent,
@@ -41,6 +43,7 @@ from pipecat_config import (
     sanitize_tool_name,
 )
 from pipeline_factory import build_pipeline_from_config
+# from worker_helper import build_retrieve_booking_handler
 
 # ──────────────────────────────────────────────────────────────
 # [CHANGE] Import WebSocket broadcaster + pipeline observer
@@ -66,6 +69,8 @@ for var in ["AZURE_REALTIME_API_KEY", "AZURE_REALTIME_BASE_URL"]:
 AUDIO_BUFFER_SIZE = 5 * 1024 * 1024
 # S3 key prefix for audio recordings (picked from .env)
 S3_KEY_PREFIX = os.getenv("S3_KEY_PREFIX", "conversations")
+IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "7"))
+# logger.info(f"IDLE_TIMEOUT_SECS loaded: {IDLE_TIMEOUT_SECS}")
 
 
 ############# MAKE Transfer while sending Intent ################
@@ -192,6 +197,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot_rtvi] Tools loaded from default file — no HTTP handlers registered")
+        # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
@@ -208,7 +214,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
             allow_interruptions=True,
             interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
         ),
-        idle_timeout_secs=180,  # 3 minutes
+        idle_timeout_secs=IDLE_TIMEOUT_SECS,  # 7 seconds
         cancel_on_idle_timeout=False  # Don't auto-cancel
     )
 
@@ -217,7 +223,17 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         logger.info(f"on_audio_data fired — {len(audio)} bytes")
         audio_uploader.accumulate(audio, sample_rate, num_channels)
         audio_flush_complete.set()
+########
+######## On silence LLM Reply part
 
+    @task.event_handler("on_idle_timeout")
+    async def on_idle_timeout(task):
+        logger.info("[Web Call] Silence detected — nudging user")
+        if hasattr(llm, 'trigger_response'):
+            await llm.trigger_response()
+        else:
+            nudge = [{"role": "user", "content": "[silence — user has not responded]"}]
+            await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT is handled by the
@@ -378,6 +394,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot_twilio] Tools loaded from default file — no HTTP handlers registered")
+        # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
@@ -392,9 +409,9 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
             # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
             allow_interruptions=True,
-            # interruption_strategies=[MinWordsInterruptionStrategy(min_words=2)]
+            interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
         ),
-        idle_timeout_secs=180,
+        idle_timeout_secs=IDLE_TIMEOUT_SECS,  # 7 seconds
         cancel_on_idle_timeout=False,
     )
 
@@ -409,6 +426,16 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
         audio_uploader.accumulate(audio, sample_rate, num_channels)
         audio_flush_complete.set()
 
+###### On Silence LLM reply
+
+    @task.event_handler("on_idle_timeout")
+    async def on_idle_timeout(task):
+        logger.info("[Twilio] Silence detected — nudging user")
+        if hasattr(llm, 'trigger_response'):
+            await llm.trigger_response()
+        else:
+            nudge = [{"role": "user", "content": "[silence — user has not responded]"}]
+            await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT handled by observer.
@@ -570,6 +597,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         else:
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
 
+        # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
         # Register human transfer handler (file-based — sends Genesys disconnect event)
         transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
@@ -589,9 +617,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             allow_interruptions=True,
             interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
         ),
-        idle_timeout_secs=180,  # 3 minutes
+        idle_timeout_secs=IDLE_TIMEOUT_SECS,  # 7 seconds
         cancel_on_idle_timeout=False  # Don't auto-cancel
     )
+    ##### For Explicit Human Call transfer
+    await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm})
 
     @genesys_serializer.event_handler("on_open")
     async def on_open(serializer, message):
@@ -630,6 +660,16 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         audio_uploader.accumulate(audio, sample_rate, num_channels)
         audio_flush_complete.set()
 
+###### On Silence LLM reply
+
+    @task.event_handler("on_idle_timeout")
+    async def on_idle_timeout(task):
+        logger.info("[Genesys] Silence detected — nudging user")
+        if hasattr(llm, 'trigger_response'):
+            await llm.trigger_response()
+        else:
+            nudge = [{"role": "user", "content": "[silence — user has not responded]"}]
+            await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT handled by observer.
@@ -658,6 +698,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     @ws_transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
         logger.info("Genesys client disconnected — finalizing audio upload & dumping session logs")
+        await session_registry.unregister(session_id) ###### Added for explicit human call transfer
         await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
 
         # Flush audio buffer and wait for on_audio_data to fire

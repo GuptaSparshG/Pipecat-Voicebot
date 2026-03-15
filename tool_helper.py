@@ -245,21 +245,38 @@ def extract_headers(tool_config: dict) -> dict:
     return headers
 
 
+# def extract_base_url(base_url: str, tool_config: dict) -> str:
+#     """
+#     Extract base URL from tool config, trying multiple possible locations.
+
+#     Args:
+#         tool_config: Tool configuration dictionary
+
+#     Returns:
+#         Base URL string or empty string if not found
+#     """
+#     if not isinstance(tool_config, dict):
+#         return ""
+        
+#     if base_url:
+#         return base_url + tool_config.get("api", {}).get("endpoint", "")
+
+#     return base_url
+
+
 def extract_base_url(base_url: str, tool_config: dict) -> str:
-    """
-    Extract base URL from tool config, trying multiple possible locations.
-
-    Args:
-        tool_config: Tool configuration dictionary
-
-    Returns:
-        Base URL string or empty string if not found
-    """
     if not isinstance(tool_config, dict):
         return ""
-        
+    
+    endpoint = tool_config.get("api", {}).get("endpoint", "")
+    
+    # Full URL → use as-is (WhatsApp, or any external tool)
+    if endpoint.startswith("http://") or endpoint.startswith("https://"):
+        return endpoint
+    
+    # Relative path → prepend TOOL_BASE_URL (existing tools)
     if base_url:
-        return base_url + tool_config.get("api", {}).get("endpoint", "")
+        return base_url + endpoint
 
     return base_url
 

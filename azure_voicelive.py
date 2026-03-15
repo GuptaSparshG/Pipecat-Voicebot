@@ -1226,6 +1226,47 @@ class AzureVoiceLiveLLMService(LLMService):
         if self._connection and self._session_ready:
             await self._connection.response.create()
 
+####### Added for Whatsapp Text input Support #############
+    async def inject_text_input(self, text: str):
+            """Inject text as user input and trigger a response."""
+            if self._connection and self._session_ready:
+                try:
+                    # Cancel active response if bot is currently speaking
+                    if self._bot_is_responding:
+                        try:
+                            await self._connection.response.cancel()
+                        except Exception:
+                            pass
+                        await self._set_bot_is_responding(False)
+                        await self.push_frame(TTSStoppedFrame())
+
+                    # Try SDK conversation item create with different formats
+                    try:
+                        # Format 1: Using InputTextContentPart if available
+                        from azure.ai.voicelive.models import UserMessageItem, InputTextContentPart
+                        item = UserMessageItem(content=[InputTextContentPart(text=text)])
+                        await self._connection.conversation.item.create(item=item)
+                    except (ImportError, Exception) as e1:
+                        logger.debug(f"[VoiceLive] Format 1 failed: {e1}")
+                        try:
+                            # Format 2: Minimal dict
+                            await self._connection.conversation.item.create(
+                                item={"type": "message", "content": [{"type": "input_text", "text": text}]}
+                            )
+                        except Exception as e2:
+                            logger.debug(f"[VoiceLive] Format 2 failed: {e2}")
+                            # Format 3: Commit audio buffer + create response (forces a turn)
+                            try:
+                                await self._connection.input_audio_buffer.commit()
+                            except Exception:
+                                pass
+
+                    await self._connection.response.create()
+                    logger.info(f"[VoiceLive] Injected text input: {text[:50]}")
+                except Exception as e:
+                    logger.error(f"[VoiceLive] Failed to inject text: {e}")
+###########################################################
+
     async def update_instructions(self, instructions: str):
         self._system_instruction = instructions
         if self._session_ready:

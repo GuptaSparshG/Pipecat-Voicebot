@@ -19,3 +19,4 @@ client/node_modules/*
 
 ngrok.yml
 debug.log
+check_s3_wav.py

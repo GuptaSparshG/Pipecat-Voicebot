@@ -62,29 +62,32 @@
     {
         "type": "function",
         "name": "flight_status",
-        "description": "Get real-time flight status between two airports on a specific date and time. Returns flight number, departure/arrival times, delays, gate info, and current status.",
+        "description": "Get real-time flight status between two airports on a specific date. Returns flight number, departure/arrival times, delays, gate info, and current status.",
         "parameters": {
             "type": "object",
             "properties": {
-                "departure": {
+                "Origin": {
                     "type": "string",
                     "description": "Departure airport IATA code (e.g., 'DEL', 'BOM', 'BLR')"
                 },
-                "arrival": {
+                "Destination": {
                     "type": "string",
                     "description": "Arrival airport IATA code (e.g., 'JAI', 'CCU', 'HYD')"
                 },
-                "date": {
+                "BeginDate": {
                     "type": "string",
-                    "description": "Travel date in YYYY-MM-DD format (e.g., '2026-03-04')"
+                    "description": "Travel start date in YYYY-MM-DD format (e.g., '2026-03-16')"
                 },
-                "time": {
+                "EndDate": {
                     "type": "string",
-                    "description": "Approximate departure time in HH:MM 24-hour format (e.g., '21:00'). Optional.",
-                    "default": ""
+                    "description": "Optional. Travel end date in YYYY-MM-DD format for a date range search (e.g., '2026-03-25')"
+                },
+                "Identifier": {
+                    "type": "string",
+                    "description": "Optional. Flight number or identifier to filter results (e.g., '6773')"
                 }
             },
-            "required": ["departure", "arrival", "date"]
+            "required": ["Origin", "Destination", "BeginDate"]
         }
     },
     {

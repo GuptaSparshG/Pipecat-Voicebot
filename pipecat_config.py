@@ -620,8 +620,12 @@ HUMAN_TRANSFER_TOOL_SCHEMA = {
                     "'Cancellation' for cancellation or refund requests."
                 ),
             },
+             "language": {
+                "type": "string",
+                "description": "The language of the customer (e.g., English, Hindi) for routing to the appropriate agent skill group",
+            },
         },
-        "required": ["reason", "intent"],
+        "required": ["reason", "intent", "language"],
     },
 }
 

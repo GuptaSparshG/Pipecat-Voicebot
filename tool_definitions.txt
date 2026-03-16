@@ -76,6 +76,9 @@
         "method": "POST",
         "headers": {
             "Content-Type": "application/json"
+        },
+        "body_map": {
+            "to": "to"
         }
     }
 }

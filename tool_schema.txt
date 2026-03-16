@@ -112,28 +112,16 @@
     {
         "type": "function",
         "name": "send_whatsapp_message",
-        "description": "Send a WhatsApp message to the caller with booking details, flight info, or links. Use when the caller asks to receive information on WhatsApp.",
+        "description": "Send a WhatsApp message to the caller. Use when the caller asks to receive information on WhatsApp or when PNR capture fails after 2 attempts.",
         "parameters": {
             "type": "object",
             "properties": {
-                "phone_number": {
+                "to": {
                     "type": "string",
-                    "description": "Caller phone number with country code without + sign e.g. 917626884738"
-                },
-                "variable1": {
-                    "type": "string",
-                    "description": "Main content like PNR number or booking reference"
-                },
-                "variable2": {
-                    "type": "string",
-                    "description": "URL link to share"
-                },
-                "variable3": {
-                    "type": "string",
-                    "description": "Flight number e.g. AI210"
+                    "description": "Caller phone number with country code, no '+' prefix (e.g. '917626884738')"
                 }
             },
-            "required": ["phone_number", "variable1"]
+            "required": ["to"]
         }
     }
 ]

@@ -305,12 +305,19 @@ async def inject_message(session_id: str, request: Request):
 async def inject_message_by_phone(phone_number: str, request: Request):
     try:
         body = await request.json()
-    except Exception:
+    except Exception as e:
+        logger.error(f"[WhatsApp] /message/phone/{phone_number} — failed to parse JSON body: {e}")
         return {"status": "error", "message": "JSON body required with 'text' field"}
 
-    text = body.get("text", "").strip()
-    if not text:
+    logger.info(f"[WhatsApp] /message/phone/{phone_number} — raw body: {body}")
+
+    raw_text = body.get("text", "").strip()
+    if not raw_text:
+        logger.warning(f"[WhatsApp] /message/phone/{phone_number} — 'text' field missing or empty in body: {body}")
         return {"status": "error", "message": "'text' field is required"}
+
+    text = f"[WhatsApp reply from customer]: {raw_text}"
+    logger.info(f"[WhatsApp] /message/phone/{phone_number} — injecting: {text}")
 
     # Find session by phone number from tracker
     session_id = None

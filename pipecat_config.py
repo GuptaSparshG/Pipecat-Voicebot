@@ -556,20 +556,7 @@ def _strip_country_code(phone: str) -> str:
 
 PAYLOAD_TRANSFORMERS = {
     "send_whatsapp_message": lambda args: {
-        "definitionKey": os.getenv("SFMC_DEFINITION_KEY", "WA_Msg_IndiGo_Test"),
-        "recipients": [
-            {
-                "contactKey": os.getenv("SFMC_CONTACT_KEY", "vai-7626884738"),
-                "to": args.get("phone_number", "").replace("+", ""),
-                "attributes": {
-                    "Variable1": args.get("variable1", ""),
-                    "Variable2": args.get("variable2", "https://www.goindigo.in/"),
-                },
-            }
-        ],
-        "attributes": {
-            "Variable3": args.get("variable3", "NA"),
-        },
+        "to": args.get("to", "").replace("+", ""),
     },
 }
 

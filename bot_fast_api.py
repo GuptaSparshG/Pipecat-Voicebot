@@ -653,10 +653,12 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info(f"Input variables: {input_vars}")
 
         # Build enriched system prompt with caller context
+        today_date = datetime.now().strftime("%Y-%m-%d")
+        enriched_prompt = system_prompt.replace("{SYSTEM_DATE}", today_date)
         extra = f"\n\nCaller ANI: {caller_number}, DNIS: {called_number}"
         if input_vars:
             extra += f"\nSession variables: {json.dumps(input_vars)}"
-        await llm.update_instructions(system_prompt + extra)
+        await llm.update_instructions(enriched_prompt + extra)
         logger.info("[on_open] System prompt updated with participant/input_vars")
 
         # Start LLM session after instructions are set

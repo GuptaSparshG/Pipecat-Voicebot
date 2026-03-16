@@ -37,6 +37,7 @@ from session_registry import session_registry
 from pipecat_config import (
     ConvIntent,
     HUMAN_TRANSFER_TOOL_SCHEMA,
+    DISCONNECT_TOOL_SCHEMA,
     load_config_from_redis,
     build_pipecat_tools_from_redis,
     build_redis_tool_handler,
@@ -118,6 +119,30 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             logger.error(f"[transfer_to_agent] Failed: {e}")
 
     return transfer_to_agent
+
+
+def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer):
+    async def disconnect_call(params: FunctionCallParams):
+        reason = params.arguments.get("reason", "Query resolved")
+        logger.info(f"[disconnect_call] reason='{reason}'")
+
+        # Let the bot finish speaking before disconnecting
+        await params.result_callback({"status": "disconnecting", "reason": reason})
+        await asyncio.sleep(4)
+
+        disconnect_msg = serializer.create_disconnect_message(
+            reason="completed",
+            action="disconnect",
+            output_variables={},
+            info=reason,
+        )
+        try:
+            await websocket_client.send_text(json.dumps(disconnect_msg))
+            logger.info("[disconnect_call] Disconnect sent")
+        except Exception as e:
+            logger.error(f"[disconnect_call] Failed: {e}")
+
+    return disconnect_call
 
 #######################################################################
 
@@ -552,6 +577,13 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         properties=HUMAN_TRANSFER_TOOL_SCHEMA["parameters"]["properties"],
         required=HUMAN_TRANSFER_TOOL_SCHEMA["parameters"]["required"],
     ))
+    tools_list.append(DISCONNECT_TOOL_SCHEMA)
+    function_schemas.append(FunctionSchema(
+        name=DISCONNECT_TOOL_SCHEMA["name"],
+        description=DISCONNECT_TOOL_SCHEMA["description"],
+        properties=DISCONNECT_TOOL_SCHEMA["parameters"]["properties"],
+        required=DISCONNECT_TOOL_SCHEMA["parameters"]["required"],
+    ))
     tools = ToolsSchema(standard_tools=function_schemas)
 
     # genesys_serializer = GenesysAudioHookSerializer()
@@ -614,6 +646,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         # Register human transfer handler (file-based — sends Genesys disconnect event)
         transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
+        # Register disconnect handler (file-based — ends call cleanly via Genesys)
+        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer)
+        llm.register_function("disconnect_call", wrap_tool(disconnect_handler, "disconnect_call", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka

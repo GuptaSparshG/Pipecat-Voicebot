@@ -618,6 +618,30 @@ HUMAN_TRANSFER_TOOL_SCHEMA = {
 
 
 # =====================================================================
+# DISCONNECT TOOL SCHEMA  (file-based — not from Redis)
+# =====================================================================
+
+DISCONNECT_TOOL_SCHEMA = {
+    "type": "function",
+    "name": "disconnect_call",
+    "description": (
+        "End the call cleanly when the conversation is complete and no human transfer is needed. "
+        "Call this after the bot has fully resolved the customer's query and said goodbye."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "reason": {
+                "type": "string",
+                "description": "Brief reason the call is being ended (e.g. 'Query resolved', 'Customer said goodbye')",
+            },
+        },
+        "required": ["reason"],
+    },
+}
+
+
+# =====================================================================
 # REDIS CONFIG LOADER
 # =====================================================================
 

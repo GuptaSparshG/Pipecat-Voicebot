@@ -12,7 +12,7 @@
     },
     "loyalty_lookup": {
         "description": "Look up customer loyalty program details by mobile number",
-        "url": "/api/tool-service/msgraph/loyalty",
+        "url": "/api/tool-service/loyalty",
         "method": "GET",
         "headers": {
             "Content-Type": "application/json"

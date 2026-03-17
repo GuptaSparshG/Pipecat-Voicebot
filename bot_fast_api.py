@@ -789,7 +789,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         output_vars = genesys_serializer.output_variables or {}
         raw_intents = output_vars.get("intents", [])
-        intents = {name: [] for name in raw_intents} if raw_intents else []
+        intents = {name: [] for name in raw_intents}
         logger.info(f"Genesys serializer output variables: {output_vars}, intents={intents}")
 
         try:

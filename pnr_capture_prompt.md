@@ -29,7 +29,7 @@ Hindi: "मैंने आपका PNR नोट किया है: [letter]
 
 ## Handle Confirmation
 Listen to the customer's response to the readback question. Do not say anything else until they respond.
-- Affirmative (yes, correct, right, that's it, okay, yeah, haan, sahi hai) → say hold message → call retrieve_booking_by_pnr → check EU immediately (see EU Check below) → if not EU, follow AUTHENTICATION FLOW.
+- Affirmative (yes, correct, right, that's it, okay, yeah, haan, sahi hai) → say hold message → call retrieve_booking_by_pnr → when result arrives, call play_audio (duration 5) while running ROUTING CHECK silently → if all checks pass, follow AUTHENTICATION FLOW.
 - Negative (no, wrong, incorrect, nahi, galat, change it) → go to Attempt 2.
 - Customer says they do not have a PNR:
   - Intent is FLS or TMI → stop PNR Capture immediately, follow NO-PNR PATH.
@@ -43,7 +43,7 @@ Repeat Reconstruct and Read Back steps.
 
 ## Handle Confirmation — Attempt 2
 Listen to the customer's response to the readback. Do not say anything else until they respond.
-- Affirmative → say hold message → call retrieve_booking_by_pnr → check EU immediately (see EU Check below) → if not EU, follow AUTHENTICATION FLOW.
+- Affirmative → say hold message → call retrieve_booking_by_pnr → when result arrives, call play_audio (duration 5) while running ROUTING CHECK silently → if all checks pass, follow AUTHENTICATION FLOW.
 - Negative or still unclear → proceed to WhatsApp Fallback.
 
 ## WhatsApp Fallback
@@ -61,25 +61,13 @@ Ask: English: "Have you received the WhatsApp message I sent?" / Hindi: "क्�
 If NO → call send_whatsapp_message once more → say "I've resent the WhatsApp message. Please reply with your PNR there." / "मैंने WhatsApp मैसेज फिर से भेज दिया है।" → repeat Step 2 once → then go to Option C.
 
 Step 4 — Wait for one of:
-Option A — Customer says PNR on the call: reconstruct → read back with NATO → wait for confirmation → if confirmed → say hold message → call retrieve_booking_by_pnr → check EU immediately (see EU Check below) → if not EU, follow AUTHENTICATION FLOW.
-Option B — Message arrives tagged "[WhatsApp reply from customer]: {value}": read back with NATO → wait for confirmation → if confirmed → say hold message → call retrieve_booking_by_pnr → check EU immediately (see EU Check below) → if not EU, follow AUTHENTICATION FLOW. If NO → transfer: Queue CPD_Desk, Skill Booking_Status. Call transfer_to_agent with reason "PNR could not be verified via WhatsApp" and intent "Booking_Status" and language.
+Option A — Customer says PNR on the call: reconstruct → read back with NATO → wait for confirmation → if confirmed → say hold message → call retrieve_booking_by_pnr → when result arrives, call play_audio (duration 5) while running ROUTING CHECK silently → if all checks pass, follow AUTHENTICATION FLOW.
+Option B — Message arrives tagged "[WhatsApp reply from customer]: {value}": read back with NATO → wait for confirmation → if confirmed → say hold message → call retrieve_booking_by_pnr → when result arrives, call play_audio (duration 5) while running ROUTING CHECK silently → if all checks pass, follow AUTHENTICATION FLOW. If NO → transfer: Queue CPD_Desk, Skill Booking_Status. Call transfer_to_agent with reason "PNR could not be verified via WhatsApp" and intent "Booking_Status" and language.
 Option C — PNR not received after both WhatsApp rounds:
 English: "I'm unable to capture your PNR. Transferring the call to an expert for assistance. Queue CPD_Desk, Skill Booking_Status."
 Hindi: "मैं आपका PNR प्राप्त नहीं कर पा रही हूँ। सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue CPD_Desk, Skill Booking_Status."
 Call transfer_to_agent with reason "PNR not received after WhatsApp fallback exhausted" and intent "Booking_Status" and language.
 
-## EU Check
-Immediately after retrieve_booking_by_pnr returns — before asking for last name or sharing any details — check the booking's origin and destination IATA codes against the EU airport list:
-AMS, ARN, ATH, BCN, BER, BGY, BRI, BRU, BSZ, BTS, BUD, CDG, COV, CPH, DEB, DUB, DUS, FCO, FRA, GOT, GRZ, HAJ, HAM, HEL, LIS, LJU, LUX, LUZ, LYS, MAD, MLA, MUC, MXP, NCE, NUE, OPO, OTP, PRG, RIX, RMO, ROM, RQY, RZE, SOF, STR, SZG, TLL, TLS, TXL, VAR, VCE, VIE, VLC, VNO, WAW
-
-If origin OR destination is in the EU airport list → transfer immediately. Do not share any booking details. Do not proceed to authentication.
-English: "Transferring the call to an expert for EU flight assistance. Queue EU_Desk, Skill EU."
-Hindi: "EU फ़्लाइट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue EU_Desk, Skill EU."
-Call transfer_to_agent with reason "EU flight booking" and intent "EU" and language.
-
-If not EU → follow AUTHENTICATION FLOW.
-
----
 
 # Reasoning Steps
 
@@ -113,4 +101,4 @@ After answer: slot the correct character in and continue.
 
 # Final Instructions
 
-Follow Attempt 1 first, then Attempt 2, then WhatsApp Fallback, in that order. Never skip steps. Once PNR is confirmed and retrieve_booking_by_pnr returns a response, immediately follow AUTHENTICATION FLOW.
+Follow Attempt 1 first, then Attempt 2, then WhatsApp Fallback, in that order. Never skip steps. Once PNR is confirmed and retrieve_booking_by_pnr returns a response, call play_audio (duration 5) and immediately run ROUTING CHECK. If all checks pass, follow AUTHENTICATION FLOW.

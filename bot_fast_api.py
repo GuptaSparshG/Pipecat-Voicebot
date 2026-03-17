@@ -581,6 +581,21 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
     system_prompt, greeting_message, redis_tools, full_config,voice = load_config_from_redis(email)
 
+    # ── Load special-purpose prompts from disk ──
+    _base = os.path.dirname(os.path.abspath(__file__))
+    def _read_prompt(filename) -> str:
+        try:
+            with open(os.path.join(_base, filename), "r", encoding="utf-8") as f:
+                return f.read()
+        except FileNotFoundError:
+            logger.warning(f"[run_bot] Prompt file not found: {filename}, falling back to system_prompt")
+            return ""
+
+    _vip_prompt               = _read_prompt("vip_prompt.md")
+    _erm_prompt               = _read_prompt("erm_prompt.md")
+    _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
+    _overage_prompt           = _read_prompt("overage_prompt.md")
+
     # Build tool schemas — Redis tools + human transfer (file-based)
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
     tools_list.append(HUMAN_TRANSFER_TOOL_SCHEMA)
@@ -700,9 +715,27 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         if input_vars:
             logger.info(f"Input variables: {input_vars}")
 
-        # Build enriched system prompt with caller context
+        # Select prompt based on input_vars flags
+        vars = input_vars or {}
         today_date = datetime.now().strftime("%Y-%m-%d")
-        enriched_prompt = system_prompt.replace("{SYSTEM_DATE}", today_date)
+
+        if str(vars.get("VIP_CIP", "")).lower() == "true" and _vip_prompt:
+            active_prompt = _vip_prompt
+            logger.info("[on_open] Using vip_prompt")
+        elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
+            active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
+            logger.info("[on_open] Using erm_prompt + system_prompt fallback")
+        elif str(vars.get("Flight_Disruption", "")).lower() == "true" and _flight_disruption_prompt:
+            active_prompt = _flight_disruption_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
+            logger.info("[on_open] Using flight_disruption_prompt + system_prompt fallback")
+        elif str(vars.get("Overage", "")).lower() == "true" and _overage_prompt:
+            active_prompt = _overage_prompt
+            logger.info("[on_open] Using overage_prompt")
+        else:
+            active_prompt = system_prompt
+            logger.info("[on_open] Using default system_prompt")
+
+        enriched_prompt = active_prompt.replace("{SYSTEM_DATE}", today_date)
         extra = f"\n\nCaller ANI: {caller_number}, DNIS: {called_number}"
         if input_vars:
             extra += f"\nSession variables: {json.dumps(input_vars)}"

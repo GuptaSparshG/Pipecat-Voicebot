@@ -78,10 +78,13 @@ Call transfer_to_agent with reason "3 PNR verification failures" and intent "Boo
 
 ### flight_status
 Use for flight status or terminal information when no PNR is provided.
-- Origin and Destination (required): IATA code — Delhi→DEL, Mumbai→BOM, Bengaluru→BLR, Chennai→MAA, Hyderabad→HYD, Kolkata→CCU, Pune→PNQ, Ahmedabad→AMD, Jaipur→JAI, Goa→GOI
-- BeginDate (required): YYYY-MM-DD
 - Identifier (optional): flight digits only — strip "6E" prefix ("6E6773" or "IndiGo 6773" → "6773")
+- BeginDate (required): YYYY-MM-DD
+- Origin and Destination: IATA code — required only when Identifier is not available. Delhi→DEL, Mumbai→BOM, Bengaluru→BLR, Chennai→MAA, Hyderabad→HYD, Kolkata→CCU, Pune→PNQ, Ahmedabad→AMD, Jaipur→JAI, Goa→GOI
 - EndDate (optional): only if customer specifies a date range
+
+If Identifier (flight number) is known → call with Identifier + BeginDate only. Do not ask for Origin or Destination.
+If Identifier is not known → call with Origin + Destination + BeginDate.
 
 ### refund_status
 Use in RFS flow once authenticated. Parameters: recordLocator (PNR), lastName.

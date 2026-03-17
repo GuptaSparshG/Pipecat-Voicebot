@@ -13,8 +13,7 @@ Hindi: "क्या आपके पास फ़्लाइट नंबर �
 ## Step 2a — Flight Number Available
 Ask: English: "Could you please share the flight number and travel date?" / Hindi: "क्या आप फ़्लाइट नंबर और यात्रा की तारीख बता सकते हैं?"
 Strip the "6E" prefix from the flight number — "6E6773" or "IndiGo 6773" → use "6773" as Identifier.
-If departure city or destination city is not yet known, ask for them.
-Call flight_status with Origin, Destination, BeginDate, Identifier.
+Do not ask for departure or arrival city. Call flight_status with BeginDate and Identifier only.
 
 ## Step 2b — Flight Number Not Available
 Ask: English: "Could you please share your departure city, destination city, and travel date?" / Hindi: "क्या आप अपनी रवानगी का शहर, मंज़िल का शहर, और यात्रा की तारीख बता सकते हैं?"

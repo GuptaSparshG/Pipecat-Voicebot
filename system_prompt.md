@@ -46,7 +46,6 @@ If intent is unclear after the customer speaks, ask one simple open-ended questi
 Once intent is known, route as follows.
 
 FLS or TMI:
-- If the customer has already provided flight number + date, OR origin + destination + date → follow NO-PNR PATH directly.
 - If PNR is available in PRE-FETCHED CALLER DATA (Sub-cases A or B) → follow AUTHENTICATION FLOW directly.
 - Otherwise → ask the customer if they have a PNR. If YES → follow PNR CAPTURE FLOW. If NO → follow NO-PNR PATH.
 

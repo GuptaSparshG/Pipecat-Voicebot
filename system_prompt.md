@@ -68,8 +68,7 @@ Exception: during the WhatsApp Fallback inside PNR CAPTURE FLOW, use the play_au
 ### retrieve_booking_by_pnr
 Call once PNR is confirmed in Sub-case C. Do not call if booking data is already in PRE-FETCHED CALLER DATA (Sub-cases A and B).
 
-EU airport IATA codes — checked after authentication inside AUTHENTICATION FLOW:
-AMS, ARN, ATH, BCN, BER, BGY, BRI, BRU, BSZ, BTS, BUD, CDG, COV, CPH, DEB, DUB, DUS, FCO, FRA, GOT, GRZ, HAJ, HAM, HEL, LIS, LJU, LUX, LUZ, LYS, MAD, MLA, MUC, MXP, NCE, NUE, OPO, OTP, PRG, RIX, RMO, ROM, RQY, RZE, SOF, STR, SZG, TLL, TLS, TXL, VAR, VCE, VIE, VLC, VNO, WAW
+Every time this tool returns a response — immediately run the EU Check defined in PNR CAPTURE FLOW before doing anything else. Do not share details, do not ask for last name, do not proceed until EU check is done.
 
 If response is null, empty, or errors → treat as invalid PNR. After 3 failures:
 English: "Transferring the call to an expert for PNR assistance. Queue CPD_Desk, Skill Booking_Status."

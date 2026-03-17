@@ -30,13 +30,10 @@ English: "I'm sorry, I'm unable to verify your details. Transferring the call to
 Hindi: "मुझे खेद है, मैं आपकी जानकारी सत्यापित नहीं कर पाई। कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue CPD_Desk, Skill Booking_Status."
 Call transfer_to_agent with reason "Last name verification failed 3 times" and intent "Booking_Status" and language.
 
-## After Successful Authentication — Sub-case C Only
-Once last name is verified, check the retrieve_booking_by_pnr response:
-1. EU check: if the booking's origin or destination IATA code is in the EU airport list (see Tool Usage in system prompt) → transfer immediately: Queue EU_Desk, Skill EU. Call transfer_to_agent with reason "EU flight booking" and intent "EU" and language.
-2. Codeshare check: if codeShareIndicator is true → transfer immediately: Queue Strech_Desk, Skill Strech. Call transfer_to_agent with reason "Codeshare booking" and intent "Codeshare" and language.
-3. If neither → proceed to the information flow for the customer's intent.
-
-Sub-cases A and B: skip EU and codeshare checks — data is already pre-fetched and routing has been handled.
+## After Successful Authentication
+Once last name is verified, check for codeshare:
+If codeShareIndicator is true → transfer immediately: Queue Strech_Desk, Skill Strech. Call transfer_to_agent with reason "Codeshare booking" and intent "Codeshare" and language.
+If not codeshare → proceed to the information flow for the customer's intent.
 
 ---
 

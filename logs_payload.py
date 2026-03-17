@@ -52,7 +52,9 @@ def dump_session_logs(
     end_time: Optional[datetime] = None,
     org_id: str = "",
     context_transcript: Optional[List[dict]] = None,
+    intents: Optional[Dict[str, List[dict]]] = None,
     dry_run: bool = False,
+    human_transfer: bool = False,
 ) -> Union[str, dict]:
 
     url = LOGGER_URL
@@ -161,16 +163,20 @@ def dump_session_logs(
         "transcript": transcript_detailed,
         "turn_metrics": {"total_turns": len(turns_list), "turns": turns_list},
         "simple_transcript": simple_transcript,
+        "intents": intents or {},
         "createdBy": "indigo-agent-service",
         "description": "Pipecat voice session log",
         "message": "call is successfull",
         "entity": "SSE",
         "sentBy": "voicebot-indigo-agent",
-        "orgId": org_id or "Whilter-voicebot",
+        "orgId": org_id or "Indigo-voicebot",
         "eventType": "VOICEBOT_CONV",
+        "humanTransfer": human_transfer,
     }
 
     payload_sanitized = _sanitize(payload)
+    if intents is not None:
+        payload_sanitized["intents"] = intents
 
     if dry_run or not url:
         if not url:

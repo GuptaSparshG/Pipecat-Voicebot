@@ -44,6 +44,7 @@ from pipecat_config import (
     build_pipecat_tools_from_redis,
     build_redis_tool_handler,
     sanitize_tool_name,
+    pre_fetch_caller_data,
 )
 from routing_enums import INTENT_SKILL_MAP
 from pipeline_factory import build_pipeline_from_config
@@ -673,6 +674,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _erm_prompt               = _read_prompt("erm_prompt.md")
     _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
     _overage_prompt           = _read_prompt("overage_prompt.md")
+    _blue_chip_prompt         = _read_prompt("blue_chip_prompt.md")
+    _sub_case_a_prompt        = _read_prompt("sub_case_a_prompt.md")
+    _sub_case_b_prompt        = _read_prompt("sub_case_b_prompt.md")
+    _sub_case_c_prompt        = _read_prompt("sub_case_c_prompt.md")
 
     # Build tool schemas — Redis tools + human transfer (file-based)
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
@@ -808,32 +813,101 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         if input_vars:
             logger.info(f"Input variables: {input_vars}")
 
-        # Select prompt based on input_vars flags
         vars = input_vars or {}
         today_date = datetime.now().strftime("%Y-%m-%d")
 
+        # ── Pre-fetch caller data (loyalty + bookings) ──────────────────────
+        loyalty_data, bookings_data = await pre_fetch_caller_data(caller_number)
+
+        # Extract givenName from loyalty response
+        given_name = ""
+        if isinstance(loyalty_data, dict):
+            given_name = loyalty_data.get("givenName", "") or ""
+
+        # Extract bookings list (handle both list and dict responses)
+        bookings_list = []
+        if isinstance(bookings_data, list):
+            bookings_list = bookings_data
+        elif isinstance(bookings_data, dict):
+            bookings_list = bookings_data.get("bookings", bookings_data.get("data", []))
+
+        record_locators = [
+            b.get("recordLocator", "") for b in bookings_list
+            if isinstance(b, dict) and b.get("recordLocator")
+        ]
+        bookings_count = len(record_locators)
+
+        # Store in session registry for cross-prompt/API access
+        session_info = session_registry.get(session_id)
+        if session_info:
+            session_info.extra["record_locators"] = record_locators
+            session_info.extra["given_name"] = given_name
+            session_info.extra["bookings_count"] = bookings_count
+        logger.info(f"[on_open] Pre-fetch: given_name={given_name!r}, record_locators={record_locators}, bookings_count={bookings_count}")
+
+        # ── Pre-fetched context block (injected at bottom of prompt) ─────────
+        pre_fetched_context = (
+            "\n\n## PRE-FETCHED CALLER DATA\n"
+            f"- givenName: {given_name or '(not found)'}\n"
+            f"- Bookings found: {bookings_count}\n"
+            f"- Record locators: {json.dumps(record_locators)}\n"
+            f"- Full bookings data: {json.dumps(bookings_list)}\n"
+        )
+
+        # ── Select prompt based on input_vars flags ──────────────────────────
         if str(vars.get("VIP_CIP", "")).lower() == "true" and _vip_prompt:
             active_prompt = _vip_prompt
             logger.info("[on_open] Using vip_prompt")
+
         elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
             active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
             logger.info("[on_open] Using erm_prompt + system_prompt fallback")
+
         elif str(vars.get("Flight_Disruption", "")).lower() == "true" and _flight_disruption_prompt:
             active_prompt = _flight_disruption_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
             logger.info("[on_open] Using flight_disruption_prompt + system_prompt fallback")
+
         elif str(vars.get("Overage", "")).lower() == "true" and _overage_prompt:
             active_prompt = _overage_prompt
             logger.info("[on_open] Using overage_prompt")
+
         else:
-            active_prompt = system_prompt
-            logger.info("[on_open] Using default system_prompt")
+            # ── Standard call: compose modular prompt ────────────────────────
+            prompt_parts = []
+
+            # 1. Blue Chip section (only when givenName found)
+            if given_name and _blue_chip_prompt:
+                blue_chip_section = _blue_chip_prompt.replace("{GIVEN_NAME}", given_name)
+                prompt_parts.append(blue_chip_section)
+                logger.info(f"[on_open] Blue Chip section prepended for givenName={given_name!r}")
+
+            # 2. Sub-case section based on bookings count
+            if bookings_count == 1 and _sub_case_a_prompt:
+                sub_case = _sub_case_a_prompt.replace("{GIVEN_NAME}", given_name)
+                prompt_parts.append(sub_case)
+                logger.info("[on_open] Sub-case A: single booking")
+            elif bookings_count > 1 and _sub_case_b_prompt:
+                sub_case = _sub_case_b_prompt.replace("{GIVEN_NAME}", given_name)
+                prompt_parts.append(sub_case)
+                logger.info(f"[on_open] Sub-case B: {bookings_count} bookings")
+            elif _sub_case_c_prompt:
+                prompt_parts.append(_sub_case_c_prompt)
+                logger.info("[on_open] Sub-case C: no bookings found")
+
+            # 3. Main system prompt (auth, flows, policies)
+            prompt_parts.append(system_prompt or "")
+
+            active_prompt = "\n\n".join(prompt_parts)
+            logger.info("[on_open] Composed modular prompt")
 
         enriched_prompt = active_prompt.replace("{SYSTEM_DATE}", today_date)
         extra = f"\n\nCaller ANI: {caller_number}, DNIS: {called_number}"
         if input_vars:
             extra += f"\nSession variables: {json.dumps(input_vars)}"
-        await llm.update_instructions(enriched_prompt + extra)
-        logger.info("[on_open] System prompt updated with participant/input_vars")
+
+        final_prompt = enriched_prompt + extra + pre_fetched_context
+        await llm.update_instructions(final_prompt)
+        logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")
 
         # Start LLM session after instructions are set
         await task.queue_frames([LLMRunFrame()])

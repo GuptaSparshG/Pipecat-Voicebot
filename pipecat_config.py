@@ -515,6 +515,7 @@ Human-transfer tool is kept file-based (not Redis) because it sends a
 Genesys disconnect event with convIntent — not a normal API call.
 """
 
+import asyncio
 import os
 import traceback
 import json
@@ -1018,6 +1019,60 @@ def _build_tools_from_redis_dict(
         ))
 
     return tools_list, function_schemas
+
+
+# =====================================================================
+# PRE-FETCH CALLER DATA  (called in on_open before LLM starts)
+# =====================================================================
+
+async def pre_fetch_caller_data(caller_number: str) -> Tuple[dict, dict]:
+    """
+    Pre-fetch loyalty and booking data concurrently before the LLM starts.
+
+    Calls loyalty_lookup and search_bookings_by_phone in parallel using TOOL_BASE_URL.
+    Returns (loyalty_data, bookings_data). Both default to {} on error or timeout.
+    """
+    base_url = os.getenv("TOOL_BASE_URL", "").rstrip("/")
+    if not base_url or not caller_number or caller_number == "unknown":
+        logger.warning("[pre_fetch] Missing TOOL_BASE_URL or caller_number — skipping pre-fetch")
+        return {}, {}
+
+    loyalty_url = f"{base_url}/api/tool-service/loyalty"
+    bookings_url = f"{base_url}/api/tool-service/tool/bookings/by-phone"
+    loyalty_data: dict = {}
+    bookings_data: dict = {}
+
+    try:
+        async with httpx.AsyncClient() as client:
+            loyalty_resp, bookings_resp = await asyncio.gather(
+                client.get(loyalty_url, params={"mobile": caller_number}, timeout=5.0),
+                client.get(bookings_url, params={"phone": caller_number}, timeout=5.0),
+                return_exceptions=True,
+            )
+
+        if not isinstance(loyalty_resp, Exception):
+            try:
+                loyalty_data = loyalty_resp.json()
+                logger.info(f"[pre_fetch] loyalty_lookup OK: givenName={loyalty_data.get('givenName', '(none)')!r}")
+            except Exception as e:
+                logger.warning(f"[pre_fetch] loyalty_lookup parse error: {e}")
+        else:
+            logger.warning(f"[pre_fetch] loyalty_lookup failed: {loyalty_resp}")
+
+        if not isinstance(bookings_resp, Exception):
+            try:
+                bookings_data = bookings_resp.json()
+                count = len(bookings_data) if isinstance(bookings_data, list) else len(bookings_data.get("bookings", bookings_data.get("data", [])))
+                logger.info(f"[pre_fetch] search_bookings_by_phone OK: {count} bookings")
+            except Exception as e:
+                logger.warning(f"[pre_fetch] search_bookings_by_phone parse error: {e}")
+        else:
+            logger.warning(f"[pre_fetch] search_bookings_by_phone failed: {bookings_resp}")
+
+    except Exception as e:
+        logger.error(f"[pre_fetch] Unexpected error: {e}")
+
+    return loyalty_data, bookings_data
 
 
 # =====================================================================

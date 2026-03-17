@@ -35,7 +35,6 @@ from audio_upload_util import AudioUploader
 from session_registry import session_registry
 
 from pipecat_config import (
-    ConvIntent,
     HUMAN_TRANSFER_TOOL_SCHEMA,
     DISCONNECT_TOOL_SCHEMA,
     load_config_from_redis,
@@ -43,6 +42,7 @@ from pipecat_config import (
     build_redis_tool_handler,
     sanitize_tool_name,
 )
+from routing_enums import INTENT_SKILL_MAP
 from pipeline_factory import build_pipeline_from_config
 # from worker_helper import build_retrieve_booking_handler
 
@@ -79,16 +79,19 @@ IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "7"))
 def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer):
     async def transfer_to_agent(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Customer requested a human agent")
-        intent = params.arguments.get("intent", ConvIntent.FlightStatus.value)
+        intent = params.arguments.get("intent", "Default")
         language = params.arguments.get("language", "English")
 
-        # Validate intent against the enum; fall back to FlightStatus if unknown
-        valid_intents = {e.value for e in ConvIntent}
-        if intent not in valid_intents:
-            logger.warning(f"[transfer_to_agent] Unknown intent '{intent}', defaulting to FlightStatus")
-            intent = ConvIntent.FlightStatus.value
+        # Validate intent against INTENT_SKILL_MAP; fall back to Default if unknown
+        if intent not in INTENT_SKILL_MAP:
+            logger.warning(f"[transfer_to_agent] Unknown intent '{intent}', defaulting to Default")
+            intent = "Default"
 
-        logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}'")
+        routing = INTENT_SKILL_MAP[intent]
+        queue = routing["Queue"]
+        skill = routing["SKill"]
+
+        logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', SKill='{skill}'")
 
         # Let the bot speak the farewell message first
         await params.result_callback({"status": "transfer_initiated", "reason": reason})
@@ -96,11 +99,9 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {
-            # "convIntent": intent,
-            # "transferReason": reason,
             "Agent_Transfer": "true",
-            "Queue": intent,  # Assuming intent maps directly to a queue name in Genesys
-            "SKill": intent,  # Assuming skill name is the same as intent for routing
+            "Queue": queue,
+            "SKill": skill,
             "Language": language
         }
         serializer.set_output_variables(output_vars)

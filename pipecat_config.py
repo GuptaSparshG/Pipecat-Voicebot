@@ -522,6 +522,7 @@ from enum import Enum
 from datetime import datetime
 from typing import Optional, Dict, Any, Tuple, List
 import certifi
+from routing_enums import INTENT_SKILL_MAP
 
 import httpx
 import redis as redis_lib
@@ -564,19 +565,12 @@ PAYLOAD_TRANSFORMERS = {
 # SFMC_DEFINITION_KEY=WA_Msg_IndiGo_Test
 
 # =====================================================================
-# INTENT ENUM
+# INTENT → ROUTING
+# Driven by INTENT_SKILL_MAP from routing_enums.py
+# Valid intent strings = keys of INTENT_SKILL_MAP
 # =====================================================================
 
-class ConvIntent(str, Enum):
-    """
-    Intents sent as convIntent in the Genesys disconnect event during
-    human transfer. Genesys Architect uses this to route the call.
-    """
-    FlightStatus = "FlightStatus"
-    BookingStatus = "BookingStatus"
-    RefundStatus = "RefundStatus"
-    TerminalInfo = "TerminalInfo"
-    BaggagePolicyInfo = "BaggagePolicyInfo"
+VALID_INTENTS = set(INTENT_SKILL_MAP.keys())
 
 
 # =====================================================================
@@ -600,11 +594,15 @@ HUMAN_TRANSFER_TOOL_SCHEMA = {
             },
             "intent": {
                 "type": "string",
-                "enum": [e.value for e in ConvIntent],
+                "enum": list(INTENT_SKILL_MAP.keys()),
                 "description": (
-                    "The customer's primary intent that triggered the transfer. "
-                    "Use 'FlightStatus' for flight status / schedule queries, "
-                    "'Cancellation' for cancellation or refund requests."
+                    "The customer's primary intent that determines the Genesys queue and skill routing. "
+                    "Use 'Booking_Status' for PNR/booking queries, 'Flight_Status' for flight queries, "
+                    "'Refund_Status' for refunds, 'Cancel_Booking' for cancellations, "
+                    "'Baggage_Assistance' for lost/damaged baggage, 'New_Bookings' for new bookings, "
+                    "'Error_Handling' for PNR capture failures, 'Other_Query' for guardrail escalations, "
+                    "'ERM' for safety/security threats, 'VIP' for VIP customers, "
+                    "'FlightDisruption' for disruption handling."
                 ),
             },
              "language": {

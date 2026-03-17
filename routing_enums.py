@@ -198,7 +198,7 @@ INTENT_SKILL_MAP: dict = {
     "FlightDisruption":     {"Queue": Queue.STRECH_DESK,     "SKill": Skill.STRETCH_DISRUPTION},
 
     # ── Codeshare queries ──
-    "Codeshare":            {"Queue": Queue.CODESHARE_DESK,  "SKill": Skill.CODESHARE},
+    "Codeshare":            {"Queue": Queue.STRECH_DESK,     "SKill": Skill.STRECH},
 
     # ── Name change requests ──
     "Name_Change":          {"Queue": Queue.NAME_CHANGE_DESK, "SKill": Skill.NAME_CHANGE},
@@ -215,7 +215,7 @@ INTENT_SKILL_MAP: dict = {
     "Mobility_Services":    {"Queue": Queue.SPECIAL_ASSISTANCE_DESK, "SKill": Skill.MOBILITY_SERVICES},
 
     # ── EU queries ──
-    "EU":                   {"Queue": Queue.ERM_DESK,         "SKill": Skill.EU},
+    "EU":                   {"Queue": Queue.EU_DESK,          "SKill": Skill.EU},
 
     # ── Fallback ──
     "Default":              {"Queue": Queue.INBOUND_DESK,    "SKill": Skill.DEFAULT},

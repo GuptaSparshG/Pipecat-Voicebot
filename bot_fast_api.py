@@ -123,6 +123,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             logger.error(f"[transfer_to_agent] Failed: {e}")
         finally:
             output_vars["intents"] = [intent]  # Add intent to output variables for logging
+            output_vars["human_transfer"] = True  # Include any tool calls for logging
             serializer.set_output_variables(output_vars)   
 
     return transfer_to_agent
@@ -800,6 +801,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 end_time=datetime.now(),
                 org_id=organization_id,
                 intents=intents,
+                human_transfer=output_vars.get("human_transfer", False)
             )
             logger.info(f"📊 Session log result: {result}")
             logger.info(f"Audio saved: {s3_path}")

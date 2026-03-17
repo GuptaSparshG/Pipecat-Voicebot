@@ -118,13 +118,13 @@
       {
         "type": "function",
         "name": "search_bookings_by_phone",
-        "description": "Search for all IndiGo bookings associated with a phone number. Returns a list of bookings with PNR, flight details, and status.",
+        "description": "Search for all IndiGo bookings associated with a phone number. Returns a list of bookings with PNR, flight details, and status. Always pass the CallerNumber from the session context as the phone value.",
         "parameters": {
           "type": "object",
           "properties": {
             "phone": {
               "type": "string",
-              "description": "Customer phone number without country code (e.g., '7719422457')"
+              "description": "Caller's phone number from the session context (CallerNumber). Use exactly the CallerNumber provided in the session — do not ask the customer for it."
             }
           },
           "required": ["phone"]

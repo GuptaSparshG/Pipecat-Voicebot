@@ -1042,11 +1042,21 @@ async def pre_fetch_caller_data(caller_number: str) -> Tuple[dict, dict]:
     loyalty_data: dict = {}
     bookings_data: dict = {}
 
+    # Strip tel: prefix and leading + or country code prefix (e.g. "tel:+917719422457" → "7719422457")
+    phone_number = caller_number
+    if phone_number.lower().startswith("tel:"):
+        phone_number = phone_number[4:]
+    phone_number = phone_number.lstrip("+")
+    if phone_number.startswith("91") and len(phone_number) == 12:
+        phone_number = phone_number[2:]
+    logger.info(f"[pre_fetch] Normalized phone number: {caller_number!r} → {phone_number!r}")
+
     try:
+        logger.info(f"[pre_fetch] search_bookings_by_phone request: GET {bookings_url} params={{'phone': {phone_number!r}}}")
         async with httpx.AsyncClient() as client:
             loyalty_resp, bookings_resp = await asyncio.gather(
                 client.get(loyalty_url, params={"mobile": caller_number}, timeout=5.0),
-                client.get(bookings_url, params={"phone": caller_number}, timeout=5.0),
+                client.get(bookings_url, params={"phone": phone_number}, timeout=5.0),
                 return_exceptions=True,
             )
 

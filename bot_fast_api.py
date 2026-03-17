@@ -297,7 +297,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     # ── Real-time audio streaming to Kafka (admin live-listen) ──
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
-    initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
+    initial_message = "Begin the call. Speak the opening greeting now as instructed in the system prompt."
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -494,7 +494,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
     # ── Real-time audio streaming to Kafka (admin live-listen) ──
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
-    initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
+    initial_message = "Begin the call. Speak the opening greeting now as instructed in the system prompt."
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -671,7 +671,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             return ""
 
     _vip_prompt               = _read_prompt("vip_prompt.md")
-    _erm_prompt               = _read_prompt("erm_prompt.md")
+    # _erm_prompt               = _read_prompt("erm_prompt.md")
     _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
     _overage_prompt           = _read_prompt("overage_prompt.md")
     _blue_chip_prompt         = _read_prompt("blue_chip_prompt.md")
@@ -737,7 +737,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # ── Real-time audio streaming to Kafka (admin live-listen) ──
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
-    initial_message = greeting_message if greeting_message else "Greet the user and introduce yourself"
+    initial_message = "Begin the call. Speak the opening greeting now as instructed in the system prompt."
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -859,9 +859,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             active_prompt = _vip_prompt
             logger.info("[on_open] Using vip_prompt")
 
-        elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
-            active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
-            logger.info("[on_open] Using erm_prompt + system_prompt fallback")
+        # elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
+        #     active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
+        #     logger.info("[on_open] Using erm_prompt + system_prompt fallback")
 
         elif str(vars.get("Flight_Disruption", "")).lower() == "true" and _flight_disruption_prompt:
             active_prompt = _flight_disruption_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")

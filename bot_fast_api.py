@@ -1,8 +1,10 @@
 import asyncio
+import audioop
 import json
 import os
 import sys
 import uuid
+import wave
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -15,7 +17,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
 from pipecat.serializers.genesys import GenesysAudioHookSerializer
@@ -37,6 +39,7 @@ from session_registry import session_registry
 from pipecat_config import (
     HUMAN_TRANSFER_TOOL_SCHEMA,
     DISCONNECT_TOOL_SCHEMA,
+    PLAY_AUDIO_TOOL_SCHEMA,
     load_config_from_redis,
     build_pipecat_tools_from_redis,
     build_redis_tool_handler,
@@ -159,6 +162,81 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             logger.error(f"[disconnect_call] Failed: {e}")
 
     return disconnect_call
+
+
+def make_play_audio_handler(task_ref: list, audio_file_path: str, output_sample_rate: int = 24000):
+    """Play a WAV file to the caller by injecting OutputAudioRawFrame into the pipeline.
+
+    Args:
+        task_ref: A one-element list [PipelineTask | None] set after task creation.
+        audio_file_path: Absolute path to the WAV file.
+        output_sample_rate: Pipeline output sample rate (default 24000 Hz).
+    """
+    _lock = asyncio.Lock()  # Prevents concurrent/overlapping play_audio calls
+
+    async def play_audio(params: FunctionCallParams):
+        if _lock.locked():
+            logger.warning("[play_audio] Already playing — skipping overlapping call")
+            await params.result_callback({"status": "skipped", "reason": "already_playing"})
+            return
+
+        async with _lock:
+            duration = int(params.arguments.get("duration", 5))
+            task = task_ref[0]
+
+            if task is None:
+                logger.warning("[play_audio] Task not ready — falling back to sleep")
+                await asyncio.sleep(duration)
+                await params.result_callback({"status": "fallback_sleep", "duration": duration})
+                return
+
+            if not os.path.isfile(audio_file_path):
+                logger.warning(f"[play_audio] File not found: {audio_file_path} — falling back to sleep")
+                await asyncio.sleep(duration)
+                await params.result_callback({"status": "file_not_found", "duration": duration})
+                return
+
+            try:
+                with wave.open(audio_file_path, "rb") as wf:
+                    src_rate = wf.getframerate()
+                    src_channels = wf.getnchannels()
+                    src_width = wf.getsampwidth()           # bytes per sample
+                    frames_to_read = src_rate * duration
+                    raw_pcm = wf.readframes(frames_to_read)
+
+                # Downmix to mono if stereo
+                if src_channels == 2:
+                    raw_pcm = audioop.tomono(raw_pcm, src_width, 0.5, 0.5)
+
+                # Resample to pipeline output rate if needed
+                if src_rate != output_sample_rate:
+                    raw_pcm, _ = audioop.ratecv(raw_pcm, src_width, 1, src_rate, output_sample_rate, None)
+
+                # Convert to 16-bit if needed
+                if src_width != 2:
+                    raw_pcm = audioop.lin2lin(raw_pcm, src_width, 2)
+
+                # Push in 20ms chunks (960 bytes at 24kHz 16-bit mono)
+                chunk_bytes = output_sample_rate * 2 * 20 // 1000  # 20ms
+                chunk_sleep = 0.020  # 20ms
+
+                for i in range(0, len(raw_pcm), chunk_bytes):
+                    chunk = raw_pcm[i:i + chunk_bytes]
+                    if not chunk:
+                        break
+                    frame = OutputAudioRawFrame(audio=chunk, sample_rate=output_sample_rate, num_channels=1)
+                    await task.queue_frame(frame)
+                    await asyncio.sleep(chunk_sleep)
+
+                logger.info(f"[play_audio] Played {audio_file_path} for {duration}s")
+                await params.result_callback({"status": "played", "duration": duration})
+
+            except Exception as e:
+                logger.error(f"[play_audio] Error: {e}")
+                await asyncio.sleep(duration)
+                await params.result_callback({"status": "error", "message": str(e)})
+
+    return play_audio
 
 #######################################################################
 
@@ -615,6 +693,13 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         properties=DISCONNECT_TOOL_SCHEMA["parameters"]["properties"],
         required=DISCONNECT_TOOL_SCHEMA["parameters"]["required"],
     ))
+    tools_list.append(PLAY_AUDIO_TOOL_SCHEMA)
+    function_schemas.append(FunctionSchema(
+        name=PLAY_AUDIO_TOOL_SCHEMA["name"],
+        description=PLAY_AUDIO_TOOL_SCHEMA["description"],
+        properties=PLAY_AUDIO_TOOL_SCHEMA["parameters"]["properties"],
+        required=PLAY_AUDIO_TOOL_SCHEMA["parameters"]["required"],
+    ))
     tools = ToolsSchema(standard_tools=function_schemas)
 
     # genesys_serializer = GenesysAudioHookSerializer()
@@ -663,6 +748,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         after_output_processors=[audio_streamer, audio_buffer, transcript.assistant()],
     )
 
+    # Deferred task reference — allows play_audio handler to queue frames after task is created
+    task_ref = [None]
+
     # Register async tool handlers
     if hasattr(llm, "register_function"):
         if isinstance(redis_tools, dict):
@@ -682,6 +770,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
         disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data)
         llm.register_function("disconnect_call", wrap_tool(disconnect_handler, "disconnect_call", turn_tracker))
+        # Register play_audio handler (streams hold music WAV to caller)
+        _hold_music_path = os.path.join(_base, "Indigo Final Master - 201224.wav")
+        play_audio_handler = make_play_audio_handler(task_ref, _hold_music_path)
+        llm.register_function("play_audio", wrap_tool(play_audio_handler, "play_audio", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
@@ -701,6 +793,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         idle_timeout_secs=IDLE_TIMEOUT_SECS,  # 7 seconds
         cancel_on_idle_timeout=False  # Don't auto-cancel
     )
+    task_ref[0] = task  # Resolve deferred reference for play_audio handler
     ##### For Explicit Human Call transfer
     await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm})
 

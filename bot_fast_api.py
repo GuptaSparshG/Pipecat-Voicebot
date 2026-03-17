@@ -678,6 +678,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _sub_case_a_prompt        = _read_prompt("sub_case_a_prompt.md")
     _sub_case_b_prompt        = _read_prompt("sub_case_b_prompt.md")
     _sub_case_c_prompt        = _read_prompt("sub_case_c_prompt.md")
+    _pnr_capture_prompt       = _read_prompt("pnr_capture_prompt.md")
+    _no_pnr_path_prompt       = _read_prompt("no_pnr_path_prompt.md")
+    _authentication_prompt    = _read_prompt("authentication_prompt.md")
 
     # Build tool schemas — Redis tools + human transfer (file-based)
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
@@ -894,7 +897,15 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 prompt_parts.append(_sub_case_c_prompt)
                 logger.info("[on_open] Sub-case C: no bookings found")
 
-            # 3. Main system prompt (auth, flows, policies)
+            # 3. Modular flow prompts (PNR capture, no-PNR path, authentication)
+            if _pnr_capture_prompt:
+                prompt_parts.append(_pnr_capture_prompt)
+            if _no_pnr_path_prompt:
+                prompt_parts.append(_no_pnr_path_prompt)
+            if _authentication_prompt:
+                prompt_parts.append(_authentication_prompt)
+
+            # 4. Main system prompt (intent routing, info flows, policies)
             prompt_parts.append(system_prompt or "")
 
             active_prompt = "\n\n".join(prompt_parts)

@@ -25,11 +25,7 @@ Hindi: "मुझे आपके नंबर से एक बुकिंग 
 
 ### Verify last name
 
-Verify last name (case-insensitive) against the passenger name in the pre-fetched booking data.
-If matched → do NOT announce authentication. Do NOT call retrieve_booking_by_pnr again (booking data already loaded).
-If the customer's intent is already known from context, proceed directly to providing the information.
-If intent is not yet known, listen for the customer's response.
-After 3 failed last name attempts → transfer to agent: "I'm sorry, I'm unable to verify your details. Transferring the call to an expert. Queue CPD_Desk, Skill Booking_Status." / Hindi equivalent.
-Call transfer_to_agent with reason "Last name verification failed 3 times" and intent "Booking_Status" and language.
+Follow AUTHENTICATION FLOW for last name verification.
+Use the pre-fetched booking data for comparison — do NOT call `retrieve_booking_by_pnr` again.
 
 Conduct the entire conversation in Hindi if Language = Hindi.

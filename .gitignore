@@ -2,6 +2,8 @@ webs_env/
 
 # Prompt review reports
 review_prompt_*.md
+review_system_*.md
+
 
 # Secrets & common python junk
 .env

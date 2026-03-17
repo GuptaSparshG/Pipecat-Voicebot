@@ -104,6 +104,9 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             "SKill": skill,
             "Language": language
         }
+
+        print(f"[transfer_to_agent] Output variables set for transfer: {output_vars}")
+
         serializer.set_output_variables(output_vars)
 
         # Send disconnect with output_variables so Architect can route
@@ -118,6 +121,9 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             logger.info(f"[transfer_to_agent] Disconnect sent with intent='{intent}'")
         except Exception as e:
             logger.error(f"[transfer_to_agent] Failed: {e}")
+        finally:
+            output_vars["intents"] = [intent]  # Add intent to output variables for logging
+            serializer.set_output_variables(output_vars)   
 
     return transfer_to_agent
 
@@ -125,7 +131,11 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
 def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer):
     async def disconnect_call(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Query resolved")
-        logger.info(f"[disconnect_call] reason='{reason}'")
+        raw_intents = params.arguments.get("intents", [])
+        if isinstance(raw_intents, str):
+            raw_intents = [raw_intents]
+        intents = [i for i in raw_intents if i in INTENT_SKILL_MAP] or ["Default"]
+        logger.info(f"[disconnect_call] reason='{reason}', intents={intents}")
 
         # Let the bot finish speaking before disconnecting
         await params.result_callback({"status": "disconnecting", "reason": reason})
@@ -137,6 +147,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             output_variables={},
             info=reason,
         )
+        serializer.set_output_variables({"intents": intents})
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
             logger.info("[disconnect_call] Disconnect sent")
@@ -775,6 +786,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info("Flushing pending assistant transcript before logging")
             await assistant_proc._emit_aggregated_assistant_text()
 
+        output_vars = genesys_serializer.output_variables or {}
+        raw_intents = output_vars.get("intents", [])
+        intents = {name: [] for name in raw_intents} if raw_intents else []
+        logger.info(f"Genesys serializer output variables: {output_vars}, intents={intents}")
+
         try:
             result = dump_session_logs(
                 turn_tracker=turn_tracker,
@@ -783,6 +799,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 start_time=start_time,
                 end_time=datetime.now(),
                 org_id=organization_id,
+                intents=intents,
             )
             logger.info(f"📊 Session log result: {result}")
             logger.info(f"Audio saved: {s3_path}")

@@ -633,8 +633,26 @@ DISCONNECT_TOOL_SCHEMA = {
                 "type": "string",
                 "description": "Brief reason the call is being ended (e.g. 'Query resolved', 'Customer said goodbye')",
             },
+            "intents": {
+                "type": "array",
+                "items": {
+                    "type": "string",
+                    "enum": list(INTENT_SKILL_MAP.keys()),
+                },
+                "description": (
+                    "All intents the customer raised during the full call, in order. "
+                    "Use 'Booking_Status' for PNR/booking queries, 'Flight_Status' for flight queries, "
+                    "'Refund_Status' for refunds, 'Cancel_Booking' for cancellations, "
+                    "'Baggage_Assistance' for lost/damaged baggage, 'New_Bookings' for new bookings, "
+                    "'Error_Handling' for PNR capture failures, 'Other_Query' for guardrail escalations, "
+                    "'ERM' for safety/security threats, 'VIP' for VIP customers, "
+                    "'FlightDisruption' for disruption handling. "
+                    "Include every distinct intent — e.g. ['Flight_Status', 'Baggage_Assistance']."
+                ),
+            },
+
         },
-        "required": ["reason"],
+        "required": ["reason", "intents"],
     },
 }
 

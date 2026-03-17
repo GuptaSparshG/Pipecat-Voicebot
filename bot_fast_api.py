@@ -76,7 +76,7 @@ IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "7"))
 
 ############# MAKE Transfer while sending Intent ################
 
-def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer):
+def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict):
     async def transfer_to_agent(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Customer requested a human agent")
         intent = params.arguments.get("intent", "Default")
@@ -122,14 +122,16 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         except Exception as e:
             logger.error(f"[transfer_to_agent] Failed: {e}")
         finally:
-            output_vars["intents"] = [intent]  # Add intent to output variables for logging
-            output_vars["human_transfer"] = True  # Include any tool calls for logging
-            serializer.set_output_variables(output_vars)   
+            output_vars["intents"] = [intent]
+            output_vars["human_transfer"] = True
+            serializer.set_output_variables(output_vars)
+            call_data["intents"] = [intent]
+            call_data["human_transfer"] = True
 
     return transfer_to_agent
 
 
-def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer):
+def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict):
     async def disconnect_call(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Query resolved")
         raw_intents = params.arguments.get("intents", [])
@@ -149,6 +151,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             info=reason,
         )
         serializer.set_output_variables({"intents": intents})
+        call_data["intents"] = intents
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
             logger.info("[disconnect_call] Disconnect sent")
@@ -671,11 +674,13 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
 
         # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
+        # Shared dict written by tool handlers, read in on_client_disconnected
+        call_data: dict = {}
         # Register human transfer handler (file-based — sends Genesys disconnect event)
-        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer)
+        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
-        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer)
+        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data)
         llm.register_function("disconnect_call", wrap_tool(disconnect_handler, "disconnect_call", turn_tracker))
 
     # ──────────────────────────────────────────────────────────────
@@ -820,10 +825,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info("Flushing pending assistant transcript before logging")
             await assistant_proc._emit_aggregated_assistant_text()
 
-        output_vars = genesys_serializer.output_variables or {}
-        raw_intents = output_vars.get("intents", [])
+        raw_intents = call_data.get("intents", [])
         intents = {name: [] for name in raw_intents}
-        logger.info(f"Genesys serializer output variables: {output_vars}, intents={intents}")
+        human_transfer = call_data.get("human_transfer", False)
+        logger.info(f"call_data={call_data}, intents={intents}")
 
         try:
             result = dump_session_logs(
@@ -834,7 +839,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 end_time=datetime.now(),
                 org_id=organization_id,
                 intents=intents,
-                human_transfer=output_vars.get("human_transfer", False)
+                human_transfer=human_transfer
             )
             logger.info(f"📊 Session log result: {result}")
             logger.info(f"Audio saved: {s3_path}")

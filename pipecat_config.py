@@ -658,6 +658,30 @@ DISCONNECT_TOOL_SCHEMA = {
 
 
 # =====================================================================
+# PLAY AUDIO TOOL SCHEMA  (file-based — not from Redis)
+# =====================================================================
+
+PLAY_AUDIO_TOOL_SCHEMA = {
+    "type": "function",
+    "name": "play_audio",
+    "description": (
+        "Play hold music to the caller for a specified number of seconds. "
+        "Use during the WhatsApp PNR waiting period between spoken messages."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "duration": {
+                "type": "integer",
+                "description": "Duration in seconds to play hold music (e.g. 5)",
+            },
+        },
+        "required": ["duration"],
+    },
+}
+
+
+# =====================================================================
 # REDIS CONFIG LOADER
 # =====================================================================
 

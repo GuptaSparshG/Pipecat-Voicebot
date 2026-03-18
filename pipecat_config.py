@@ -986,7 +986,7 @@ async def pre_fetch_caller_data(caller_number: str) -> Tuple[dict, dict]:
         logger.info(f"[pre_fetch] search_bookings_by_phone request: GET {bookings_url} params={{'phone': {phone_number!r}}}")
         async with httpx.AsyncClient() as client:
             loyalty_resp, bookings_resp = await asyncio.gather(
-                client.get(loyalty_url, params={"mobile": caller_number}, timeout=5.0),
+                client.get(loyalty_url, params={"mobile": phone_number}, timeout=5.0),
                 client.get(bookings_url, params={"phone": phone_number}, timeout=5.0),
                 return_exceptions=True,
             )
@@ -994,9 +994,10 @@ async def pre_fetch_caller_data(caller_number: str) -> Tuple[dict, dict]:
         if not isinstance(loyalty_resp, Exception):
             try:
                 loyalty_data = loyalty_resp.json()
-                logger.info(f"[pre_fetch] loyalty_lookup OK: givenName={loyalty_data.get('givenName', '(none)')!r}")
+                loyalty_user = (loyalty_data.get("value") or [{}])[0]
+                logger.info(f"[pre_fetch] loyalty_lookup OK: givenName={loyalty_user.get('givenName', '(none)')!r}")
             except Exception as e:
-                logger.warning(f"[pre_fetch] loyalty_lookup parse error: {e}")
+                logger.warning(f"[pre_fetch] loyalty_lookup parse error: {e} | status={loyalty_resp.status_code} | raw_body={loyalty_resp.text!r}")
         else:
             logger.warning(f"[pre_fetch] loyalty_lookup failed: {loyalty_resp}")
 

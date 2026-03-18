@@ -824,10 +824,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         # ── Pre-fetch caller data (loyalty + bookings) ──────────────────────
         loyalty_data, bookings_data = await pre_fetch_caller_data(caller_number)
 
-        # Extract givenName from loyalty response
+        # Extract givenName from loyalty response (API returns data inside value[0])
         given_name = ""
         if isinstance(loyalty_data, dict):
-            given_name = loyalty_data.get("givenName", "") or ""
+            loyalty_user = (loyalty_data.get("value") or [{}])[0]
+            given_name = loyalty_user.get("givenName", "") or ""
 
         # Extract bookings list (handle both list and dict responses)
         bookings_list = []

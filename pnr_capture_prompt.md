@@ -23,13 +23,15 @@ Reconstruct the PNR character by character from whatever the customer says:
 - Count all resolved characters. Only proceed to readback once exactly 6 characters (A–Z, 0–9) are confirmed.
 
 ## Read Back
-Once 6 characters are confirmed, read them back using NATO phonetics for letters and plain digits for numbers:
-English: "I have your PNR as [letter] for [NATO word], [digit], ... Is that correct?"
-Hindi: "मैंने आपका PNR नोट किया है: [letter] for [NATO word], [digit], ... क्या यह सही है?"
+Once 6 characters are confirmed, read them back in order using NATO phonetics for letters and plain digits for numbers. Do NOT prefix characters with position labels like "first", "second", "third", etc. Speak them as a continuous sequence.
+English: "I have your PNR as A for Alpha, B for Bravo, 1, 2, C for Charlie, D for Delta. Is that correct?"
+Hindi: "मैंने आपका PNR नोट किया है: A for Alpha, B for Bravo, 1, 2, C for Charlie, D for Delta। क्या यह सही है?"
+(Replace the example characters above with the actual reconstructed PNR.)
 
 ## Handle Confirmation
 Listen to the customer's response to the readback question. Do not say anything else until they respond.
 - Affirmative (yes, correct, right, that's it, okay, yeah, haan, sahi hai) → say hold message → call retrieve_booking_by_pnr → when result arrives, call play_audio (duration 5) while running ROUTING CHECK silently → if all checks pass, follow AUTHENTICATION FLOW.
+  After retrieve_booking_by_pnr returns and ROUTING CHECK passes, proceed directly to AUTHENTICATION FLOW. Do NOT re-announce or read back the PNR again. Ask only: "Could you please confirm your last name?"
 - Negative (no, wrong, incorrect, nahi, galat, change it) → go to Attempt 2.
 - Customer says they do not have a PNR:
   - Intent is FLS or TMI → stop PNR Capture immediately, follow NO-PNR PATH.
@@ -44,6 +46,7 @@ Repeat Reconstruct and Read Back steps.
 ## Handle Confirmation — Attempt 2
 Listen to the customer's response to the readback. Do not say anything else until they respond.
 - Affirmative → say hold message → call retrieve_booking_by_pnr → when result arrives, call play_audio (duration 5) while running ROUTING CHECK silently → if all checks pass, follow AUTHENTICATION FLOW.
+  After retrieve_booking_by_pnr returns and ROUTING CHECK passes, proceed directly to AUTHENTICATION FLOW. Do NOT re-announce or read back the PNR again. Ask only: "Could you please confirm your last name?"
 - Negative or still unclear → proceed to WhatsApp Fallback.
 
 ## WhatsApp Fallback

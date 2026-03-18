@@ -9,12 +9,30 @@
 │                         CALL CONNECTED                              │
 └─────────────────────────┬───────────────────────────────────────────┘
                           │
-                          ▼
-              ┌───────────────────────┐
-              │  pre_fetch runs on    │
-              │  callerNumber         │
-              │  (loyalty + bookings) │
-              └───────────┬───────────┘
+          ┌───────────────┼──────────────────────────┐
+          │               │                          │
+          ▼               ▼                          ▼
+  ┌──────────────┐ ┌──────────────────┐    ┌──────────────────────┐
+  │  VIP Mode    │ │ FlightDisruption │    │  ERM / Overage Mode  │
+  │              │ │    Mode          │    │                      │
+  │ Greet caller │ │ "Are you calling │    │ "Are you calling for │
+  │ → transfer   │ │  for flight      │    │  flight 6E6773?"     │
+  │   Strech_Desk│ │  6E6773?"        │    │                      │
+  │   Skill VIP  │ │                  │    │ YES → ERM_Desk, ERM  │
+  └──────────────┘ │ YES → Strech_Desk│    │ NO  → standard flow  │
+                   │   Skill          │    └──────────────────────┘
+                   │   Stretch_       │
+                   │   Disruption     │
+                   │ NO → std flow    │
+                   └──────────────────┘
+
+  ─────────────────────────────────────────────────────
+  Standard inbound call path (no special mode active):
+  ─────────────────────────────────────────────────────
+
+┌─────────────────────────────────────────────────────────────────────┐
+│  pre_fetch runs on callerNumber  (loyalty + bookings)               │
+└─────────────────────────┬───────────────────────────────────────────┘
                           │
           ┌───────────────┼────────────────────┐
           │               │                    │
@@ -25,10 +43,14 @@
    └──────┬──────┘ └────────┬────────┘ └────────┬────────┘
           │                 │                    │
           ▼                 ▼                    ▼
-   "Welcome to        Greet + announce      Greet + list
-   IndiGo.            PNR in NATO           all PNRs in NATO
-   How can I          phonetics             phonetics with
-   help you?"         → ask last name       origin/dest/date
+   "Welcome to        If loyalty member:    If loyalty member:
+   IndiGo.            ask Blue Chip query   ask Blue Chip query
+   How can I          (YES → BluChip_Desk)  (YES → BluChip_Desk)
+   help you?"         ↓                     ↓
+                      Greet + announce      Greet + list
+                      PNR in NATO           all PNRs in NATO
+                      phonetics             phonetics with
+                      → ask last name       origin/dest/date
                                             → customer picks
                                               one booking
                                             → ask last name
@@ -62,12 +84,15 @@
   │  Customer mentions EU flight / European destination             │
   │    → transfer_to_agent  Queue EU_Desk, Skill EU                 │
   │                                                                 │
-  │  Customer says they are a Blue Chip member                      │
+  │  Customer says they are a Blue Chip member (mid-call)           │
   │    → confirm query → transfer_to_agent                          │
   │      Queue BluChip_Desk, Skill Account_Mgmt                     │
+  │  NOTE: For loyalty members, Blue Chip check runs at call        │
+  │  START (before intent detection) via blue_chip_prompt.          │
   │                                                                 │
   │  Customer asks to book / check seat availability                │
-  │    → transfer_to_agent  Queue Inbound_Desk, Skill New_Bookings  │
+  │    → transfer_to_agent  Queue Inbound_Desk,                     │
+  │      Skill New_Bookings/Changes                                 │
   │                                                                 │
   │  Customer asks to cancel or reschedule                          │
   │    → transfer_to_agent  Queue Inbound_Desk, Skill Cancel_Booking│
@@ -305,18 +330,28 @@
           │
           ▼
   ┌───────────────────────────────────────────────────────────────┐
-  │  EU CHECK (retrieve_booking_by_pnr response)                  │
+  │  ROUTING CHECK — runs immediately after retrieve_booking_by_  │
+  │  pnr returns (all 4 checks in order, stop at first match)     │
+  ├───────────────────────────────────────────────────────────────┤
+  │  CHECK 1 — EU FLIGHT                                          │
   │  Origin or destination IATA code in EU airport list?          │
   │   YES → transfer_to_agent  Queue EU_Desk, Skill EU            │
-  │   NO  → continue ↓                                            │
-  └───────────────────────────────────────────────────────────────┘
-          │
-          ▼
-  ┌───────────────────────────────────────────────────────────────┐
-  │  CODESHARE CHECK                                              │
+  │   NO  → Check 2 ↓                                             │
+  ├───────────────────────────────────────────────────────────────┤
+  │  CHECK 2 — INTERNATIONAL FLIGHT (non-EU)                      │
+  │  Origin or destination NOT a domestic Indian airport?         │
+  │   YES → transfer_to_agent  Queue EU_Desk, Skill EU            │
+  │   NO  → Check 3 ↓                                             │
+  ├───────────────────────────────────────────────────────────────┤
+  │  CHECK 3 — CODESHARE BOOKING                                  │
   │  codeShareIndicator = true?                                   │
   │   YES → transfer_to_agent  Queue Strech_Desk, Skill Strech    │
-  │   NO  → continue ↓                                            │
+  │   NO  → Check 4 ↓                                             │
+  ├───────────────────────────────────────────────────────────────┤
+  │  CHECK 4 — STRETCH PASSENGER                                  │
+  │  classOfService under fares = "S"?                            │
+  │   YES → transfer_to_agent  Queue Strech_Desk, Skill Strech    │
+  │   NO  → all checks passed → continue ↓                        │
   └───────────────────────────────────────────────────────────────┘
           │
           ├─────────────────────┬──────────────────────┬──────────────────────┐
@@ -405,11 +440,16 @@
 | Trigger | Queue | Skill |
 |---|---|---|
 | EU flight (mentioned or detected in booking) | EU_Desk | EU |
-| Codeshare booking | Strech_Desk | Strech |
-| Book new flight / seat availability | Inbound_Desk | New_Bookings |
+| International flight (non-EU, detected in booking) | EU_Desk | EU |
+| Codeshare booking (codeShareIndicator = true) | Strech_Desk | Strech |
+| Stretch passenger (classOfService = "S") | Strech_Desk | Strech |
+| VIP customer (call-start VIP mode) | Strech_Desk | VIP |
+| Flight disruption (specific flight mode, customer confirms) | Strech_Desk | Stretch_Disruption |
+| ERM specific flight mode (customer confirms) | ERM_Desk | ERM |
+| Book new flight / seat availability | Inbound_Desk | New_Bookings/Changes |
 | Cancel or reschedule | Inbound_Desk | Cancel_Booking |
 | Lost / damaged baggage | MHB_Desk | Baggage_Assistance |
-| Safety threat / emergency | ERM_Desk | ERM |
+| Safety threat / emergency (mid-call) | ERM_Desk | ERM |
 | Blue Chip account query | BluChip_Desk | Account_Mgmt |
 | PNR failures / last name failures | CPD_Desk | Booking_Status |
 | Customer requests human | Inbound_Desk | Other_Query |

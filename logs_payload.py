@@ -58,7 +58,7 @@ def dump_session_logs(
 ) -> Union[str, dict]:
 
     url = LOGGER_URL
-    now = datetime.now()
+    now = datetime.utcnow()
     start_time = start_time or now
     end_time = end_time or now
     ts_str = now.strftime("%Y%m%d_%H%M%S")
@@ -144,8 +144,8 @@ def dump_session_logs(
             "timestamp": ts_str,
             "pid": "", "job_id": "",
             "mobile_number": phone_no or "",
-            "start_time": start_time.strftime("%Y-%m-%d %H:%M:%S"),
-            "end_time": end_time.strftime("%Y-%m-%d %H:%M:%S"),
+            "start_time": start_time.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "end_time": end_time.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "audio_file_path": f"{os.getenv('S3_BUCKET_PATH', '')}/{session_id}.wav",
         },
         "modelMetrics": {

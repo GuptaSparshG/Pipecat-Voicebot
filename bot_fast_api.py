@@ -253,7 +253,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     """
 
     # session_id = str(uuid.uuid4())[:12]
-    start_time = datetime.now()
+    start_time = datetime.utcnow()
     turn_tracker = TurnTracker()
 
     # ──────────────────────────────────────────────────────────────
@@ -407,7 +407,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
                 turn_tracker=turn_tracker,
                 session_id=session_id,
                 start_time=start_time,
-                end_time=datetime.now(),
+                end_time=datetime.utcnow(),
                 phone_no=mobile_number,
                 org_id=organization_id
             )
@@ -439,7 +439,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
     """
 
     session_id = str(uuid.uuid4())[:12]
-    start_time = datetime.now()
+    start_time = datetime.utcnow()
     turn_tracker = TurnTracker()
 
     # ──────────────────────────────────────────────────────────────
@@ -617,7 +617,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
                 session_id=session_id,
                 phone_no=phone_number,
                 start_time=start_time,
-                end_time=datetime.now(),
+                end_time=datetime.utcnow(),
                 org_id=os.getenv("ORGANIZATION_ID", "")
             )
             logger.info(f"📊 [Twilio] Session log result: {result}")
@@ -645,7 +645,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     """
 
     # session_id = str(uuid.uuid4())[:12]
-    start_time = datetime.now()
+    start_time = datetime.utcnow()
     turn_tracker = TurnTracker()
 
     # ──────────────────────────────────────────────────────────────
@@ -1013,7 +1013,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 session_id=session_id,
                 phone_no=phone_number,
                 start_time=start_time,
-                end_time=datetime.now(),
+                end_time=datetime.utcnow(),
                 org_id=organization_id,
                 intents=intents,
                 human_transfer=output_vars.get("human_transfer", False)

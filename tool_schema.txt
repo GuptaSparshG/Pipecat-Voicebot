@@ -138,5 +138,52 @@
             },
             "required": ["duration"]
         }
+    },
+    {
+        "type": "function",
+        "name": "transfer_to_agent",
+        "description": "Transfer the caller to a human agent when they explicitly request one or when the bot cannot resolve the issue.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "description": "The reason for transferring to a human agent"
+                },
+                "intent": {
+                    "type": "string",
+                    "enum": ["Booking_Status", "Flight_Status", "Refund_Status", "Cancel_Booking", "Baggage_Assistance", "New_Bookings", "Error_Handling", "Other_Query", "ERM", "VIP", "FlightDisruption", "Codeshare", "Name_Change"],
+                    "description": "The customer's primary intent that determines the Genesys queue and skill routing (e.g. 'Booking_Status', 'Flight_Status', 'Refund_Status', 'Cancel_Booking', 'Baggage_Assistance', 'New_Bookings', 'Error_Handling', 'Other_Query', 'ERM', 'VIP', 'FlightDisruption')."
+                },
+                "language": {
+                    "type": "string",
+                    "description": "The language of the customer (e.g., English, Hindi) for routing to the appropriate agent skill group"
+                }
+            },
+            "required": ["reason", "intent", "language"]
+        }
+    },
+    {
+        "type": "function",
+        "name": "disconnect_call",
+        "description": "End the call cleanly when the conversation is complete and no human transfer is needed.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "description": "Brief reason the call is being ended (e.g. 'Query resolved', 'Customer said goodbye')"
+                },
+                "intents": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": ["Booking_Status", "Flight_Status", "Refund_Status", "Cancel_Booking", "Baggage_Assistance", "New_Bookings", "Error_Handling", "Other_Query", "ERM", "VIP", "FlightDisruption", "Codeshare", "Name_Change"]
+                    },
+                    "description": "All intents the customer raised during the full call in order (e.g. ['Flight_Status', 'Baggage_Assistance'])."
+                }
+            },
+            "required": ["reason", "intents"]
+        }
     }
 ]

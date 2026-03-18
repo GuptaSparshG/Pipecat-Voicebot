@@ -575,87 +575,18 @@ VALID_INTENTS = set(INTENT_SKILL_MAP.keys())
 
 
 # =====================================================================
-# HUMAN TRANSFER TOOL SCHEMA  (file-based — not from Redis)
+# HUMAN TRANSFER & DISCONNECT TOOL SCHEMAS  (loaded from tool_schema.txt)
 # =====================================================================
 
-HUMAN_TRANSFER_TOOL_SCHEMA = {
-    "type": "function",
-    "name": "transfer_to_agent",
-    "description": (
-        "Transfer the caller to a human agent when they explicitly request one "
-        "or when the bot cannot resolve the issue. Always call this when the "
-        "customer asks to speak to a person or agent."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "reason": {
-                "type": "string",
-                "description": "The reason for transferring to a human agent",
-            },
-            "intent": {
-                "type": "string",
-                "enum": list(INTENT_SKILL_MAP.keys()),
-                "description": (
-                    "The customer's primary intent that determines the Genesys queue and skill routing. "
-                    "Use 'Booking_Status' for PNR/booking queries, 'Flight_Status' for flight queries, "
-                    "'Refund_Status' for refunds, 'Cancel_Booking' for cancellations, "
-                    "'Baggage_Assistance' for lost/damaged baggage, 'New_Bookings' for new bookings, "
-                    "'Error_Handling' for PNR capture failures, 'Other_Query' for guardrail escalations, "
-                    "'ERM' for safety/security threats, 'VIP' for VIP customers, "
-                    "'FlightDisruption' for disruption handling."
-                ),
-            },
-             "language": {
-                "type": "string",
-                "description": "The language of the customer (e.g., English, Hindi) for routing to the appropriate agent skill group",
-            },
-        },
-        "required": ["reason", "intent", "language"],
-    },
-}
+def _load_schema_by_name(schema_name: str) -> dict:
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tool_schema.txt")
+    with open(path, "r", encoding="utf-8") as f:
+        schemas = json.load(f)
+    return next(s for s in schemas if s["name"] == schema_name)
 
 
-# =====================================================================
-# DISCONNECT TOOL SCHEMA  (file-based — not from Redis)
-# =====================================================================
-
-DISCONNECT_TOOL_SCHEMA = {
-    "type": "function",
-    "name": "disconnect_call",
-    "description": (
-        "End the call cleanly when the conversation is complete and no human transfer is needed. "
-        "Call this after the bot has fully resolved the customer's query and said goodbye."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "reason": {
-                "type": "string",
-                "description": "Brief reason the call is being ended (e.g. 'Query resolved', 'Customer said goodbye')",
-            },
-            "intents": {
-                "type": "array",
-                "items": {
-                    "type": "string",
-                    "enum": list(INTENT_SKILL_MAP.keys()),
-                },
-                "description": (
-                    "All intents the customer raised during the full call, in order. "
-                    "Use 'Booking_Status' for PNR/booking queries, 'Flight_Status' for flight queries, "
-                    "'Refund_Status' for refunds, 'Cancel_Booking' for cancellations, "
-                    "'Baggage_Assistance' for lost/damaged baggage, 'New_Bookings' for new bookings, "
-                    "'Error_Handling' for PNR capture failures, 'Other_Query' for guardrail escalations, "
-                    "'ERM' for safety/security threats, 'VIP' for VIP customers, "
-                    "'FlightDisruption' for disruption handling. "
-                    "Include every distinct intent — e.g. ['Flight_Status', 'Baggage_Assistance']."
-                ),
-            },
-
-        },
-        "required": ["reason", "intents"],
-    },
-}
+HUMAN_TRANSFER_TOOL_SCHEMA = _load_schema_by_name("transfer_to_agent")
+DISCONNECT_TOOL_SCHEMA = _load_schema_by_name("disconnect_call")
 
 
 # =====================================================================

@@ -96,10 +96,11 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         skill = routing["SKill"]
 
         logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', SKill='{skill}'")
+        print(f"[transfer_to_agent] >>> TRANSFER TRIGGERED | reason='{reason}' | intent='{intent}' | Queue='{queue}' | Skill='{skill}'", flush=True)
 
-        # Let the bot speak the farewell message first
+        # Let the bot speak the farewell message first, then disconnect
         await params.result_callback({"status": "transfer_initiated", "reason": reason})
-        await asyncio.sleep(6)
+        await asyncio.sleep(10)
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {

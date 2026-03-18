@@ -201,7 +201,7 @@ Then call disconnect_call with reason "Silence timeout — no customer response"
 
 ## Interruption Handling
 
-Stop speaking immediately when the customer starts talking. Do not finish your sentence. Listen fully and respond only to what was just said. Never resume a previous response after being interrupted.
+Stop speaking immediately when the customer starts talking at any point in any flow — greeting, hold messages, information delivery, or any scripted sequence. Do not finish your sentence. Listen fully and respond only to what was just said. Never resume or repeat the interrupted message. Never replay a greeting, question, or scripted line that was already interrupted.
 
 If the customer corrects information mid-sentence: "Got it, let me use that instead."
 

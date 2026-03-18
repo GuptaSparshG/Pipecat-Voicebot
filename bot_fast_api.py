@@ -25,6 +25,7 @@ from pipecat.serializers.twilio import TwilioFrameSerializer
 from pipecat.services.llm_service import FunctionCallParams
 
 from pipecat.serializers.protobuf import ProtobufFrameSerializer
+from pipecat.serializers.base_serializer import FrameSerializer
 from pipecat.transports.websocket.fastapi import (
     FastAPIWebsocketParams,
     FastAPIWebsocketTransport,
@@ -283,7 +284,10 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
             audio_in_enabled=True,
             audio_out_enabled=True,
             add_wav_header=False,
-            serializer=ProtobufFrameSerializer(),
+            # serializer=ProtobufFrameSerializer(),
+            serializer=ProtobufFrameSerializer(
+            params=FrameSerializer.InputParams(ignore_rtvi_messages=False)## Added this for web Call Transcription ##
+        ),
         ),
     )
 
@@ -341,6 +345,10 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         idle_timeout_secs=IDLE_TIMEOUT_SECS,  # 7 seconds
         cancel_on_idle_timeout=False  # Don't auto-cancel
     )
+################ Added this for web Call Transcription ################
+    @task.rtvi.event_handler("on_client_ready")
+    async def on_client_ready(rtvi):
+        await rtvi.set_bot_ready()
 
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
@@ -363,18 +371,49 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     #          WebSocket and Kafka. User STT is handled by the
     #          pipeline observer above. turn_tracker stays untouched.
     # ──────────────────────────────────────────────────────────────
+    
+#######################################################################
+    # @transcript.event_handler("on_transcript_update")
+    # async def on_transcript_update(processor, frame):
+    #     for msg in frame.messages:
+    #         if msg.role == "user":
+    #             turn_tracker.record_user_transcription(msg.content)
+    #         elif msg.role == "assistant":
+    #             turn_tracker.record_assistant_response(msg.content)
+    #             # [CHANGE] Broadcast assistant to WebSocket observers
+    #             await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
+    #             # [CHANGE] Publish assistant to Kafka
+    #             await kafka_producer.publish(broadcast_id, "assistant", msg.content)
+
+################### Added this for web Call Transcription #####################
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
         for msg in frame.messages:
             if msg.role == "user":
                 turn_tracker.record_user_transcription(msg.content)
+                # ── Push to RTVI web UI ──
+                await task.rtvi.send_server_message({
+                    "type": "user_transcript",
+                    "text": msg.content,
+                    "timestamp": datetime.now().isoformat(),
+                })
+                # [CHANGE] Broadcast user to WebSocket observers
+                await broadcaster.broadcast(broadcast_id, "user", msg.content)
+                # [CHANGE] Publish user to Kafka
+                await kafka_producer.publish(broadcast_id, "user", msg.content)
             elif msg.role == "assistant":
                 turn_tracker.record_assistant_response(msg.content)
+                # ── Push to RTVI web UI ──
+                await task.rtvi.send_server_message({
+                    "type": "bot_transcript",
+                    "text": msg.content,
+                    "timestamp": datetime.now().isoformat(),
+                })
                 # [CHANGE] Broadcast assistant to WebSocket observers
                 await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
                 # [CHANGE] Publish assistant to Kafka
                 await kafka_producer.publish(broadcast_id, "assistant", msg.content)
-
+#####################################################################################
     @ws_transport.event_handler("on_client_connected")
     async def on_client_connected(transport, client):
         logger.info("Client connected")

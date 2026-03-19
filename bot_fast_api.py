@@ -942,6 +942,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         if input_vars:
             extra += f"\nSession variables: {json.dumps(input_vars)}"
 
+        # Explicit language directive — overrides any default language assumptions
+        active_language = "Hindi" if sf_language == "hindi" else "English"
+        extra += f"\n\nACTIVE LANGUAGE: {active_language}. Respond ONLY in {active_language} for the entire call unless the customer explicitly switches language. Do not mix languages or translate responses."
+
         final_prompt = enriched_prompt + extra + pre_fetched_context
         await llm.update_instructions(final_prompt)
         logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")

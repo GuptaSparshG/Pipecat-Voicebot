@@ -36,9 +36,8 @@ Hindi: "एक विशेषज्ञ को ट्रांसफर कर �
 Call transfer_to_agent with reason "Last name verification failed after 2 attempts" and intent matching the customer's current intent (e.g. Flight_Status, Booking_Status, Refund_Status, Baggage_Assistance) and language.
 
 ## After Successful Authentication
-Once last name is verified, check for codeshare:
-If codeShareIndicator is true → transfer immediately: Queue Strech_Desk, Skill Strech. Call transfer_to_agent with reason "Codeshare booking" and intent "Codeshare" and language.
-If not codeshare → proceed to the information flow for the customer's intent.
+Once last name is verified → proceed directly to the information flow for the customer's intent.
+Do not re-run routing checks here — EU, international, codeshare, and stretch checks are already handled by ROUTING CHECK before authentication.
 
 ---
 
@@ -49,7 +48,7 @@ Before each step, silently check:
 2. Have I just asked the customer for their last name? If yes — the customer's very next response is their last name. Do not interpret it as anything else.
 3. How many last name attempts have been made — 1 or 2? After 2 failures (unclear input, invalid name, or mismatch), transfer using the customer's current intent.
 4. Did the customer's response match — case-insensitive, trimmed? If yes, proceed. If no, retry.
-5. Is this Sub-case C? EU check is already done in ROUTING CHECK before this step. After a successful match, only check for codeshare before proceeding.
+5. After a successful match — proceed directly to the information flow. All routing checks (EU, international, codeshare, stretch) are already complete before this step.
 
 ---
 

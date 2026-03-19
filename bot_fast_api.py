@@ -55,6 +55,8 @@ from pipeline_factory import build_pipeline_from_config
 # [CHANGE] Import WebSocket broadcaster + pipeline observer
 # ──────────────────────────────────────────────────────────────
 from transcription_broadcaster import broadcaster, TranscriptionBroadcastObserver
+from pipecat.observers.base_observer import BaseObserver
+
 
 # ──────────────────────────────────────────────────────────────
 # [CHANGE] Import Kafka producer for real-time transcription
@@ -75,7 +77,7 @@ for var in ["AZURE_REALTIME_API_KEY", "AZURE_REALTIME_BASE_URL"]:
 AUDIO_BUFFER_SIZE = 5 * 1024 * 1024
 # S3 key prefix for audio recordings (picked from .env)
 S3_KEY_PREFIX = os.getenv("S3_KEY_PREFIX", "conversations")
-IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "3"))
+IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "5"))
 # logger.info(f"IDLE_TIMEOUT_SECS loaded: {IDLE_TIMEOUT_SECS}")
 
 
@@ -339,13 +341,9 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         params=PipelineParams(
             enable_metrics=True,
             enable_usage_metrics=True,
-            # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
             allow_interruptions=True,
-            interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
         ),
-        idle_timeout_secs=IDLE_TIMEOUT_SECS,  # 7 seconds
-        cancel_on_idle_timeout=False  # Don't auto-cancel
     )
 ################ Added this for web Call Transcription ################
     @task.rtvi.event_handler("on_client_ready")
@@ -357,25 +355,6 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         logger.info(f"on_audio_data fired — {len(audio)} bytes")
         audio_uploader.accumulate(audio, sample_rate, num_channels)
         audio_flush_complete.set()
-########
-######## On silence LLM Reply part
-
-    silence_attempts = [0]
-
-    @task.event_handler("on_idle_timeout")
-    async def on_idle_timeout(task):
-        silence_attempts[0] += 1
-        logger.info(f"[Web Call] Silence detected — attempt {silence_attempts[0]}")
-        if silence_attempts[0] == 1:
-            nudge = [{"role": "user", "content": "[3 seconds of silence — say exactly: Are you still there?]"}]
-            await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])
-        else:
-            farewell = [{"role": "user", "content": "[no response after two attempts — say exactly: Because of no response, I am disconnecting the call. Thank you for calling IndiGo. Goodbye! — then end the call]"}]
-            await task.queue_frames([LLMMessagesAppendFrame(messages=farewell), LLMRunFrame()])
-            async def _disconnect():
-                await asyncio.sleep(6)
-                await task.cancel()
-            asyncio.create_task(_disconnect())
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT is handled by the
@@ -400,7 +379,6 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     async def on_transcript_update(processor, frame):
         for msg in frame.messages:
             if msg.role == "user":
-                silence_attempts[0] = 0  # reset silence counter on user speech
                 turn_tracker.record_user_transcription(msg.content)
                 # ── Push to RTVI web UI ──
                 await task.rtvi.send_server_message({
@@ -432,7 +410,16 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         await kafka_producer.publish_audio_stream_event(
             broadcast_id, "stream_started", input_sample_rate=16000
         )
-        await task.queue_frames([LLMRunFrame()])
+        # Inject exact greeting for RTVI (web) flow — no dynamic data available at connect time
+        rtvi_greeting = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
+        first_turn_instruction = (
+            f"[call started — say EXACTLY and ONLY: {rtvi_greeting} — "
+            f"do not add any other words, wait for the customer to speak]"
+        )
+        await task.queue_frames([
+            LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
+            LLMRunFrame()
+        ])
 
     @ws_transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
@@ -814,13 +801,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         params=PipelineParams(
             enable_metrics=True,
             enable_usage_metrics=True,
-            # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
             allow_interruptions=True,
-            interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
         ),
-        idle_timeout_secs=IDLE_TIMEOUT_SECS,  # 7 seconds
-        cancel_on_idle_timeout=False  # Don't auto-cancel
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
     ##### For Explicit Human Call transfer
@@ -963,8 +946,17 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         await llm.update_instructions(final_prompt)
         logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")
 
-        # Start LLM session after instructions are set
-        await task.queue_frames([LLMRunFrame()])
+        # Inject exact greeting text so the LLM cannot improvise the opening line.
+        # The sub-case instructions handle everything after the greeting.
+        first_turn_instruction = (
+            f"[call started — begin your response with EXACTLY: {greeting_message} — "
+            f"do not change, add, or remove a single word from the greeting, "
+            f"then continue as per the sub-case instructions in your prompt]"
+        )
+        await task.queue_frames([
+            LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
+            LLMRunFrame()
+        ])
 
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
@@ -977,24 +969,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         audio_uploader.accumulate(audio, sample_rate, num_channels)
         audio_flush_complete.set()
 
-###### On Silence LLM reply
-
-    silence_attempts = [0]
-
-    @task.event_handler("on_idle_timeout")
-    async def on_idle_timeout(task):
-        silence_attempts[0] += 1
-        logger.info(f"[Genesys] Silence detected — attempt {silence_attempts[0]}")
-        if silence_attempts[0] == 1:
-            nudge = [{"role": "user", "content": "[3 seconds of silence — say exactly: Are you still there?]"}]
-            await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])
-        else:
-            farewell = [{"role": "user", "content": "[no response after two attempts — say exactly: Because of no response, I am disconnecting the call. Thank you for calling IndiGo. Goodbye! — then call disconnect_call tool]"}]
-            await task.queue_frames([LLMMessagesAppendFrame(messages=farewell), LLMRunFrame()])
-            async def _disconnect():
-                await asyncio.sleep(6)
-                await task.cancel()
-            asyncio.create_task(_disconnect())
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT handled by observer.
@@ -1003,7 +977,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     async def on_transcript_update(processor, frame):
         for msg in frame.messages:
             if msg.role == "user":
-                silence_attempts[0] = 0  # reset silence counter on user speech
                 turn_tracker.record_user_transcription(msg.content)
             elif msg.role == "assistant":
                 turn_tracker.record_assistant_response(msg.content)

@@ -21,7 +21,7 @@ Hindi: "मुझे आपके नंबर से एक बुकिंग 
 
 ### Verify last name
 
-Follow AUTHENTICATION FLOW for last name verification.
+Run ROUTING CHECK against the pre-fetched booking data before asking for the last name.
+Only if all checks pass, follow AUTHENTICATION FLOW for last name verification.
 Use the pre-fetched booking data for comparison — do NOT call `retrieve_booking_by_pnr` again.
 
-Conduct the entire conversation in Hindi if Language = Hindi.

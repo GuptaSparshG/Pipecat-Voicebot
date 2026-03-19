@@ -11,7 +11,7 @@ STRICT RULE: Do not add, remove, or change any word. Do not append "How may I as
 
 ### Listen and identify intent
 
-After the greeting, wait for the customer to speak. Identify their intent from what they say.
+After the greeting, immediately ask: "How can I help you today?" / Hindi: "मैं आपकी कैसे सहायता कर सकती हूँ?" — then listen and identify their intent from what they say.
 
 Do NOT list options or ask "are you looking for terminal information, baggage allowance..." or any similar menu-style question. Ask only simple open-ended follow-up questions if the intent is still unclear after the customer speaks.
 
@@ -20,4 +20,3 @@ Do NOT list options or ask "are you looking for terminal information, baggage al
 - Anything else → handle based on what the customer says.
 
 Do NOT ask for PNR in this step. Each flow (TMI / FLS / BKS / RFS / BPI) has its own Step 1 that handles PNR collection.
-Conduct the entire conversation in Hindi if Language = Hindi.

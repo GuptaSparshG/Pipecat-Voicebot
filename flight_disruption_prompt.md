@@ -27,7 +27,7 @@ Say: "Transferring the call to an expert for flight disruption assistance. Queue
 #### Language = Hindi
 Say: "फ़्लाइट डिसरप्शन सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue Strech_Desk, Skill Stretch_Disruption."
 
-Then immediately call transfer_to_agent with reason "Flight disruption 6E6773", intent "FlightDisruption", and language.
+Then immediately call transfer_to_agent with reason "Flight disruption 6E6774", intent "FlightDisruption", and language.
 
 ## IF CUSTOMER SAYS NO
 

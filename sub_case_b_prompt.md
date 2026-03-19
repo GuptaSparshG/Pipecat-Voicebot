@@ -29,7 +29,7 @@ English: "Got it, I'll look into PNR A for Alpha, B for Bravo, 1, 2, C for Charl
 Hindi: "ठीक है, मैं PNR A for Alpha, B for Bravo, 1, 2, C for Charlie, D for Delta देख रही हूँ। क्या आप अपना उपनाम बता सकते हैं?"
 (Adapt the NATO readout to match the actual selected recordLocator.)
 
-Follow AUTHENTICATION FLOW for last name verification.
+Run ROUTING CHECK against the selected booking's pre-fetched data before asking for the last name.
+Only if all checks pass, follow AUTHENTICATION FLOW for last name verification.
 Use the selected booking's pre-fetched data for comparison — do NOT call `retrieve_booking_by_pnr` again.
 
-Conduct the entire conversation in Hindi if Language = Hindi.

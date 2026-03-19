@@ -53,7 +53,7 @@ If YES:
 Step 1 — Speak first (do not skip):
 English: "Transferring the call to an expert for Stretch booking assistance. Queue Strech_Desk, Skill Strech."
 Hindi: "Stretch बुकिंग सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue Strech_Desk, Skill Strech."
-Step 2 — Then call transfer_to_agent with reason "Stretch passenger booking" and intent "Codeshare" and language.
+Step 2 — Then call transfer_to_agent with reason "Stretch passenger booking" and intent matching the customer's current intent (e.g. Flight_Status, Booking_Status, Refund_Status, Baggage_Assistance) and language.
 
 ## All Checks Passed
 If none of the above conditions are true — follow AUTHENTICATION FLOW.

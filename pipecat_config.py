@@ -239,7 +239,7 @@
 #             "systemPrompt": system_prompt,
 #             "greetingMessage": "",
 #             "voice": os.getenv("AZURE_VOICELIVE_VOICE", "hi-IN-Meera:DragonHDV2.3NeuralAashiNeural"),
-#             "temperature": float(os.getenv("model_temperature", "0.0")),
+#             "temperature": float(os.getenv("model_temperature", "0.2")),
 #             "defaultLanguage": os.getenv("model_language", "en-IN"),
 #         },
 #         "model_config": {
@@ -771,7 +771,7 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
             "systemPrompt": system_prompt,
             "greetingMessage": "",
             "voice": os.getenv("AZURE_VOICELIVE_VOICE", "hi-IN-Meera:DragonHDV2.3NeuralAashiNeural"),
-            "temperature": float(os.getenv("model_temperature", "0.0")),
+            "temperature": float(os.getenv("model_temperature", "0.2")),
             "defaultLanguage": os.getenv("model_language", "en-IN"),
         },
         "model_config": {

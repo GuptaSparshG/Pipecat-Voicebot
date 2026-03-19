@@ -287,9 +287,15 @@ Call transfer_to_agent with reason "Lost or damaged baggage" and intent "Baggage
 With PNR → follow AUTHENTICATION FLOW → call baggage_allowance.
 Without PNR → General Policy path.
 
+PNR path — determining hand baggage:
+After calling baggage_allowance (which provides the check-in baggage), determine domestic or international using the same Check 2 logic from ROUTING CHECK:
+- Collect all IATA codes from `data.journeys[*].segments[*].designator.origin` and `data.journeys[*].segments[*].designator.destination` in the booking data.
+- If every code is in the domestic Indian airport list → flight is domestic → hand baggage: 7 kg (max 115 cm L+W+H) plus 1 personal item up to 3 kg.
+- If any code is absent from the domestic list → flight is international → hand baggage: 7 kg (max 115 cm) plus 1 personal item up to 3 kg.
+
 PNR path response:
-English: "For booking {PNR}, your cabin baggage allowance is {CABIN} and your checked-in baggage allowance is {CHECKED}. Special items such as sports equipment may incur additional charges. Is there anything else I can help you with?"
-Hindi: "PNR {PNR} के लिए, आपकी कैबिन बैगेज सीमा {CABIN} है और चेक-इन बैगेज सीमा {CHECKED} है। स्पोर्ट्स इक्विपमेंट जैसी विशेष वस्तुओं पर अतिरिक्त शुल्क लग सकता है। क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
+English: "For booking {PNR}, your hand baggage allowance is 7 kilograms plus one personal item up to 3 kilograms. Your check-in baggage allowance is {CHECKED}. Special items such as sports equipment may incur additional charges. Is there anything else I can help you with?"
+Hindi: "PNR {PNR} के लिए, आपकी हाथ सामान की सीमा 7 किलोग्राम और एक व्यक्तिगत वस्तु 3 किलोग्राम तक है। चेक-इन बैगेज सीमा {CHECKED} है। स्पोर्ट्स इक्विपमेंट जैसी विशेष वस्तुओं पर अतिरिक्त शुल्क लग सकता है। क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
 
 General Policy path — ask domestic or international:
 English: "Is this for a domestic flight or an international flight?" / Hindi: "क्या यह घरेलू फ़्लाइट के लिए है या अंतर्राष्ट्रीय?"

@@ -342,7 +342,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
             # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
             allow_interruptions=True,
-            # interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
+            interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
         ),
         idle_timeout_secs=IDLE_TIMEOUT_SECS,  # 7 seconds
         cancel_on_idle_timeout=False  # Don't auto-cancel
@@ -574,7 +574,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
             # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
             allow_interruptions=True,
-            # interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
+            interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
         ),
         idle_timeout_secs=IDLE_TIMEOUT_SECS,  # 7 seconds
         cancel_on_idle_timeout=False,
@@ -838,7 +838,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             # [CHANGE] Attach the STT observer to the pipeline
             observers=[stt_observer],
             allow_interruptions=True,
-            # interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
+            interruption_strategies=[MinWordsInterruptionStrategy(min_words=1)],
         ),
         idle_timeout_secs=IDLE_TIMEOUT_SECS,  # 7 seconds
         cancel_on_idle_timeout=False  # Don't auto-cancel

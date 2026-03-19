@@ -75,7 +75,7 @@ for var in ["AZURE_REALTIME_API_KEY", "AZURE_REALTIME_BASE_URL"]:
 AUDIO_BUFFER_SIZE = 5 * 1024 * 1024
 # S3 key prefix for audio recordings (picked from .env)
 S3_KEY_PREFIX = os.getenv("S3_KEY_PREFIX", "conversations")
-IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "7"))
+IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "3"))
 # logger.info(f"IDLE_TIMEOUT_SECS loaded: {IDLE_TIMEOUT_SECS}")
 
 
@@ -360,14 +360,22 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
 ########
 ######## On silence LLM Reply part
 
+    silence_attempts = [0]
+
     @task.event_handler("on_idle_timeout")
     async def on_idle_timeout(task):
-        logger.info("[Web Call] Silence detected — nudging user")
-        if hasattr(llm, 'trigger_response'):
-            await llm.trigger_response()
-        else:
-            nudge = [{"role": "user", "content": "[silence — user has not responded]"}]
+        silence_attempts[0] += 1
+        logger.info(f"[Web Call] Silence detected — attempt {silence_attempts[0]}")
+        if silence_attempts[0] == 1:
+            nudge = [{"role": "user", "content": "[3 seconds of silence — say exactly: Are you still there?]"}]
             await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])
+        else:
+            farewell = [{"role": "user", "content": "[no response after two attempts — say exactly: Because of no response, I am disconnecting the call. Thank you for calling IndiGo. Goodbye! — then end the call]"}]
+            await task.queue_frames([LLMMessagesAppendFrame(messages=farewell), LLMRunFrame()])
+            async def _disconnect():
+                await asyncio.sleep(6)
+                await task.cancel()
+            asyncio.create_task(_disconnect())
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT is handled by the
@@ -392,6 +400,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     async def on_transcript_update(processor, frame):
         for msg in frame.messages:
             if msg.role == "user":
+                silence_attempts[0] = 0  # reset silence counter on user speech
                 turn_tracker.record_user_transcription(msg.content)
                 # ── Push to RTVI web UI ──
                 await task.rtvi.send_server_message({
@@ -970,14 +979,22 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
 ###### On Silence LLM reply
 
+    silence_attempts = [0]
+
     @task.event_handler("on_idle_timeout")
     async def on_idle_timeout(task):
-        logger.info("[Genesys] Silence detected — nudging user")
-        if hasattr(llm, 'trigger_response'):
-            await llm.trigger_response()
-        else:
-            nudge = [{"role": "user", "content": "[silence — user has not responded]"}]
+        silence_attempts[0] += 1
+        logger.info(f"[Genesys] Silence detected — attempt {silence_attempts[0]}")
+        if silence_attempts[0] == 1:
+            nudge = [{"role": "user", "content": "[3 seconds of silence — say exactly: Are you still there?]"}]
             await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])
+        else:
+            farewell = [{"role": "user", "content": "[no response after two attempts — say exactly: Because of no response, I am disconnecting the call. Thank you for calling IndiGo. Goodbye! — then call disconnect_call tool]"}]
+            await task.queue_frames([LLMMessagesAppendFrame(messages=farewell), LLMRunFrame()])
+            async def _disconnect():
+                await asyncio.sleep(6)
+                await task.cancel()
+            asyncio.create_task(_disconnect())
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT handled by observer.
@@ -986,6 +1003,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     async def on_transcript_update(processor, frame):
         for msg in frame.messages:
             if msg.role == "user":
+                silence_attempts[0] = 0  # reset silence counter on user speech
                 turn_tracker.record_user_transcription(msg.content)
             elif msg.role == "assistant":
                 turn_tracker.record_assistant_response(msg.content)

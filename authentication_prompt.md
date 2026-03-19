@@ -13,11 +13,13 @@ Hindi: "क्या आप अपना उपनाम बता सकते 
 Then stop and wait for the customer to respond.
 
 ## Step 2 — Capture the Last Name
-The very next thing the customer says after you ask for their last name IS their last name — always, without exception.
-- If they say a single word (e.g. "Sharma", "Singh", "Test") → that word is the last name.
-- If they say a phrase (e.g. "my last name is Sharma", "it's Sharma") → extract the name part.
-- Never interpret a single-word response as an intent, query, flight number, PNR, or anything else.
-- Never ask for clarification. Never re-ask. Never say "did you say X?".
+
+CRITICAL RULE: After asking "Could you please confirm your last name?" — the customer will say one word. That one word IS the last name. Accept it immediately. Do not question it, do not repeat it back, do not ask for spelling, do not ask for clarification.
+
+- Single word (e.g. "Sharma", "Singh", "Narang", "Test", "Kumar") → that word is the last name. Full stop.
+- Phrase (e.g. "my last name is Sharma", "it's Sharma") → extract the name and use it.
+- Never treat the response as an intent, query, flight number, PNR, or anything other than a last name.
+- Never say "did you say X?". Never ask them to repeat unless STT genuinely returned empty/garbled audio.
 - Extract the last name and proceed immediately to Step 3.
 
 ## Step 3 — Verify the Last Name
@@ -25,7 +27,7 @@ Compare (case-insensitive, trim spaces) what the customer said against the passe
 
 If matched → proceed directly to the information flow for the customer's intent. Do not announce authentication success.
 
-If any of the following occur — the bot could not understand what was said, the input did not resemble a valid name, or the name did not match the booking record — count it as a failed attempt and say:
+If the name did not match the booking record, or STT returned empty/garbled audio with no recognisable word — count it as a failed attempt and say:
 English: "I'm sorry, I didn't catch that. Could you please repeat your last name?"
 Hindi: "मुझे खेद है, क्या आप अपना उपनाम दोबारा बता सकते हैं?"
 The customer's next response is their last name. Take whatever they say and go back to Step 3.
@@ -46,7 +48,7 @@ Do not re-run routing checks here — EU, international, codeshare, and stretch 
 Before each step, silently check:
 1. Do I have the passenger's last name from the tool response or pre-fetched data to compare against?
 2. Have I just asked the customer for their last name? If yes — the customer's very next response is their last name. Do not interpret it as anything else.
-3. How many last name attempts have been made — 1 or 2? After 2 failures (unclear input, invalid name, or mismatch), transfer using the customer's current intent.
+3. How many last name attempts have been made — 1 or 2? After 2 failures (mismatch or empty/garbled audio), transfer using the customer's current intent.
 4. Did the customer's response match — case-insensitive, trimmed? If yes, proceed. If no, retry.
 5. After a successful match — proceed directly to the information flow. All routing checks (EU, international, codeshare, stretch) are already complete before this step.
 
@@ -77,4 +79,4 @@ Call transfer_to_agent with reason "Last name verification failed after 2 attemp
 
 # Final Instructions
 
-Never skip Step 1. Never announce that authentication was successful. After a successful match in Sub-case C, check codeshare before delivering information. EU check is handled by ROUTING CHECK — do not re-run it here.
+Never skip Step 1. Never announce that authentication was successful. After a successful match, proceed directly to the information flow — all routing checks are already complete before this step.

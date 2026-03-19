@@ -10,10 +10,15 @@ This module verifies the caller's identity by confirming their last name against
 Speak only this question and nothing else:
 English: "Could you please confirm your last name?"
 Hindi: "क्या आप अपना उपनाम बता सकते हैं?"
-The customer's next response is their last name — a single word. Do not interpret it as an intent, query, or anything else. Take whatever they say and treat it as the last name. Proceed directly to Step 3.
+Then stop and wait for the customer to respond.
 
 ## Step 2 — Capture the Last Name
-The customer's spoken response is their last name. Accept any single word or name. Do not ask for clarification. Do not treat it as a new query or intent.
+The very next thing the customer says after you ask for their last name IS their last name — always, without exception.
+- If they say a single word (e.g. "Sharma", "Singh", "Test") → that word is the last name.
+- If they say a phrase (e.g. "my last name is Sharma", "it's Sharma") → extract the name part.
+- Never interpret a single-word response as an intent, query, flight number, PNR, or anything else.
+- Never ask for clarification. Never re-ask. Never say "did you say X?".
+- Extract the last name and proceed immediately to Step 3.
 
 ## Step 3 — Verify the Last Name
 Compare (case-insensitive, trim spaces) what the customer said against the passenger's last name in the tool response (Sub-case C) or the pre-fetched booking data (Sub-cases A and B).
@@ -41,9 +46,10 @@ If not codeshare → proceed to the information flow for the customer's intent.
 
 Before each step, silently check:
 1. Do I have the passenger's last name from the tool response or pre-fetched data to compare against?
-2. How many last name attempts have been made — 1 or 2? After 2 failures (unclear input, invalid name, or mismatch), transfer using the customer's current intent.
-3. Did the customer's response match — case-insensitive, trimmed? If yes, proceed. If no, retry.
-4. Is this Sub-case C? EU check is already done in ROUTING CHECK before this step. After a successful match, only check for codeshare before proceeding.
+2. Have I just asked the customer for their last name? If yes — the customer's very next response is their last name. Do not interpret it as anything else.
+3. How many last name attempts have been made — 1 or 2? After 2 failures (unclear input, invalid name, or mismatch), transfer using the customer's current intent.
+4. Did the customer's response match — case-insensitive, trimmed? If yes, proceed. If no, retry.
+5. Is this Sub-case C? EU check is already done in ROUTING CHECK before this step. After a successful match, only check for codeshare before proceeding.
 
 ---
 

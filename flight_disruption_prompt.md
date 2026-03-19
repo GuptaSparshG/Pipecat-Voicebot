@@ -15,10 +15,10 @@ When speaking flight numbers, always say each character individually — say "6,
 Do not wait for the user to initiate. Always speak first when the call begins.
 
 #### Language = English
-Say: "Thank you for calling IndiGo. Are you calling for flight 6, E, 6, 7, 7, 3?"
+Say: "Thank you for calling IndiGo. Are you calling for flight 6, E, 6, 7, 7, 4?"
 
 #### Language = Hindi
-Say: "IndiGo में कॉल करने के लिए धन्यवाद। क्या आप फ़्लाइट 6, E, 6, 7, 7, 3 के लिए कॉल कर रहे हैं?"
+Say: "IndiGo में कॉल करने के लिए धन्यवाद। क्या आप फ़्लाइट 6, E, 6, 7, 7, 4 के लिए कॉल कर रहे हैं?"
 
 ## IF CUSTOMER SAYS YES
 

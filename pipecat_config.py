@@ -239,7 +239,7 @@
 #             "systemPrompt": system_prompt,
 #             "greetingMessage": "",
 #             "voice": os.getenv("AZURE_VOICELIVE_VOICE", "hi-IN-Meera:DragonHDV2.3NeuralAashiNeural"),
-#             "temperature": float(os.getenv("model_temperature", "0.2")),
+#             "temperature": float(os.getenv("model_temperature", "0.0")),
 #             "defaultLanguage": os.getenv("model_language", "en-IN"),
 #         },
 #         "model_config": {
@@ -632,7 +632,8 @@ def _extract_config(data: Dict[str, Any]) -> Tuple[str, str, Dict[str, Any], str
     config_obj = data.get("config", {})
     voice = config_obj.get("voice", "coral")
     system_prompt = config_obj.get("systemPrompt", "")
-    greeting_message = config_obj.get("greetingMessage", "")
+    # greeting_message = config_obj.get("greetingMessage", "")  # disabled: greeting is built dynamically in on_open
+    greeting_message = ""
     tools_dict = data.get("tools", {})
 
     today = datetime.now().strftime("%Y-%m-%d")
@@ -770,7 +771,7 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
             "systemPrompt": system_prompt,
             "greetingMessage": "",
             "voice": os.getenv("AZURE_VOICELIVE_VOICE", "hi-IN-Meera:DragonHDV2.3NeuralAashiNeural"),
-            "temperature": float(os.getenv("model_temperature", "0.2")),
+            "temperature": float(os.getenv("model_temperature", "0.0")),
             "defaultLanguage": os.getenv("model_language", "en-IN"),
         },
         "model_config": {

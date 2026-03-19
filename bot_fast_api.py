@@ -821,7 +821,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data)
         llm.register_function("disconnect_call", wrap_tool(disconnect_handler, "disconnect_call", turn_tracker))
         # Register play_audio handler (streams hold music WAV to caller)
-        _hold_music_path = os.path.join(_base, "Indigo Final Master - 201224.wav")
+        _hold_music_path = os.path.join(_base, "Indigo FINAL Master - 201224.wav")
         play_audio_handler = make_play_audio_handler(task_ref, _hold_music_path)
         llm.register_function("play_audio", wrap_tool(play_audio_handler, "play_audio", turn_tracker))
 

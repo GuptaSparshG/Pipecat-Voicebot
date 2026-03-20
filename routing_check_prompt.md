@@ -23,7 +23,7 @@ Step 2 — Then call transfer_to_agent with reason "EU flight booking" and inten
 ## Check 2 — International Flight
 Evaluate as follows — do all three steps in order:
 
-Step A: Collect every value from `data.journeys[*].segments[*].designator.origin` and `data.journeys[*].segments[*].designator.destination` across the entire booking response.
+Step A: Collect every value from `data.journeys[*].segments[*].designator.origin` and `data.journeys[*].segments[*].designator.destination` and `data.journeys[*].designator.origin` and `data.journeys[*].designator.destination` across the entire booking response.
 Step B: Look up each collected code in the Domestic Indian Airport list below.
 Step C: If every collected code is present in the domestic list → the booking is fully domestic → Check 2 does NOT trigger. If even one code is absent from the domestic list → the booking has an international segment → Check 2 triggers.
 

@@ -171,7 +171,10 @@ These apply at any point during the call.
 ### Blue Chip (mid-call mention)
 If customer says they are a Blue Chip member:
 English: "Do you have any query regarding your Blue Chip account?" / Hindi: "क्या आपके Blue Chip अकाउंट के बारे में कोई प्रश्न है?"
-If YES → transfer: Queue BluChip_Desk, Skill Account_Mgmt. Call transfer_to_agent with reason "Blue Chip account query" and intent "Account_Mgmt" and language.
+If YES → 
+English: "Transferring the call to an expert for Blue Chip account assistance. Queue BluChip_Desk, Skill Account_Mgmt."
+Hindi: "Blue Chip अकाउंट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue BluChip_Desk, Skill Account_Mgmt."
+transfer: Queue BluChip_Desk, Skill Account_Mgmt. Call transfer_to_agent with reason "Blue Chip account query" and intent "Account_Mgmt" and language. Spea
 If NO → continue normally.
 
 ### EU Flight

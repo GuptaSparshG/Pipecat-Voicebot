@@ -103,9 +103,9 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
 
         routing = INTENT_SKILL_MAP[intent]
         queue = routing["Queue"].value
-        skill = routing["SKill"].value
+        skill = routing["Skill"].value
 
-        logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', SKill='{skill}'")
+        logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', Skill='{skill}'")
         print(f"[transfer_to_agent] >>> TRANSFER TRIGGERED | reason='{reason}' | intent='{intent}' | Queue='{queue}' | Skill='{skill}'", flush=True)
 
         # Let the bot speak the farewell message first, then disconnect
@@ -116,7 +116,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         output_vars = {
             "Agent_Transfer": "true",
             "Queue": queue,
-            "SKill": skill,
+            "Skill": skill,
             "Language": language,
             "PNR": pnr,
             "FirstName": first_name,

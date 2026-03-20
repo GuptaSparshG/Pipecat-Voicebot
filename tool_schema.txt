@@ -170,6 +170,21 @@
                 "LastName": {
                     "type": "string",
                     "description": "Customer's last name"
+                },
+                "Category": {
+                    "type": "string",
+                    "enum": ["Query", "Other"],
+                    "description": "Salesforce case category"
+                },
+                "Sub_Category": {
+                    "type": "string",
+                    "enum": ["Baggage", "Booking related", "Refund", "Other", "Relevant disposition not available"],
+                    "description": "Salesforce case sub-category"
+                },
+                "Reasons": {
+                    "type": "string",
+                    "enum": ["Contents/ Carriage Restrictions", "PNR / Booking status", "Terminal/Flight information", "Seat/Meal information", "Travel guidelines", "Refund Status/ETA", "Relevant disposition not available", "Test", "Spam", "Other"],
+                    "description": "Reason for the case"
                 }
             },
             "required": ["reason", "intent", "language"]
@@ -205,6 +220,21 @@
                 "LastName": {
                     "type": "string",
                     "description": "Customer's last name"
+                },
+                "Category": {
+                    "type": "string",
+                    "enum": ["Query", "Other"],
+                    "description": "Salesforce case category"
+                },
+                "Sub_Category": {
+                    "type": "string",
+                    "enum": ["Baggage", "Booking related", "Refund", "Other", "Relevant disposition not available"],
+                    "description": "Salesforce case sub-category"
+                },
+                "Reasons": {
+                    "type": "string",
+                    "enum": ["Contents/ Carriage Restrictions", "PNR / Booking status", "Terminal/Flight information", "Seat/Meal information", "Travel guidelines", "Refund Status/ETA", "Relevant disposition not available", "Test", "Spam", "Other"],
+                    "description": "Reason for the case"
                 }
             },
             "required": ["reason", "intents"]

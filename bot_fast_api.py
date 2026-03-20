@@ -90,6 +90,9 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         pnr = params.arguments.get("pnr", "") or ""
         first_name = params.arguments.get("FirstName", "") or ""
         last_name = params.arguments.get("LastName", "") or ""
+        category = params.arguments.get("Category", "") or ""
+        sub_category = params.arguments.get("Sub_Category", "") or ""
+        reasons = params.arguments.get("Reasons", "") or ""
 
         # Validate intent against INTENT_SKILL_MAP; fall back to Default if unknown
         if intent not in INTENT_SKILL_MAP:
@@ -143,6 +146,9 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             call_data["PNR"] = pnr
             call_data["FirstName"] = first_name
             call_data["LastName"] = last_name
+            call_data["Category"] = category
+            call_data["Sub_Category"] = sub_category
+            call_data["Reasons"] = reasons
 
     return transfer_to_agent
 
@@ -157,6 +163,9 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         pnr = params.arguments.get("pnr", "") or ""
         first_name = params.arguments.get("FirstName", "") or ""
         last_name = params.arguments.get("LastName", "") or ""
+        category = params.arguments.get("Category", "") or ""
+        sub_category = params.arguments.get("Sub_Category", "") or ""
+        reasons = params.arguments.get("Reasons", "") or ""
         logger.info(f"[disconnect_call] reason='{reason}', intents={intents}")
 
         # Let the bot finish speaking before disconnecting
@@ -174,6 +183,9 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         call_data["PNR"] = pnr
         call_data["FirstName"] = first_name
         call_data["LastName"] = last_name
+        call_data["Category__c"] = category
+        call_data["Sub_Category__c"] = sub_category
+        call_data["Reasons__c"] = reasons
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
             logger.info("[disconnect_call] Disconnect sent")
@@ -694,7 +706,7 @@ async def run_bot_twilio(websocket_client, stream_sid: str = "", call_sid: str =
     await runner.run(task)
 
 
-async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = ""):
+async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = "", prefetch_task=None):
     """For Genesys AudioHook
 
     Args:
@@ -883,45 +895,49 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         vars = input_vars or {}
         today_date = datetime.now().strftime("%Y-%m-%d")
 
-        # ── Pre-fetch caller data (loyalty + bookings) ──────────────────────
-        loyalty_data, bookings_data = await pre_fetch_caller_data(caller_number)
-        print(f"Pre-fetched loyalty data: {loyalty_data}")
-        print(f"Pre-fetched bookings data: {bookings_data}")
+        # ── Pre-fetch caller data — use task started in server.py, or create now ──
+        nonlocal prefetch_task
+        if prefetch_task is None:
+            prefetch_task = asyncio.create_task(pre_fetch_caller_data(caller_number))
 
-        # Extract givenName from loyalty response (API returns data inside value[0])
-        given_name = ""
-        if isinstance(loyalty_data, dict):
-            loyalty_user = (loyalty_data.get("value") or [{}])[0]
-            #givenName,surname,mobilePhone,mail,extension_cf87a316d5104327949bb7b8286980a0_Tier,extension_cf87a316d5104327949bb7b8286980a0_loyaltyNumber,extension_cf87a316d5104327949bb7b8286980a0_dob,extension_cf87a316d5104327949bb7b8286980a0_Gender,id
-            given_name = loyalty_user.get("givenName", "") or ""
-            ext = "extension_cf87a316d5104327949bb7b8286980a0_"
-            call_data.update({
-                "Loyalty_First_Name__c": loyalty_user.get("givenName", "") or "",
-                "Loyalty_Last_Name__c": loyalty_user.get("surname", "") or "",
-                "Loyalty_Tier__c": loyalty_user.get(f"{ext}Tier", "") or "",
-                "Loyalty_Number__c": loyalty_user.get(f"{ext}loyaltyNumber", "") or "",
-                "Loyalty_Email_Id__c": loyalty_user.get("mail", "") or "",
-                "Loyalty_Mobile__c": loyalty_user.get("mobilePhone", "") or "",
-                "Loyalty_Identifier__c": bool(loyalty_user),
-                "PersonBirthdate": loyalty_user.get(f"{ext}dob", "") or "",
-                "Gender__c": loyalty_user.get(f"{ext}Gender", "") or "",
-            })
+        loyalty_data, bookings_data = {}, {}
+        prefetch_done = False
+        try:
+            loyalty_data, bookings_data = await asyncio.wait_for(
+                asyncio.shield(prefetch_task), timeout=1.0
+            )
+            prefetch_done = True
+            logger.info("[on_open] Pre-fetch completed within 1s")
+        except asyncio.TimeoutError:
+            logger.warning("[on_open] Pre-fetch taking >1s — proceeding immediately, will inject context later")
 
-        # Store input_vars in call_data for access at disconnect time
+        def _extract_prefetch(ld, bd):
+            gn = ""
+            if isinstance(ld, dict):
+                lu = (ld.get("value") or [{}])[0]
+                gn = lu.get("givenName", "") or ""
+                ext = "extension_cf87a316d5104327949bb7b8286980a0_"
+                call_data.update({
+                    "Loyalty_First_Name__c": lu.get("givenName", "") or "",
+                    "Loyalty_Last_Name__c": lu.get("surname", "") or "",
+                    "Loyalty_Tier__c": lu.get(f"{ext}Tier", "") or "",
+                    "Loyalty_Number__c": lu.get(f"{ext}loyaltyNumber", "") or "",
+                    "Loyalty_Email_Id__c": lu.get("mail", "") or "",
+                    "Loyalty_Mobile__c": lu.get("mobilePhone", "") or "",
+                    "Loyalty_Identifier__c": bool(lu),
+                    "PersonBirthdate": lu.get(f"{ext}dob", "") or "",
+                    "Gender__c": lu.get(f"{ext}Gender", "") or "",
+                })
+            bl = []
+            if isinstance(bd, list):
+                bl = bd
+            elif isinstance(bd, dict):
+                bl = bd.get("bookings", bd.get("data", []))
+            rl = [b.get("recordLocator", "") for b in bl if isinstance(b, dict) and b.get("recordLocator")]
+            return gn, bl, rl, len(rl)
+
+        given_name, bookings_list, record_locators, bookings_count = _extract_prefetch(loyalty_data, bookings_data)
         call_data["_input_vars"] = input_vars or {}
-
-        # Extract bookings list (handle both list and dict responses)
-        bookings_list = []
-        if isinstance(bookings_data, list):
-            bookings_list = bookings_data
-        elif isinstance(bookings_data, dict):
-            bookings_list = bookings_data.get("bookings", bookings_data.get("data", []))
-
-        record_locators = [
-            b.get("recordLocator", "") for b in bookings_list
-            if isinstance(b, dict) and b.get("recordLocator")
-        ]
-        bookings_count = len(record_locators)
 
         # Store in session registry for cross-prompt/API access
         session_info = session_registry.get(session_id)
@@ -1020,6 +1036,33 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         # Start LLM session after instructions are set
         await task.queue_frames([LLMRunFrame()])
+
+        # If pre-fetch didn't finish in time, inject context when it does
+        if not prefetch_done:
+            async def _inject_prefetch_when_ready():
+                try:
+                    ld, bd = await prefetch_task
+                    gn, bl, rl, bc = _extract_prefetch(ld, bd)
+                    call_data["_input_vars"] = input_vars or {}
+                    s_info = session_registry.get(session_id)
+                    if s_info:
+                        s_info.extra["record_locators"] = rl
+                        s_info.extra["given_name"] = gn
+                        s_info.extra["bookings_count"] = bc
+                    context = (
+                        "\n\n## PRE-FETCHED CALLER DATA (now available)\n"
+                        f"- givenName: {gn or '(not found)'}\n"
+                        f"- Bookings found: {bc}\n"
+                        f"- Record locators: {json.dumps(rl)}\n"
+                        f"- Full bookings data: {json.dumps(bl)}\n"
+                    )
+                    await task.queue_frames([
+                        LLMMessagesAppendFrame(messages=[{"role": "user", "content": context}])
+                    ])
+                    logger.info(f"[on_open] Injected delayed pre-fetch: given_name={gn!r}, bookings={bc}")
+                except Exception:
+                    logger.exception("[on_open] Background pre-fetch injection failed")
+            asyncio.create_task(_inject_prefetch_when_ready())
 
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):

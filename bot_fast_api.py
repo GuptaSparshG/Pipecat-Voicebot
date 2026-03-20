@@ -102,8 +102,8 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             intent = "Default"
 
         routing = INTENT_SKILL_MAP[intent]
-        queue = routing["Queue"]
-        skill = routing["SKill"]
+        queue = routing["Queue"].value
+        skill = routing["SKill"].value
 
         logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', SKill='{skill}'")
         print(f"[transfer_to_agent] >>> TRANSFER TRIGGERED | reason='{reason}' | intent='{intent}' | Queue='{queue}' | Skill='{skill}'", flush=True)

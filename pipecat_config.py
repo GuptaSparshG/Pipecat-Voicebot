@@ -605,7 +605,7 @@ PLAY_AUDIO_TOOL_SCHEMA = {
         "properties": {
             "duration": {
                 "type": "integer",
-                "description": "Duration in seconds to play hold music (e.g. 5)",
+                "description": "Duration in seconds to play hold music (e.g. 11)",
             },
         },
         "required": ["duration"],

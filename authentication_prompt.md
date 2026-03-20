@@ -1,6 +1,6 @@
 # Role and Objective
 
-This module verifies the caller's identity by confirming their last name against the booking record. Follow it immediately after ROUTING CHECK passes (Sub-case C) — or in Sub-cases A and B directly after the greeting.
+This module verifies the caller's identity by confirming their last name against the booking record. Follow it immediately after ROUTING CHECK passes — in all sub-cases (A, B, and C). Never skip or run before ROUTING CHECK completes.
 
 ---
 

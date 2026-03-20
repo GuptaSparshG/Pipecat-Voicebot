@@ -12,7 +12,7 @@ Usage:
     from routing_enums import Queue, Skill, INTENT_SKILL_MAP
 
     routing = INTENT_SKILL_MAP.get("Booking_Status")
-    # → {"Queue": Queue.CPD_DESK, "SKill": Skill.BOOKING_STATUS}
+    # → {"Queue": Queue.CPD_DESK, "Skill": Skill.BOOKING_STATUS}
 """
 
 from enum import Enum
@@ -160,63 +160,63 @@ QUEUE_SKILLS: dict = {
 # INTENT → ROUTING MAP
 # Used by transfer_to_agent handler in bot_fast_api.py
 # Key = intent string passed by LLM
-# Value = {"Queue": Queue, "SKill": Skill}
+# Value = {"Queue": Queue, "Skill": Skill}
 # ─────────────────────────────────────────────
 
 INTENT_SKILL_MAP: dict = {
     # ── New booking / availability query ──
-    "New_Bookings":         {"Queue": Queue.INBOUND_DESK,   "SKill": Skill.NEW_BOOKINGS_CHANGES},
+    "New_Bookings":         {"Queue": Queue.INBOUND_DESK,   "Skill": Skill.NEW_BOOKINGS_CHANGES},
 
     # ── Booking status / PNR info ──
-    "Booking_Status":       {"Queue": Queue.CPD_DESK,        "SKill": Skill.BOOKING_STATUS},
+    "Booking_Status":       {"Queue": Queue.CPD_DESK,        "Skill": Skill.BOOKING_STATUS},
 
     # ── Flight status ──
-    "Flight_Status":        {"Queue": Queue.IROP_DESK,       "SKill": Skill.FLIGHT_STATUS},
+    "Flight_Status":        {"Queue": Queue.IROP_DESK,       "Skill": Skill.FLIGHT_STATUS},
 
     # ── Refund ──
-    "Refund_Status":        {"Queue": Queue.INBOUND_DESK,    "SKill": Skill.REFUND_STATUS},
+    "Refund_Status":        {"Queue": Queue.INBOUND_DESK,    "Skill": Skill.REFUND_STATUS},
 
     # ── Cancel / reschedule ──
-    "Cancel_Booking":       {"Queue": Queue.INBOUND_DESK,    "SKill": Skill.CANCEL_BOOKING},
+    "Cancel_Booking":       {"Queue": Queue.INBOUND_DESK,    "Skill": Skill.CANCEL_BOOKING},
 
     # ── Lost / damaged baggage ──
-    "Baggage_Assistance":   {"Queue": Queue.MHB_DESK,        "SKill": Skill.BAGGAGE_ASSISTANCE},
+    "Baggage_Assistance":   {"Queue": Queue.MHB_DESK,        "Skill": Skill.BAGGAGE_ASSISTANCE},
 
     # ── PNR errors / capture failures ──
-    "Error_Handling":       {"Queue": Queue.INBOUND_DESK,    "SKill": Skill.ERROR_HANDLING},
+    "Error_Handling":       {"Queue": Queue.INBOUND_DESK,    "Skill": Skill.ERROR_HANDLING},
 
     # ── Off-topic / abusive / sensitive / manipulation ──
-    "Other_Query":          {"Queue": Queue.INBOUND_DESK,    "SKill": Skill.OTHER_QUERY},
+    "Other_Query":          {"Queue": Queue.INBOUND_DESK,    "Skill": Skill.OTHER_QUERY},
 
     # ── Safety / security threats ──
-    "ERM":                  {"Queue": Queue.ERM_DESK,         "SKill": Skill.ERM},
+    "ERM":                  {"Queue": Queue.ERM_DESK,         "Skill": Skill.ERM},
 
     # ── VIP customers ──
-    "VIP":                  {"Queue": Queue.STRECH_DESK,     "SKill": Skill.VIP},
+    "VIP":                  {"Queue": Queue.STRECH_DESK,     "Skill": Skill.VIP},
 
     # ── Flight disruption ──
-    "FlightDisruption":     {"Queue": Queue.STRECH_DESK,     "SKill": Skill.STRETCH_DISRUPTION},
+    "FlightDisruption":     {"Queue": Queue.STRECH_DESK,     "Skill": Skill.STRETCH_DISRUPTION},
 
     # ── Codeshare queries ──
-    "Codeshare":            {"Queue": Queue.STRECH_DESK,     "SKill": Skill.STRECH},
+    "Codeshare":            {"Queue": Queue.STRECH_DESK,     "Skill": Skill.STRECH},
 
     # ── Name change requests ──
-    "Name_Change":          {"Queue": Queue.NAME_CHANGE_DESK, "SKill": Skill.NAME_CHANGE},
+    "Name_Change":          {"Queue": Queue.NAME_CHANGE_DESK, "Skill": Skill.NAME_CHANGE},
 
     # ── BluChip loyalty ──
-    "Tier_Benefits":        {"Queue": Queue.BLUCHIP_DESK,    "SKill": Skill.TIER_BENEFITS},
-    "Acc_RP":               {"Queue": Queue.BLUCHIP_DESK,    "SKill": Skill.ACC_RP},
-    "Red_RP":               {"Queue": Queue.BLUCHIP_DESK,    "SKill": Skill.RED_RP},
-    "Program_Partners":     {"Queue": Queue.BLUCHIP_DESK,    "SKill": Skill.PROGRAM_PARTNERS},
-    "Enrollment_Login":     {"Queue": Queue.BLUCHIP_DESK,    "SKill": Skill.ENROLLMENT_LOGIN},
-    "Account_Mgmt":         {"Queue": Queue.BLUCHIP_DESK,    "SKill": Skill.ACCOUNT_MGMT},
+    "Tier_Benefits":        {"Queue": Queue.BLUCHIP_DESK,    "Skill": Skill.TIER_BENEFITS},
+    "Acc_RP":               {"Queue": Queue.BLUCHIP_DESK,    "Skill": Skill.ACC_RP},
+    "Red_RP":               {"Queue": Queue.BLUCHIP_DESK,    "Skill": Skill.RED_RP},
+    "Program_Partners":     {"Queue": Queue.BLUCHIP_DESK,    "Skill": Skill.PROGRAM_PARTNERS},
+    "Enrollment_Login":     {"Queue": Queue.BLUCHIP_DESK,    "Skill": Skill.ENROLLMENT_LOGIN},
+    "Account_Mgmt":         {"Queue": Queue.BLUCHIP_DESK,    "Skill": Skill.ACCOUNT_MGMT},
 
     # ── Special assistance / mobility ──
-    "Mobility_Services":    {"Queue": Queue.SPECIAL_ASSISTANCE_DESK, "SKill": Skill.MOBILITY_SERVICES},
+    "Mobility_Services":    {"Queue": Queue.SPECIAL_ASSISTANCE_DESK, "Skill": Skill.MOBILITY_SERVICES},
 
     # ── EU queries ──
-    "EU":                   {"Queue": Queue.EU_DESK,          "SKill": Skill.EU},
+    "EU":                   {"Queue": Queue.EU_DESK,          "Skill": Skill.EU},
 
     # ── Fallback ──
-    "Default":              {"Queue": Queue.INBOUND_DESK,    "SKill": Skill.DEFAULT},
+    "Default":              {"Queue": Queue.INBOUND_DESK,    "Skill": Skill.DEFAULT},
 }

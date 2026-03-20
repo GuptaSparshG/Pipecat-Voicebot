@@ -78,7 +78,7 @@ for var in ["AZURE_REALTIME_API_KEY", "AZURE_REALTIME_BASE_URL"]:
 AUDIO_BUFFER_SIZE = 5 * 1024 * 1024
 # S3 key prefix for audio recordings (picked from .env)
 S3_KEY_PREFIX = os.getenv("S3_KEY_PREFIX", "conversations")
-IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "5"))
+IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "10"))
 # logger.info(f"IDLE_TIMEOUT_SECS loaded: {IDLE_TIMEOUT_SECS}")
 
 
@@ -832,6 +832,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             observers=[stt_observer],
             allow_interruptions=True,
         ),
+        idle_timeout_secs=IDLE_TIMEOUT_SECS,
+        cancel_on_idle_timeout=False,
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
     ##### For Explicit Human Call transfer
@@ -1064,6 +1066,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         audio_uploader.accumulate(audio, sample_rate, num_channels)
         audio_flush_complete.set()
 
+    @task.event_handler("on_idle_timeout")
+    async def on_idle_timeout(task):
+        logger.info("[Genesys] Silence detected — nudging user")
+        if hasattr(llm, 'trigger_response'):
+            await llm.trigger_response()
+        else:
+            nudge = [{"role": "user", "content": "[silence — user has not responded]"}]
+            await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])        
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT handled by observer.

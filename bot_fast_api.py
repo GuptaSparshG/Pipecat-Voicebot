@@ -335,7 +335,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     # ── Real-time audio streaming to Kafka (admin live-listen) ──
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
-    initial_message = "Begin the call. Speak the opening greeting now as instructed in the system prompt."
+    initial_message = "Begin the call. Speak ONLY the exact greeting provided in the call-start instruction — do NOT generate or improvise any other greeting."
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -441,8 +441,9 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         # Inject exact greeting for RTVI (web) flow — no dynamic data available at connect time
         rtvi_greeting = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
         first_turn_instruction = (
-            f"[call started — say EXACTLY and ONLY: {rtvi_greeting} — "
-            f"do not add any other words, wait for the customer to speak]"
+            f"[call started — your ONLY allowed opening is EXACTLY: {rtvi_greeting} — "
+            f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
+            f"wait for the customer to speak]"
         )
         await task.queue_frames([
             LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
@@ -550,7 +551,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
 #
 #     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 #
-#     initial_message = "Begin the call. Speak the opening greeting now as instructed in the system prompt."
+#     initial_message = "Begin the call. Speak ONLY the exact greeting provided in the call-start instruction — do NOT generate or improvise any other greeting."
 #     pipeline, llm = build_pipeline_from_config(
 #         config=full_config,
 #         voice=voice,
@@ -779,7 +780,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # ── Real-time audio streaming to Kafka (admin live-listen) ──
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
-    initial_message = "Begin the call. Speak the opening greeting now as instructed in the system prompt."
+    initial_message = "Begin the call. Speak ONLY the exact greeting provided in the call-start instruction — do NOT generate or improvise any other greeting."
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -939,9 +940,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             active_prompt = _vip_prompt
             logger.info("[on_open] Using vip_prompt")
 
-        # elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
-        #     active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
-        #     logger.info("[on_open] Using erm_prompt + system_prompt fallback")
+        elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
+            active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
+            logger.info("[on_open] Using erm_prompt + system_prompt fallback")
 
         elif str(vars.get("Flight_Disruption", "")).lower() == "true" and _flight_disruption_prompt:
             active_prompt = _flight_disruption_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
@@ -1012,15 +1013,23 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         active_language = "Hindi" if sf_language == "hindi" else "English"
         extra += f"\n\nACTIVE LANGUAGE: {active_language}. Respond ONLY in {active_language} for the entire call unless the customer explicitly switches language. Do not mix languages or translate responses."
 
-        final_prompt = enriched_prompt + extra + pre_fetched_context
+        greeting_rules = (
+            "\n\n## GREETING RULES — MANDATORY, NO EXCEPTIONS\n"
+            "- NEVER generate, improvise, or invent a greeting of your own.\n"
+            "- The ONLY greeting you are allowed to speak is the one explicitly provided to you in the call-start instruction.\n"
+            "- Do NOT add any words before or after the provided greeting text.\n"
+            "- Do NOT paraphrase, translate, shorten, or extend the provided greeting in any way.\n"
+            "- This rule overrides every other instruction in this prompt."
+        )
+        final_prompt = enriched_prompt + extra + pre_fetched_context + greeting_rules
         await llm.update_instructions(final_prompt)
         logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")
 
         # Inject exact greeting text so the LLM cannot improvise the opening line.
         # The sub-case instructions handle everything after the greeting.
         first_turn_instruction = (
-            f"[call started — begin your response with EXACTLY: {greeting_message} — "
-            f"do not change, add, or remove a single word from the greeting, "
+            f"[call started — your ONLY allowed opening is EXACTLY: {greeting_message} — "
+            f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
             f"then continue as per the sub-case instructions in your prompt]"
         )
         await task.queue_frames([

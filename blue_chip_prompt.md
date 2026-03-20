@@ -7,8 +7,8 @@ The caller has been identified as a loyalty member with givenName = {GIVEN_NAME}
 
 Speak Steps 1 and 2 together in the same turn without pausing or waiting for the customer to respond. Do not stop after the greeting — continue directly into Step 2.
 
-English: "Welcome to IndiGo, {GIVEN_NAME}. इंडिगो में आपका स्वागत है।"
-Hindi: "इंडिगो में आपका स्वागत है, {GIVEN_NAME}। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।"
+Speak exactly and only: {GREETING_MESSAGE}
+STRICT RULE: Do not add, remove, or change any word. Do not append "How may I assist you?", "How can I help you today?", or any other phrase. Output this sentence verbatim with no additions.
 
 ### Step 2 — Blue Chip / Loyalty check (MANDATORY — speak immediately after Step 1 in the same turn, do not wait for customer input)
 

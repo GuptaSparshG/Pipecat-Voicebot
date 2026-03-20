@@ -23,7 +23,7 @@ Step 2 — Then call transfer_to_agent with reason "EU flight booking" and inten
 ## Check 2 — International Flight
 Evaluate as follows — do all three steps in order:
 
-Step A: Collect every value from `data.journeys[*].segments[*].designator.origin` and `data.journeys[*].segments[*].designator.destination` across the entire booking response.
+Step A: Collect every value from `data.journeys[*].segments[*].designator.origin` and `data.journeys[*].segments[*].designator.destination` and `data.journeys[*].designator.origin` and `data.journeys[*].designator.destination` across the entire booking response.
 Step B: Look up each collected code in the Domestic Indian Airport list below.
 Step C: If every collected code is present in the domestic list → the booking is fully domestic → Check 2 does NOT trigger. If even one code is absent from the domestic list → the booking has an international segment → Check 2 triggers.
 
@@ -47,13 +47,15 @@ Hindi: "कोडशेयर बुकिंग सहायता के ल�
 Step 2 — Then call transfer_to_agent with reason "Codeshare booking" and intent "Codeshare" and language.
 
 ## Check 4 — Stretch Passenger
-Check if `classOfService` equals `"S"` in ANY fare entry at `data.journeys[*].segments[*].fares[*].classOfService`. Iterate over every journey, every segment, and every fare. If any fare has classOfService = "S", this check triggers.
+Check if `classOfService` equals the string `"true"` in ANY fare entry at `data.journeys[*].segments[*].fares[*].classOfService`. Iterate over every journey, every segment, and every fare. If any fare has classOfService = "true" (string, not boolean), this check triggers.
+
+Note: the API returns classOfService as a string. Match the exact string value "true" — not a boolean true.
 
 If YES:
 Step 1 — Speak first (do not skip):
 English: "Transferring the call to an expert for Stretch booking assistance. Queue Strech_Desk, Skill Strech."
 Hindi: "Stretch बुकिंग सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue Strech_Desk, Skill Strech."
-Step 2 — Then call transfer_to_agent with reason "Stretch passenger booking" and intent "Codeshare" and language.
+Step 2 — Then call transfer_to_agent with reason "Stretch passenger booking" and intent matching the customer's current intent (e.g. Flight_Status, Booking_Status, Refund_Status, Baggage_Assistance) and language.
 
 ## All Checks Passed
 If none of the above conditions are true — follow AUTHENTICATION FLOW.
@@ -103,7 +105,7 @@ retrieve_booking_by_pnr returns segment 1: DEL→BOM, segment 2: BOM→CCU.
 Collect all codes: DEL, BOM, BOM, CCU. All are in the domestic list → Check 2 does NOT trigger.
 
 ## Example 3 — Stretch passenger
-retrieve_booking_by_pnr returns fares with classOfService "S".
+retrieve_booking_by_pnr returns fares with classOfService "true" (string).
 Say: "Transferring the call to an expert for Stretch booking assistance. Queue Strech_Desk, Skill Strech."
 
 ## Example 4 — All checks pass

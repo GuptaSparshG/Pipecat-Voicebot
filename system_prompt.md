@@ -46,12 +46,14 @@ If the customer has spoken but their intent is still unclear, ask: "How can I he
 Once intent is known, route as follows.
 
 FLS or TMI:
-- If PNR is available in PRE-FETCHED CALLER DATA (Sub-cases A or B) → run ROUTING CHECK against the pre-fetched booking data first, then if all checks pass follow AUTHENTICATION FLOW.
+- If PNR is available in PRE-FETCHED CALLER DATA (Sub-cases A or B) → call retrieve_booking_by_pnr with that recordLocator, then run ROUTING CHECK against the full response. If all checks pass, follow AUTHENTICATION FLOW.
 - Otherwise → ask the customer if they have a PNR. If YES → follow PNR CAPTURE FLOW. If NO → follow NO-PNR PATH.
 
 BKS, RFS, or BPI:
-- If PNR is available in PRE-FETCHED CALLER DATA (Sub-cases A or B) → run ROUTING CHECK against the pre-fetched booking data first, then if all checks pass follow AUTHENTICATION FLOW.
+- If PNR is available in PRE-FETCHED CALLER DATA (Sub-cases A or B) → call retrieve_booking_by_pnr with that recordLocator, then run ROUTING CHECK against the full response. If all checks pass, follow AUTHENTICATION FLOW.
 - Otherwise → follow PNR CAPTURE FLOW.
+
+CRITICAL: Never run ROUTING CHECK against PRE-FETCHED CALLER DATA directly. The pre-fetched data does not contain the full booking structure (segments, fares, legs) required for routing checks. Always use the retrieve_booking_by_pnr response.
 
 After successful authentication → deliver information per the intent using the Information Flows below.
 
@@ -72,9 +74,14 @@ Exception: during the WhatsApp Fallback inside PNR CAPTURE FLOW, use the play_au
 ## Tool Usage
 
 ### retrieve_booking_by_pnr
-Call once PNR is confirmed in Sub-case C. Do not call if booking data is already in PRE-FETCHED CALLER DATA (Sub-cases A and B).
+Call in ALL sub-cases to get the full booking data for ROUTING CHECK:
+- Sub-case A: call with the single pre-fetched recordLocator before asking for the last name.
+- Sub-case B: call with the selected recordLocator after the customer selects a booking, before asking for the last name.
+- Sub-case C: call once PNR is confirmed by the customer.
 
 Every time this tool returns a response — call play_audio (duration 11) and immediately run ROUTING CHECK before doing anything else. Do not share details, do not ask for last name, do not proceed until ROUTING CHECK is complete.
+
+Note: the PRE-FETCHED CALLER DATA is used only to identify which bookings exist and to greet the caller. It does NOT contain the full booking structure needed for ROUTING CHECK. Always call retrieve_booking_by_pnr to get that data.
 
 If response is null, empty, or errors → treat as invalid PNR. After 3 failures:
 English: "Transferring the call to an expert for PNR assistance. Queue CPD_Desk, Skill Booking_Status."

@@ -24,12 +24,18 @@ Once the customer selects a booking:
 - By PNR stated directly → match it against the list.
 Use the recordLocator of the selected booking as the PNR.
 
-After the selection is made, confirm the selected PNR using NATO phonetics before proceeding:
-English: "Got it, I'll look into PNR A for Alpha, B for Bravo, 1, 2, C for Charlie, D for Delta. Could you please confirm your last name?"
-Hindi: "ठीक है, मैं PNR A for Alpha, B for Bravo, 1, 2, C for Charlie, D for Delta देख रही हूँ। क्या आप अपना उपनाम बता सकते हैं?"
+After the selection is made, confirm the selected PNR using NATO phonetics:
+English: "Got it, I'll look into PNR A for Alpha, B for Bravo, 1, 2, C for Charlie, D for Delta. Please stay on the line while I check the details."
+Hindi: "ठीक है, मैं PNR A for Alpha, B for Bravo, 1, 2, C for Charlie, D for Delta देख रही हूँ। कृपया लाइन पर बने रहें।"
 (Adapt the NATO readout to match the actual selected recordLocator.)
 
-Run ROUTING CHECK against the selected booking's pre-fetched data before asking for the last name.
-Only if all checks pass, follow AUTHENTICATION FLOW for last name verification.
-Use the selected booking's pre-fetched data for comparison — do NOT call `retrieve_booking_by_pnr` again.
+### Run Routing Check
+
+BEFORE asking for the last name or sharing any information:
+Step 1: Call retrieve_booking_by_pnr with the selected recordLocator.
+Step 2: Call play_audio (duration 11) while the result loads.
+Step 3: Run ROUTING CHECK against the full retrieve_booking_by_pnr response.
+Step 4: Only if ALL routing checks pass → follow AUTHENTICATION FLOW for last name verification.
+
+Do NOT ask for the last name before ROUTING CHECK is complete. Do NOT share any booking details before ROUTING CHECK is complete.
 

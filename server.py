@@ -12,7 +12,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from prometheus_client import Gauge, Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 
-from bot_fast_api import run_bot, run_bot_rtvi, run_bot_twilio
+# from bot_fast_api import run_bot, run_bot_rtvi, run_bot_twilio
+from bot_fast_api import run_bot, run_bot_rtvi  # run_bot_twilio disabled (Twilio not in use)
 from pipecat_config import pre_fetch_caller_data
 
 from session_registry import session_registry
@@ -496,97 +497,90 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
 
 
 # ─────────────────────────────────────────────────────────────
-# ✅ TWILIO — Incoming call webhook + Media Stream WebSocket
+# TWILIO — disabled (Twilio integration not in use)
 # ─────────────────────────────────────────────────────────────
 
-@app.post("/twilio/incoming", response_class=PlainTextResponse)
-async def twilio_incoming_call(request: Request):
-    """Twilio hits this when a call comes in. Returns TwiML to start a Media Stream."""
-    form_data = await request.form()
-    caller = form_data.get("From", "unknown")
-    call_sid = form_data.get("CallSid", "")
-
-    logger.info(f"[Twilio] Incoming call from {caller}, CallSid={call_sid}")
-
-    # Build the WebSocket URL for the <Stream>
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host", f"{HOST}:{PORT}")
-    scheme = "wss" if request.headers.get("x-forwarded-proto") == "https" else "ws"
-    ws_url = f"{scheme}://{host}/twilio/ws"
-
-    twiml = f"""<?xml version="1.0" encoding="UTF-8"?>
-<Response>
-    <Connect>
-        <Stream url="{ws_url}">
-            <Parameter name="caller" value="{caller}" />
-            <Parameter name="callSid" value="{call_sid}" />
-        </Stream>
-    </Connect>
-</Response>"""
-
-    return PlainTextResponse(content=twiml, media_type="application/xml")
-
-
-@app.websocket("/twilio/ws")
-async def twilio_media_stream(websocket: WebSocket):
-    # Check capacity before accepting
-    if tracker.at_capacity:
-        logger.warning(f"Pod {POD_NAME} at capacity ({tracker.count}/{MAX_CONCURRENT_BOTS}). "
-                       "Rejecting Twilio connection.")
-        rejected_sessions.labels(pod=POD_NAME).inc()
-        await websocket.close(code=1013)
-        return
-
-    await websocket.accept()
-    email = os.getenv("REDIS_EMAIL_KEY", "unknown")
-
-    stream_sid = ""
-    phone_number = ""
-    call_sid = ""
-    session_id = ""
-
-    # Wait for Twilio's 'start' event which carries streamSid + custom params
-    try:
-        while True:
-            raw = await websocket.receive_text()
-            data = json.loads(raw)
-            event = data.get("event", "")
-
-            if event == "connected":
-                logger.info("[Twilio WS] Connected event received")
-                continue
-
-            if event == "start":
-                start_info = data.get("start", {})
-                stream_sid = start_info.get("streamSid", "")
-                call_sid = start_info.get("callSid", "")
-                custom_params = start_info.get("customParameters", {})
-                phone_number = custom_params.get("caller", "")
-                session_id = f"twilio-{stream_sid}"
-                logger.info(
-                    f"[Twilio WS] Stream started | "
-                    f"streamSid={stream_sid} callSid={call_sid} caller={phone_number}"
-                )
-                break
-    except Exception as e:
-        logger.error(f"[Twilio WS] Error during handshake: {e}", exc_info=True)
-        return
-
-    await tracker.add(session_id, "twilio", f"{phone_number}:{call_sid}")
-    # ──────────────────────────────────────────────────────────────
-    # [CHANGE] Publish session_started to Kafka
-    # ──────────────────────────────────────────────────────────────
-    await kafka_producer.publish_session_event(session_id, "session_started", {
-        "type": "twilio",
-        "identifier": f"{phone_number}:{call_sid}",
-    })
-    try:
-        # [CHANGE] Pass session_id as track_id for broadcaster/Kafka
-        await run_bot_twilio(websocket, stream_sid=stream_sid, call_sid=call_sid, phone_number=phone_number, email=email, track_id=session_id)
-    except Exception as e:
-        logger.error(f"Exception in run_bot_twilio: {e}", exc_info=True)
-    finally:
-        await tracker.remove(session_id)
-        logger.info(f"Twilio session ended: {session_id}. Active: {tracker.count}/{MAX_CONCURRENT_BOTS}")
+# @app.post("/twilio/incoming", response_class=PlainTextResponse)
+# async def twilio_incoming_call(request: Request):
+#     """Twilio hits this when a call comes in. Returns TwiML to start a Media Stream."""
+#     form_data = await request.form()
+#     caller = form_data.get("From", "unknown")
+#     call_sid = form_data.get("CallSid", "")
+#
+#     logger.info(f"[Twilio] Incoming call from {caller}, CallSid={call_sid}")
+#
+#     host = request.headers.get("x-forwarded-host") or request.headers.get("host", f"{HOST}:{PORT}")
+#     scheme = "wss" if request.headers.get("x-forwarded-proto") == "https" else "ws"
+#     ws_url = f"{scheme}://{host}/twilio/ws"
+#
+#     twiml = f"""<?xml version="1.0" encoding="UTF-8"?>
+# <Response>
+#     <Connect>
+#         <Stream url="{ws_url}">
+#             <Parameter name="caller" value="{caller}" />
+#             <Parameter name="callSid" value="{call_sid}" />
+#         </Stream>
+#     </Connect>
+# </Response>"""
+#
+#     return PlainTextResponse(content=twiml, media_type="application/xml")
+#
+#
+# @app.websocket("/twilio/ws")
+# async def twilio_media_stream(websocket: WebSocket):
+#     if tracker.at_capacity:
+#         logger.warning(f"Pod {POD_NAME} at capacity ({tracker.count}/{MAX_CONCURRENT_BOTS}). "
+#                        "Rejecting Twilio connection.")
+#         rejected_sessions.labels(pod=POD_NAME).inc()
+#         await websocket.close(code=1013)
+#         return
+#
+#     await websocket.accept()
+#     email = os.getenv("REDIS_EMAIL_KEY", "unknown")
+#
+#     stream_sid = ""
+#     phone_number = ""
+#     call_sid = ""
+#     session_id = ""
+#
+#     try:
+#         while True:
+#             raw = await websocket.receive_text()
+#             data = json.loads(raw)
+#             event = data.get("event", "")
+#
+#             if event == "connected":
+#                 logger.info("[Twilio WS] Connected event received")
+#                 continue
+#
+#             if event == "start":
+#                 start_info = data.get("start", {})
+#                 stream_sid = start_info.get("streamSid", "")
+#                 call_sid = start_info.get("callSid", "")
+#                 custom_params = start_info.get("customParameters", {})
+#                 phone_number = custom_params.get("caller", "")
+#                 session_id = f"twilio-{stream_sid}"
+#                 logger.info(
+#                     f"[Twilio WS] Stream started | "
+#                     f"streamSid={stream_sid} callSid={call_sid} caller={phone_number}"
+#                 )
+#                 break
+#     except Exception as e:
+#         logger.error(f"[Twilio WS] Error during handshake: {e}", exc_info=True)
+#         return
+#
+#     await tracker.add(session_id, "twilio", f"{phone_number}:{call_sid}")
+#     await kafka_producer.publish_session_event(session_id, "session_started", {
+#         "type": "twilio",
+#         "identifier": f"{phone_number}:{call_sid}",
+#     })
+#     try:
+#         await run_bot_twilio(websocket, stream_sid=stream_sid, call_sid=call_sid, phone_number=phone_number, email=email, track_id=session_id)
+#     except Exception as e:
+#         logger.error(f"Exception in run_bot_twilio: {e}", exc_info=True)
+#     finally:
+#         await tracker.remove(session_id)
+#         logger.info(f"Twilio session ended: {session_id}. Active: {tracker.count}/{MAX_CONCURRENT_BOTS}")
 
 
 async def main():

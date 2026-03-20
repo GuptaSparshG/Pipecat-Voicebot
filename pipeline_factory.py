@@ -78,7 +78,7 @@ def build_pipeline_from_config(
     tts_provider = model_cfg.get("tts", "").strip().lower()
 
     voice       = voice if voice else agent_cfg.get("voice", os.getenv("model_voice", "coral"))
-    temperature = float(agent_cfg.get("temperature", 0.8))
+    temperature = float(agent_cfg.get("temperature", 0.2))
 
     logger.info(
         f"[pipeline_factory] arch={architecture}  "

@@ -632,7 +632,8 @@ def _extract_config(data: Dict[str, Any]) -> Tuple[str, str, Dict[str, Any], str
     config_obj = data.get("config", {})
     voice = config_obj.get("voice", "coral")
     system_prompt = config_obj.get("systemPrompt", "")
-    greeting_message = config_obj.get("greetingMessage", "")
+    # greeting_message = config_obj.get("greetingMessage", "")  # disabled: greeting is built dynamically in on_open
+    greeting_message = ""
     tools_dict = data.get("tools", {})
 
     today = datetime.now().strftime("%Y-%m-%d")
@@ -734,6 +735,18 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
                     }
                 })
 
+        ## Build Redis-style dict entry
+        # tools_as_redis_dict[tool_def_name] = {
+        #     "description": tool_def_config.get("description", ""),
+        #     "api": {
+        #         "endpoint": tool_def_config.get("url", ""),
+        #         "method": tool_def_config.get("method", "POST"),
+        #         "headers": tool_def_config.get("headers", {}),
+        #         "send_as": tool_def_config.get("send_as", ""), 
+        #     },
+        #     "parameters": params_list,
+        # }
+
         # Build Redis-style dict entry
         tools_as_redis_dict[tool_def_name] = {
             "description": tool_def_config.get("description", ""),
@@ -741,6 +754,7 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
                 "endpoint": tool_def_config.get("url", ""),
                 "method": tool_def_config.get("method", "POST"),
                 "headers": tool_def_config.get("headers", {}),
+                "send_as": tool_def_config.get("send_as", ""),
             },
             "parameters": params_list,
         }
@@ -1065,8 +1079,15 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
                     response = await client.patch(base_url, headers=headers, json=payload, timeout=10)
                 elif http_method == "delete":
                     response = await client.delete(base_url, headers=headers, json=payload, timeout=10)
+                # else:  # post (default)
+                #     response = await client.post(base_url, headers=headers, json=payload, timeout=100)
+
                 else:  # post (default)
-                    response = await client.post(base_url, headers=headers, json=payload, timeout=100)
+                    send_as = tool_config.get("api", {}).get("send_as", "") or tool_config.get("send_as", "")
+                    if send_as == "query_params":
+                        response = await client.post(base_url, headers=headers, params=payload, timeout=100)
+                    else:
+                        response = await client.post(base_url, headers=headers, json=payload, timeout=100)
 
                 try:
                     data = response.json()

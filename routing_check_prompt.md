@@ -47,7 +47,9 @@ Hindi: "कोडशेयर बुकिंग सहायता के ल�
 Step 2 — Then call transfer_to_agent with reason "Codeshare booking" and intent "Codeshare" and language.
 
 ## Check 4 — Stretch Passenger
-Check if `classOfService` equals `"S"` in ANY fare entry at `data.journeys[*].segments[*].fares[*].classOfService`. Iterate over every journey, every segment, and every fare. If any fare has classOfService = "S", this check triggers.
+Check if `classOfService` equals the string `"true"` in ANY fare entry at `data.journeys[*].segments[*].fares[*].classOfService`. Iterate over every journey, every segment, and every fare. If any fare has classOfService = "true" (string, not boolean), this check triggers.
+
+Note: the API returns classOfService as a string. Match the exact string value "true" — not a boolean true.
 
 If YES:
 Step 1 — Speak first (do not skip):
@@ -103,7 +105,7 @@ retrieve_booking_by_pnr returns segment 1: DEL→BOM, segment 2: BOM→CCU.
 Collect all codes: DEL, BOM, BOM, CCU. All are in the domestic list → Check 2 does NOT trigger.
 
 ## Example 3 — Stretch passenger
-retrieve_booking_by_pnr returns fares with classOfService "S".
+retrieve_booking_by_pnr returns fares with classOfService "true" (string).
 Say: "Transferring the call to an expert for Stretch booking assistance. Queue Strech_Desk, Skill Strech."
 
 ## Example 4 — All checks pass

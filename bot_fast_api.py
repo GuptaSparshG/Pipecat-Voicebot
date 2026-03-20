@@ -36,6 +36,7 @@ from metrics_collector import MetricsCollector, wrap_tool
 from logs_payload import dump_session_logs
 from audio_upload_util import AudioUploader
 from session_registry import session_registry
+from salesforce_client import call_salesforce_case_update
 
 from pipecat_config import (
     HUMAN_TRANSFER_TOOL_SCHEMA,
@@ -77,7 +78,7 @@ for var in ["AZURE_REALTIME_API_KEY", "AZURE_REALTIME_BASE_URL"]:
 AUDIO_BUFFER_SIZE = 5 * 1024 * 1024
 # S3 key prefix for audio recordings (picked from .env)
 S3_KEY_PREFIX = os.getenv("S3_KEY_PREFIX", "conversations")
-IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "5"))
+IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "10"))
 # logger.info(f"IDLE_TIMEOUT_SECS loaded: {IDLE_TIMEOUT_SECS}")
 
 
@@ -88,6 +89,12 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         reason = params.arguments.get("reason", "Customer requested a human agent")
         intent = params.arguments.get("intent", "Default")
         language = params.arguments.get("language", "English")
+        pnr = params.arguments.get("pnr", "") or ""
+        first_name = params.arguments.get("FirstName", "") or ""
+        last_name = params.arguments.get("LastName", "") or ""
+        category = params.arguments.get("Category", "") or ""
+        sub_category = params.arguments.get("Sub_Category", "") or ""
+        reasons = params.arguments.get("Reasons", "") or ""
 
         # Validate intent against INTENT_SKILL_MAP; fall back to Default if unknown
         if intent not in INTENT_SKILL_MAP:
@@ -110,7 +117,10 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             "Agent_Transfer": "true",
             "Queue": queue,
             "SKill": skill,
-            "Language": language
+            "Language": language,
+            "PNR": pnr,
+            "FirstName": first_name,
+            "LastName": last_name,
         }
 
         print(f"[transfer_to_agent] Output variables set for transfer: {output_vars}")
@@ -135,6 +145,12 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             serializer.set_output_variables(output_vars)
             call_data["intents"] = [intent]
             call_data["human_transfer"] = True
+            call_data["PNR"] = pnr
+            call_data["FirstName"] = first_name
+            call_data["LastName"] = last_name
+            call_data["Category"] = category
+            call_data["Sub_Category"] = sub_category
+            call_data["Reasons"] = reasons
 
     return transfer_to_agent
 
@@ -146,6 +162,12 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         if isinstance(raw_intents, str):
             raw_intents = [raw_intents]
         intents = [i for i in raw_intents if i in INTENT_SKILL_MAP] or ["Default"]
+        pnr = params.arguments.get("pnr", "") or ""
+        first_name = params.arguments.get("FirstName", "") or ""
+        last_name = params.arguments.get("LastName", "") or ""
+        category = params.arguments.get("Category", "") or ""
+        sub_category = params.arguments.get("Sub_Category", "") or ""
+        reasons = params.arguments.get("Reasons", "") or ""
         logger.info(f"[disconnect_call] reason='{reason}', intents={intents}")
 
         # Let the bot finish speaking before disconnecting
@@ -158,8 +180,14 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             output_variables={},
             info=reason,
         )
-        serializer.set_output_variables({"intents": intents})
+        serializer.set_output_variables({"intents": intents, "PNR": pnr, "FirstName": first_name, "LastName": last_name})
         call_data["intents"] = intents
+        call_data["PNR"] = pnr
+        call_data["FirstName"] = first_name
+        call_data["LastName"] = last_name
+        call_data["Category__c"] = category
+        call_data["Sub_Category__c"] = sub_category
+        call_data["Reasons__c"] = reasons
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
             logger.info("[disconnect_call] Disconnect sent")
@@ -644,7 +672,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
 #     await runner.run(task)
 
 
-async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = ""):
+async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = "", prefetch_task=None):
     """For Genesys AudioHook
 
     Args:
@@ -804,6 +832,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             observers=[stt_observer],
             allow_interruptions=True,
         ),
+        idle_timeout_secs=IDLE_TIMEOUT_SECS,
+        cancel_on_idle_timeout=False,
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
     ##### For Explicit Human Call transfer
@@ -811,6 +841,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     @genesys_serializer.event_handler("on_open")
     async def on_open(serializer, message):
+        logger.info("[Genesys] Connection opened, extracting participant and input variables")
         participant = genesys_serializer.participant
         input_vars = genesys_serializer.input_variables
 
@@ -828,27 +859,49 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         vars = input_vars or {}
         today_date = datetime.now().strftime("%Y-%m-%d")
 
-        # ── Pre-fetch caller data (loyalty + bookings) ──────────────────────
-        loyalty_data, bookings_data = await pre_fetch_caller_data(caller_number)
+        # ── Pre-fetch caller data — use task started in server.py, or create now ──
+        nonlocal prefetch_task
+        if prefetch_task is None:
+            prefetch_task = asyncio.create_task(pre_fetch_caller_data(caller_number))
 
-        # Extract givenName from loyalty response (API returns data inside value[0])
-        given_name = ""
-        if isinstance(loyalty_data, dict):
-            loyalty_user = (loyalty_data.get("value") or [{}])[0]
-            given_name = loyalty_user.get("givenName", "") or ""
+        loyalty_data, bookings_data = {}, {}
+        prefetch_done = False
+        try:
+            loyalty_data, bookings_data = await asyncio.wait_for(
+                asyncio.shield(prefetch_task), timeout=1.0
+            )
+            prefetch_done = True
+            logger.info("[on_open] Pre-fetch completed within 1s")
+        except asyncio.TimeoutError:
+            logger.warning("[on_open] Pre-fetch taking >1s — proceeding immediately, will inject context later")
 
-        # Extract bookings list (handle both list and dict responses)
-        bookings_list = []
-        if isinstance(bookings_data, list):
-            bookings_list = bookings_data
-        elif isinstance(bookings_data, dict):
-            bookings_list = bookings_data.get("bookings", bookings_data.get("data", []))
+        def _extract_prefetch(ld, bd):
+            gn = ""
+            if isinstance(ld, dict):
+                lu = (ld.get("value") or [{}])[0]
+                gn = lu.get("givenName", "") or ""
+                ext = "extension_cf87a316d5104327949bb7b8286980a0_"
+                call_data.update({
+                    "Loyalty_First_Name__c": lu.get("givenName", "") or "",
+                    "Loyalty_Last_Name__c": lu.get("surname", "") or "",
+                    "Loyalty_Tier__c": lu.get(f"{ext}Tier", "") or "",
+                    "Loyalty_Number__c": lu.get(f"{ext}loyaltyNumber", "") or "",
+                    "Loyalty_Email_Id__c": lu.get("mail", "") or "",
+                    "Loyalty_Mobile__c": lu.get("mobilePhone", "") or "",
+                    "Loyalty_Identifier__c": bool(lu),
+                    "PersonBirthdate": lu.get(f"{ext}dob", "") or "",
+                    "Gender__c": lu.get(f"{ext}Gender", "") or "",
+                })
+            bl = []
+            if isinstance(bd, list):
+                bl = bd
+            elif isinstance(bd, dict):
+                bl = bd.get("bookings", bd.get("data", []))
+            rl = [b.get("recordLocator", "") for b in bl if isinstance(b, dict) and b.get("recordLocator")]
+            return gn, bl, rl, len(rl)
 
-        record_locators = [
-            b.get("recordLocator", "") for b in bookings_list
-            if isinstance(b, dict) and b.get("recordLocator")
-        ]
-        bookings_count = len(record_locators)
+        given_name, bookings_list, record_locators, bookings_count = _extract_prefetch(loyalty_data, bookings_data)
+        call_data["_input_vars"] = input_vars or {}
 
         # Store in session registry for cross-prompt/API access
         session_info = session_registry.get(session_id)
@@ -940,7 +993,20 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         enriched_prompt = active_prompt.replace("{SYSTEM_DATE}", today_date)
         extra = f"\n\nCaller ANI: {caller_number}, DNIS: {called_number}"
         if input_vars:
+            """ SF_Language	English/Hindi
+                SF_Case	<Case Number>
+                CallerNumber	<CustomerANI only> EG- CallingNumber- “+13175550116”, we are only capturing 3175550116
+                CountryCode	<Calling number Dialing Code> from above ANI,variable capture "1"
+                SF_FirstName	<Customer First Name>
+                SF_LastName	<Customer Last Name>
+                ERM	true/false
+                VIP_CIP	true/false
+                Flight_Disruption	true/false
+                Overage	true/false
+                SF_Account	<Account Number>
+                SF_Salutation	<Customer Salutation>"""
             extra += f"\nSession variables: {json.dumps(input_vars)}"
+            logger.info(f"[on_open] Input variables included in prompt extra: {input_vars}")
 
         # Explicit language directive — overrides any default language assumptions
         active_language = "Hindi" if sf_language == "hindi" else "English"
@@ -962,6 +1028,33 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             LLMRunFrame()
         ])
 
+        # If pre-fetch didn't finish in time, inject context when it does
+        if not prefetch_done:
+            async def _inject_prefetch_when_ready():
+                try:
+                    ld, bd = await prefetch_task
+                    gn, bl, rl, bc = _extract_prefetch(ld, bd)
+                    call_data["_input_vars"] = input_vars or {}
+                    s_info = session_registry.get(session_id)
+                    if s_info:
+                        s_info.extra["record_locators"] = rl
+                        s_info.extra["given_name"] = gn
+                        s_info.extra["bookings_count"] = bc
+                    context = (
+                        "\n\n## PRE-FETCHED CALLER DATA (now available)\n"
+                        f"- givenName: {gn or '(not found)'}\n"
+                        f"- Bookings found: {bc}\n"
+                        f"- Record locators: {json.dumps(rl)}\n"
+                        f"- Full bookings data: {json.dumps(bl)}\n"
+                    )
+                    await task.queue_frames([
+                        LLMMessagesAppendFrame(messages=[{"role": "user", "content": context}])
+                    ])
+                    logger.info(f"[on_open] Injected delayed pre-fetch: given_name={gn!r}, bookings={bc}")
+                except Exception:
+                    logger.exception("[on_open] Background pre-fetch injection failed")
+            asyncio.create_task(_inject_prefetch_when_ready())
+
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
         duration_secs = len(audio) / (sample_rate * num_channels * 2)
@@ -973,6 +1066,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         audio_uploader.accumulate(audio, sample_rate, num_channels)
         audio_flush_complete.set()
 
+    @task.event_handler("on_idle_timeout")
+    async def on_idle_timeout(task):
+        logger.info("[Genesys] Silence detected — nudging user")
+        if hasattr(llm, 'trigger_response'):
+            await llm.trigger_response()
+        else:
+            nudge = [{"role": "user", "content": "[silence — user has not responded]"}]
+            await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])        
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT handled by observer.
@@ -1047,6 +1148,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info(f"Audio saved: {s3_path}")
         except Exception:
             logger.exception("Failed to dump session logs")
+
+        await call_salesforce_case_update(call_data, turn_tracker)
         # ──────────────────────────────────────────────────────────
         # [CHANGE] Publish session_ended to Kafka
         # ──────────────────────────────────────────────────────────

@@ -36,6 +36,7 @@ from metrics_collector import MetricsCollector, wrap_tool
 from logs_payload import dump_session_logs
 from audio_upload_util import AudioUploader
 from session_registry import session_registry
+from salesforce_client import call_salesforce_case_update
 
 from pipecat_config import (
     HUMAN_TRANSFER_TOOL_SCHEMA,
@@ -86,6 +87,9 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         reason = params.arguments.get("reason", "Customer requested a human agent")
         intent = params.arguments.get("intent", "Default")
         language = params.arguments.get("language", "English")
+        pnr = params.arguments.get("pnr", "") or ""
+        first_name = params.arguments.get("FirstName", "") or ""
+        last_name = params.arguments.get("LastName", "") or ""
 
         # Validate intent against INTENT_SKILL_MAP; fall back to Default if unknown
         if intent not in INTENT_SKILL_MAP:
@@ -108,7 +112,10 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             "Agent_Transfer": "true",
             "Queue": queue,
             "SKill": skill,
-            "Language": language
+            "Language": language,
+            "PNR": pnr,
+            "FirstName": first_name,
+            "LastName": last_name,
         }
 
         print(f"[transfer_to_agent] Output variables set for transfer: {output_vars}")
@@ -133,6 +140,9 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             serializer.set_output_variables(output_vars)
             call_data["intents"] = [intent]
             call_data["human_transfer"] = True
+            call_data["PNR"] = pnr
+            call_data["FirstName"] = first_name
+            call_data["LastName"] = last_name
 
     return transfer_to_agent
 
@@ -144,6 +154,9 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         if isinstance(raw_intents, str):
             raw_intents = [raw_intents]
         intents = [i for i in raw_intents if i in INTENT_SKILL_MAP] or ["Default"]
+        pnr = params.arguments.get("pnr", "") or ""
+        first_name = params.arguments.get("FirstName", "") or ""
+        last_name = params.arguments.get("LastName", "") or ""
         logger.info(f"[disconnect_call] reason='{reason}', intents={intents}")
 
         # Let the bot finish speaking before disconnecting
@@ -156,8 +169,11 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             output_variables={},
             info=reason,
         )
-        serializer.set_output_variables({"intents": intents})
+        serializer.set_output_variables({"intents": intents, "PNR": pnr, "FirstName": first_name, "LastName": last_name})
         call_data["intents"] = intents
+        call_data["PNR"] = pnr
+        call_data["FirstName"] = first_name
+        call_data["LastName"] = last_name
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
             logger.info("[disconnect_call] Disconnect sent")
@@ -849,6 +865,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     @genesys_serializer.event_handler("on_open")
     async def on_open(serializer, message):
+        logger.info("[Genesys] Connection opened, extracting participant and input variables")
         participant = genesys_serializer.participant
         input_vars = genesys_serializer.input_variables
 
@@ -868,12 +885,30 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         # ── Pre-fetch caller data (loyalty + bookings) ──────────────────────
         loyalty_data, bookings_data = await pre_fetch_caller_data(caller_number)
+        print(f"Pre-fetched loyalty data: {loyalty_data}")
+        print(f"Pre-fetched bookings data: {bookings_data}")
 
         # Extract givenName from loyalty response (API returns data inside value[0])
         given_name = ""
         if isinstance(loyalty_data, dict):
             loyalty_user = (loyalty_data.get("value") or [{}])[0]
+            #givenName,surname,mobilePhone,mail,extension_cf87a316d5104327949bb7b8286980a0_Tier,extension_cf87a316d5104327949bb7b8286980a0_loyaltyNumber,extension_cf87a316d5104327949bb7b8286980a0_dob,extension_cf87a316d5104327949bb7b8286980a0_Gender,id
             given_name = loyalty_user.get("givenName", "") or ""
+            ext = "extension_cf87a316d5104327949bb7b8286980a0_"
+            call_data.update({
+                "Loyalty_First_Name__c": loyalty_user.get("givenName", "") or "",
+                "Loyalty_Last_Name__c": loyalty_user.get("surname", "") or "",
+                "Loyalty_Tier__c": loyalty_user.get(f"{ext}Tier", "") or "",
+                "Loyalty_Number__c": loyalty_user.get(f"{ext}loyaltyNumber", "") or "",
+                "Loyalty_Email_Id__c": loyalty_user.get("mail", "") or "",
+                "Loyalty_Mobile__c": loyalty_user.get("mobilePhone", "") or "",
+                "Loyalty_Identifier__c": bool(loyalty_user),
+                "PersonBirthdate": loyalty_user.get(f"{ext}dob", "") or "",
+                "Gender__c": loyalty_user.get(f"{ext}Gender", "") or "",
+            })
+
+        # Store input_vars in call_data for access at disconnect time
+        call_data["_input_vars"] = input_vars or {}
 
         # Extract bookings list (handle both list and dict responses)
         bookings_list = []
@@ -964,7 +999,20 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         enriched_prompt = active_prompt.replace("{SYSTEM_DATE}", today_date)
         extra = f"\n\nCaller ANI: {caller_number}, DNIS: {called_number}"
         if input_vars:
+            """ SF_Language	English/Hindi
+                SF_Case	<Case Number>
+                CallerNumber	<CustomerANI only> EG- CallingNumber- “+13175550116”, we are only capturing 3175550116
+                CountryCode	<Calling number Dialing Code> from above ANI,variable capture "1"
+                SF_FirstName	<Customer First Name>
+                SF_LastName	<Customer Last Name>
+                ERM	true/false
+                VIP_CIP	true/false
+                Flight_Disruption	true/false
+                Overage	true/false
+                SF_Account	<Account Number>
+                SF_Salutation	<Customer Salutation>"""
             extra += f"\nSession variables: {json.dumps(input_vars)}"
+            logger.info(f"[on_open] Input variables included in prompt extra: {input_vars}")
 
         final_prompt = enriched_prompt + extra + pre_fetched_context
         await llm.update_instructions(final_prompt)
@@ -1068,6 +1116,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info(f"Audio saved: {s3_path}")
         except Exception:
             logger.exception("Failed to dump session logs")
+
+        await call_salesforce_case_update(call_data, turn_tracker)
         # ──────────────────────────────────────────────────────────
         # [CHANGE] Publish session_ended to Kafka
         # ──────────────────────────────────────────────────────────

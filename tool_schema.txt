@@ -158,6 +158,18 @@
                 "language": {
                     "type": "string",
                     "description": "The language of the customer (e.g., English, Hindi) for routing to the appropriate agent skill group"
+                },
+                "pnr": {
+                    "type": "string",
+                    "description": "The PNR / record locator related to the customer's query (e.g. 'b4Wvsr'). Leave empty if not applicable."
+                },
+                "FirstName": {
+                    "type": "string",
+                    "description": "Customer's first name"
+                },
+                "LastName": {
+                    "type": "string",
+                    "description": "Customer's last name"
                 }
             },
             "required": ["reason", "intent", "language"]
@@ -181,6 +193,18 @@
                         "enum": ["Booking_Status", "Flight_Status", "Refund_Status", "Cancel_Booking", "Baggage_Assistance", "New_Bookings", "Error_Handling", "Other_Query", "ERM", "VIP", "FlightDisruption", "Codeshare", "Name_Change"]
                     },
                     "description": "All intents the customer raised during the full call in order (e.g. ['Flight_Status', 'Baggage_Assistance'])."
+                },
+                "pnr": {
+                    "type": "string",
+                    "description": "The PNR / record locator related to the customer's query (e.g. 'b4Wvsr'). Leave empty if not applicable."
+                },
+                "FirstName": {
+                    "type": "string",
+                    "description": "Customer's first name"
+                },
+                "LastName": {
+                    "type": "string",
+                    "description": "Customer's last name"
                 }
             },
             "required": ["reason", "intents"]

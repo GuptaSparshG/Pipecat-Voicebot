@@ -1,0 +1,417 @@
+IATA Airport Codes Reference
+============================================================
+
+IATA    City                               Country
+------------------------------------------------------------
+ABV     Abuja                              Nigeria
+ABZ     Aberdeen                           United Kingdom
+ACC     Accra                              Ghana
+ADD     Addis Ababa                        Ethiopia
+ADL     Adelaide                           Australia
+AGR     Agra                               India
+AGX     Agatti                             India
+AIP     Ailinglaplap                       Marshall Islands
+AJL     Aizawl                             India
+AKL     Auckland                           New Zealand
+AKX     Aktobe                             Kazakhstan
+ALA     Almaty                             Kazakhstan
+AMD     Ahmedabad                          India
+AMM     Amman                              Jordan
+AMQ     Ambon                              Indonesia
+AMS     Amsterdam                          Netherlands
+AQJ     Aqaba                              Jordan
+ARN     Stockholm                          Sweden
+ASB     Ashgabat                           Turkmenistan
+ATH     Athens                             Greece
+ATL     Atlanta                            USA
+ATQ     Amritsar                           India
+AUH     Abu Dhabi                          UAE
+AYJ     Ayapel                             Colombia
+AYT     Antalya                            Turkey
+BAH     Bahrain                            Bahrain
+BBI     Bhubaneswar                        India
+BCN     Barcelona                          Spain
+BDQ     Vadodara                           India
+BEG     Belgrade                           Serbia
+BEK     Bareli                             India
+BER     Berlin                             Germany
+BEY     Beirut                             Lebanon
+BGI     Bridgetown                         Barbados
+BGY     Milan Bergamo                      Italy
+BHJ     Bhuj                               India
+BHO     Bhopal                             India
+BHX     Birmingham                         United Kingdom
+BKB     Bikaner                            India
+BKI     Kota Kinabalu                      Malaysia
+BKK     Bangkok                            Thailand
+BLR     Bengaluru                          India
+BNE     Brisbane                           Australia
+BOM     Mumbai                             India
+BOS     Boston                             USA
+BPM     Begumpet                           India
+BPN     Balikpapan                         Indonesia
+BRI     Bari                               Italy
+BRU     Brussels                           Belgium
+BSB     Brasilia                           Brazil
+BSL     Basel                              Switzerland
+BSZ     Bartoszyce                         Poland
+BTH     Batam                              Indonesia
+BTJ     Banda Aceh                         Indonesia
+BTS     Bratislava                         Slovakia
+BUD     Budapest                           Hungary
+CAI     Cairo                              Egypt
+CAN     Guangzhou                          China
+CBR     Canberra                           Australia
+CCJ     Kozhikode (Calicut)                India
+CCU     Kolkata                            India
+CDG     Paris                              France
+CDP     Cuddapah                           India
+CGK     Jakarta                            Indonesia
+CGP     Chittagong                         Bangladesh
+CHC     Christchurch                       New Zealand
+CIT     Shymkent                           Kazakhstan
+CJB     Coimbatore                         India
+CMB     Colombo                            Sri Lanka
+CMN     Casablanca                         Morocco
+CNN     Kannur                             India
+CNS     Cairns                             Australia
+COK     Kochi                              India
+COV     Covilha                            Portugal
+CPH     Copenhagen                         Denmark
+CPT     Cape Town                          South Africa
+CRZ     Turkmenabat                        Turkmenistan
+CTU     Chengdu                            China
+CWL     Cardiff                            United Kingdom
+CXR     Nha Trang                          Vietnam
+DAC     Dhaka                              Bangladesh
+DAR     Dar es Salaam                      Tanzania
+DBR     Darbhanga                          India
+DEB     Debrecen                           Hungary
+DED     Dehradun                           India
+DEL     Delhi                              India
+DFW     Dallas Fort Worth                  USA
+DGH     Deoghar                            India
+DHM     Dharamshala                        India
+DIB     Dibrugarh                          India
+DIU     Diu                                India
+DJJ     Jayapura                           Indonesia
+DME     Moscow Domodedovo                  Russia
+DMM     Dammam                             Saudi Arabia
+DMU     Dimapur                            India
+DOD     Dodoma                             Tanzania
+DOH     Doha                               Qatar
+DPS     Bali (Denpasar)                    Indonesia
+DRW     Darwin                             Australia
+DUB     Dublin                             Ireland
+DUS     Dusseldorf                         Germany
+DWC     Dubai World Central                UAE
+DXB     Dubai                              UAE
+DXN     Daxian                             China
+DYU     Dushanbe                           Tajikistan
+EBB     Entebbe                            Uganda
+EDI     Edinburgh                          United Kingdom
+EVN     Yerevan                            Armenia
+FCO     Rome                               Italy
+FJR     Fujairah                           UAE
+FRA     Frankfurt                          Germany
+GAN     Gan Island                         Maldives
+GAU     Guwahati                           India
+GAY     Gaya                               India
+GDB     Gondia                             India
+GEO     Georgetown                         Guyana
+GLA     Glasgow                            United Kingdom
+GOI     Goa                                India
+GOP     Gorakhpur                          India
+GOT     Gothenburg                         Sweden
+GOX     Goa (Mopa)                         India
+GRU     Sao Paulo                          Brazil
+GRZ     Graz                               Austria
+GVA     Geneva                             Switzerland
+GWL     Gwalior                            India
+GYD     Baku                               Azerbaijan
+HAJ     Hannover                           Germany
+HAM     Hamburg                            Germany
+HAN     Hanoi                              Vietnam
+HBA     Hobart                             Australia
+HBX     Hubli                              India
+HDO     Hondo                              USA
+HEL     Helsinki                           Finland
+HGI     Higlieg                            Sudan
+HJR     Khajuraho                          India
+HKG     Hong Kong                          Hong Kong
+HKT     Phuket                             Thailand
+HND     Tokyo Haneda                       Japan
+HRE     Harare                             Zimbabwe
+HRI     Hambantota                         Sri Lanka
+HSR     Hissar                             India
+HYD     Hyderabad                          India
+IAD     Washington Dulles                  USA
+IAH     Houston                            USA
+IDR     Indore                             India
+IEV     Kyiv (Zhuliany)                    Ukraine
+IMF     Imphal                             India
+ISK     Nashik                             India
+IST     Istanbul                           Turkey
+IXA     Agartala                           India
+IXB     Bagdogra                           India
+IXC     Chandigarh                         India
+IXD     Allahabad (Prayagraj)              India
+IXE     Mangalore                          India
+IXG     Belagavi                           India
+IXJ     Jammu                              India
+IXL     Leh                                India
+IXM     Madurai                            India
+IXR     Ranchi                             India
+IXS     Silchar                            India
+IXU     Aurangabad                         India
+IXZ     Port Blair                         India
+JAF     Jaffna                             Sri Lanka
+JAI     Jaipur                             India
+JDH     Jodhpur                            India
+JED     Jeddah                             Saudi Arabia
+JFK     New York                           USA
+JGB     Jagdalpur                          India
+JHB     Johor Bahru                        Malaysia
+JLR     Jabalpur                           India
+JNB     Johannesburg                       South Africa
+JRG     Jharsuguda                         India
+JRH     Jorhat                             India
+JRO     Kilimanjaro                        Tanzania
+JSA     Jaisalmer                          India
+KBP     Kyiv Boryspil                      Ukraine
+KBV     Krabi                              Thailand
+KCH     Kuching                            Malaysia
+KGL     Kigali                             Rwanda
+KIN     Kingston                           Jamaica
+KIV     Chisinau                           Moldova
+KIX     Osaka                              Japan
+KJB     Kurnool                            India
+KLH     Kolhapur                           India
+KNO     Medan                              Indonesia
+KNU     Kanpur                             India
+KQH     Kishangarh                         India
+KTI     Kratie                             Cambodia
+KTM     Kathmandu                          Nepal
+KUL     Kuala Lumpur                       Malaysia
+KUT     Kutaisi                            Georgia
+KWI     Kuwait City                        Kuwait
+LAX     Los Angeles                        USA
+LGK     Langkawi                           Malaysia
+LGW     London Gatwick                     United Kingdom
+LHR     London Heathrow                    United Kingdom
+LIS     Lisbon                             Portugal
+LJU     Ljubljana                          Slovenia
+LKO     Lucknow                            India
+LOP     Lombok                             Indonesia
+LUH     Ludhiana                           India
+LUN     Lusaka                             Zambia
+LUX     Luxembourg                         Luxembourg
+LUZ     Lublin                             Poland
+LYS     Lyon                               France
+MAA     Chennai                            India
+MAD     Madrid                             Spain
+MAN     Manchester                         United Kingdom
+MCT     Muscat                             Oman
+MDC     Manado                             Indonesia
+MED     Madinah                            Saudi Arabia
+MEL     Melbourne                          Australia
+MEX     Mexico City                        Mexico
+MIA     Miami                              USA
+MLA     Malta                              Malta
+MLE     Male                               Maldives
+MNL     Manila                             Philippines
+MRU     Mauritius                          Mauritius
+MSQ     Minsk                              Belarus
+MUC     Munich                             Germany
+MXP     Milan Malpensa                     Italy
+MYQ     Mysore                             India
+NAG     Nagpur                             India
+NBO     Nairobi                            Kenya
+NCE     Nice                               France
+NCL     Newcastle                          United Kingdom
+NMI     Namlea                             Indonesia
+NRT     Tokyo Narita                       Japan
+NUE     Nuremberg                          Germany
+NUM     Neumu                              French Polynesia
+OOL     Gold Coast                         Australia
+OPO     Porto                              Portugal
+ORD     Chicago O'Hare                     USA
+OSL     Oslo                               Norway
+OSS     Osh                                Kyrgyzstan
+OTP     Bucharest                          Romania
+PAT     Patna                              India
+PDG     Padang                             Indonesia
+PEN     Penang                             Malaysia
+PER     Perth                              Australia
+PGH     Pantnagar                          India
+PHL     Philadelphia                       USA
+PKU     Pekanbaru                          Indonesia
+PKX     Beijing Daxing                     China
+PLM     Palembang                          Indonesia
+PLX     Semipalatinsk                      Kazakhstan
+PNH     Phnom Penh                         Cambodia
+PNK     Pontianak                          Indonesia
+PNQ     Pune                               India
+PNY     Pondicherry                        India
+PRG     Prague                             Czech Republic
+PXN     Picayune                           USA
+RAJ     Rajkot                             India
+RDP     Kazi Nazrul Islam (Durgapur)       India
+REN     Orenburg                           Russia
+REW     Rewa                               India
+RGN     Yangon                             Myanmar
+RIX     Riga                               Latvia
+RJA     Rajahmundry                        India
+RKT     Ras Al Khaimah                     UAE
+RMO     Romorantin                         France
+ROM     Rome (Metro)                       Italy
+RPR     Raipur                             India
+RQY     Argentan                           France
+RUH     Riyadh                             Saudi Arabia
+RZE     Rzeszow                            Poland
+SAG     Shirdi                             India
+SAI     Siem Reap                          Cambodia
+SBO     Salsbury                           USA
+SCL     Santiago                           Chile
+SDQ     Santo Domingo                      Dominican Republic
+SEA     Seattle                            USA
+SEZ     Seychelles (Mahe)                  Seychelles
+SFO     San Francisco                      USA
+SGN     Ho Chi Minh City                   Vietnam
+SHJ     Sharjah                            UAE
+SHL     Shillong                           India
+SIN     Singapore                          Singapore
+SJJ     Sarajevo                           Bosnia & Herzegovina
+SOC     Solo (Surakarta)                   Indonesia
+SOF     Sofia                              Bulgaria
+SRG     Semarang                           Indonesia
+SSH     Sharm El Sheikh                    Egypt
+STR     Stuttgart                          Germany
+STV     Surat                              India
+SUB     Surabaya                           Indonesia
+SVO     Moscow Sheremetyevo                Russia
+SXR     Srinagar                           India
+SXV     Salem                              India
+SYD     Sydney                             Australia
+SZG     Salzburg                           Austria
+TAS     Tashkent                           Uzbekistan
+TBS     Tbilisi                            Georgia
+TCR     Tuticorin                          India
+TFU     Chengdu Tianfu                     China
+TIA     Tirana                             Albania
+TIR     Tirupati                           India
+TLL     Tallinn                            Estonia
+TLS     Toulouse                           France
+TLV     Tel Aviv                           Israel
+TNR     Antananarivo                       Madagascar
+TRV     Thiruvananthapuram                 India
+TRZ     Tiruchirappalli                    India
+TXL     Berlin Tegel (closed)              Germany
+UBN     Ulaanbaatar (Chinggis)             Mongolia
+UDR     Udaipur                            India
+UPG     Makassar                           Indonesia
+VAR     Varna                              Bulgaria
+VCE     Venice                             Italy
+VGA     Vijayawada                         India
+VIE     Vienna                             Austria
+VLC     Valencia                           Spain
+VNO     Vilnius                            Lithuania
+VNS     Varanasi                           India
+VTE     Vientiane                          Laos
+VTZ     Visakhapatnam                      India
+WAW     Warsaw                             Poland
+YIA     Yogyakarta                         Indonesia
+YUL     Montreal                           Canada
+YYZ     Toronto                            Canada
+ZQN     Queenstown                         New Zealand
+ZRH     Zurich                             Switzerland
+
+
+============================================================
+EU MEMBER STATE AIRPORT CODES
+============================================================
+Flights to/from these airports are EU flights
+Transfer to: Queue EU_Desk, Skill EU
+
+Austria:
+  GRZ - Graz
+  SZG - Salzburg
+  VIE - Vienna
+Belgium:
+  BRU - Brussels
+Bulgaria:
+  SOF - Sofia
+  VAR - Varna
+Czech Republic:
+  PRG - Prague
+Denmark:
+  CPH - Copenhagen
+Estonia:
+  TLL - Tallinn
+Finland:
+  HEL - Helsinki
+France:
+  CDG - Paris
+  LYS - Lyon
+  NCE - Nice
+  RMO - Romorantin
+  RQY - Argentan
+  TLS - Toulouse
+Germany:
+  BER - Berlin
+  DUS - Dusseldorf
+  FRA - Frankfurt
+  HAJ - Hannover
+  HAM - Hamburg
+  MUC - Munich
+  NUE - Nuremberg
+  STR - Stuttgart
+  TXL - Berlin Tegel (closed)
+Greece:
+  ATH - Athens
+Hungary:
+  BUD - Budapest
+  DEB - Debrecen
+Ireland:
+  DUB - Dublin
+Italy:
+  BGY - Milan Bergamo
+  BRI - Bari
+  FCO - Rome
+  MXP - Milan Malpensa
+  ROM - Rome (Metro)
+  VCE - Venice
+Latvia:
+  RIX - Riga
+Lithuania:
+  VNO - Vilnius
+Luxembourg:
+  LUX - Luxembourg
+Malta:
+  MLA - Malta
+Netherlands:
+  AMS - Amsterdam
+Poland:
+  BSZ - Bartoszyce
+  LUZ - Lublin
+  RZE - Rzeszow
+  WAW - Warsaw
+Portugal:
+  COV - Covilha
+  LIS - Lisbon
+  OPO - Porto
+Romania:
+  OTP - Bucharest
+Slovakia:
+  BTS - Bratislava
+Slovenia:
+  LJU - Ljubljana
+Spain:
+  BCN - Barcelona
+  MAD - Madrid
+  VLC - Valencia
+Sweden:
+  ARN - Stockholm
+  GOT - Gothenburg
+
+All EU codes: AMS, ARN, ATH, BCN, BER, BGY, BRI, BRU, BSZ, BTS, BUD, CDG, COV, CPH, DEB, DUB, DUS, FCO, FRA, GOT, GRZ, HAJ, HAM, HEL, LIS, LJU, LUX, LUZ, LYS, MAD, MLA, MUC, MXP, NCE, NUE, OPO, OTP, PRG, RIX, RMO, ROM, RQY, RZE, SOF, STR, SZG, TLL, TLS, TXL, VAR, VCE, VIE, VLC, VNO, WAW

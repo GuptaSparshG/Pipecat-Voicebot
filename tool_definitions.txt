@@ -62,12 +62,39 @@
         "description": "Check refund status for a canceled booking",
         "url": "/api/tool-service/tool/refund/status",
         "method": "POST",
+        "send_as": "query_params",
+        "headers": {
+            "Content-Type": "application/json"
+        },
+        "params_map": {
+            "recordLocator": "recordLocator"
+        }
+    },
+    "update_case": {
+        "description": "Create a Salesforce case and update account for the caller",
+        "url": "/api/tool-service/salesforce/update/case_and_account",
+        "method": "POST",
         "headers": {
             "Content-Type": "application/json"
         },
         "body_map": {
-            "recordLocator": "recordLocator",
-            "lastName": "lastName"
+            "FirstName": "FirstName",
+            "LastName": "LastName",
+            "PersonBirthdate": "PersonBirthdate",
+            "Gender__c": "Gender__c",
+            "Preferred_Language__c": "Preferred_Language__c",
+            "PNR_No__c": "PNR_No__c",
+            "Category__c": "Category__c",
+            "Sub_Category__c": "Sub_Category__c",
+            "Reasons__c": "Reasons__c",
+            "Transcript__c": "Transcript__c",
+            "Loyalty_First_Name__c": "Loyalty_First_Name__c",
+            "Loyalty_Last_Name__c": "Loyalty_Last_Name__c",
+            "Loyalty_Tier__c": "Loyalty_Tier__c",
+            "Loyalty_Number__c": "Loyalty_Number__c",
+            "Loyalty_Email_Id__c": "Loyalty_Email_Id__c",
+            "Loyalty_Mobile__c": "Loyalty_Mobile__c",
+            "Loyalty_Identifier__c": "Loyalty_Identifier__c"
         }
     },
     "send_whatsapp_message": {

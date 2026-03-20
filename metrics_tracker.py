@@ -14,7 +14,7 @@ from loguru import logger
 @dataclass
 class ConversationTurn:
     speech_id: str
-    ts: datetime.datetime = field(default_factory=datetime.datetime.now)
+    ts: datetime.datetime = field(default_factory=datetime.datetime.utcnow)
     turn_number: int = 1
     user_input: str = ""
     stt_duration: float = 0.0
@@ -124,7 +124,7 @@ class TurnTracker:
             "function_name": function_name,
             "arguments": arguments if isinstance(arguments, str) else json.dumps(arguments or {}),
             "result": str(result) if result is not None else "",
-            "timestamp": datetime.datetime.now().isoformat(),
+            "timestamp": datetime.datetime.utcnow().isoformat(),
         }
         turn = self._latest()
         if turn:

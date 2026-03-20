@@ -32,13 +32,13 @@
     {
         "type": "function",
         "name": "search_bookings_by_phone",
-        "description": "Search for all IndiGo bookings associated with a phone number. Returns a list of bookings with PNR, flight details, and status.",
+        "description": "Search for all IndiGo bookings associated with a phone number. Returns a list of bookings with PNR, flight details, and status. Always pass the CallerNumber from the session context as the phone value.",
         "parameters": {
             "type": "object",
             "properties": {
                 "phone": {
                     "type": "string",
-                    "description": "Customer phone number without country code (e.g., '7719422457')"
+                    "description": "Caller's phone number from the session context (CallerNumber). Use exactly the CallerNumber provided in the session — do not ask the customer for it."
                 }
             },
             "required": ["phone"]
@@ -93,35 +93,96 @@
     {
         "type": "function",
         "name": "refund_status",
-        "description": "Check the refund status for a canceled booking. Requires PNR / record locator and passenger last name. Returns refund amount, status, payment method, and expected credit date.",
+        "description": "Check the refund status for a canceled booking. Requires PNR / record locator. Returns refund amount, status, payment method, and expected credit date.",
         "parameters": {
             "type": "object",
             "properties": {
                 "recordLocator": {
                     "type": "string",
-                    "description": "The PNR or record locator code (e.g., 'b4Wvsr')"
-                },
-                "lastName": {
-                    "type": "string",
-                    "description": "The passenger's last name (e.g., 'test')"
+                    "description": "The PNR or record locator code (e.g., 'KRTM4M')"
                 }
             },
-            "required": ["recordLocator", "lastName"]
+            "required": ["recordLocator"]
         }
     },
     {
         "type": "function",
-        "name": "send_whatsapp_message",
-        "description": "Send a WhatsApp message to the caller. Use when the caller asks to receive information on WhatsApp or when PNR capture fails after 2 attempts.",
+        "name": "update_case",
+        "description": "Create a Salesforce case and update account for the caller. Use this to log customer feedback, complaints, or service requests. Collects customer details, booking info, and case categorization.",
         "parameters": {
             "type": "object",
             "properties": {
-                "to": {
+                "FirstName": {
                     "type": "string",
-                    "description": "Caller phone number with country code, no '+' prefix (e.g. '917626884738')"
+                    "description": "Customer's first name"
+                },
+                "LastName": {
+                    "type": "string",
+                    "description": "Customer's last name"
+                },
+                "PersonBirthdate": {
+                    "type": "string",
+                    "description": "Customer's date of birth in YYYY-MM-DD format (e.g., '2002-04-25')"
+                },
+                "Gender__c": {
+                    "type": "string",
+                    "enum": ["Male", "Female", "Other"],
+                    "description": "Customer's gender"
+                },
+                "Preferred_Language__c": {
+                    "type": "string",
+                    "description": "Customer's preferred language (e.g., 'English', 'Hindi', 'German')"
+                },
+                "PNR_No__c": {
+                    "type": "string",
+                    "description": "The PNR or record locator code related to the case (e.g., 'LGV35M')"
+                },
+                "Category__c": {
+                    "type": "string",
+                    "description": "Case category (e.g., 'Feedback', 'Complaint', 'Query')"
+                },
+                "Sub_Category__c": {
+                    "type": "string",
+                    "description": "Case sub-category (e.g., 'Member Experience', 'Baggage', 'Refund')"
+                },
+                "Reasons__c": {
+                    "type": "string",
+                    "description": "Reason for the case (e.g., 'Program Policy', 'Delayed Flight')"
+                },
+                "Transcript__c": {
+                    "type": "string",
+                    "description": "Summary or transcript of the conversation related to the case"
+                },
+                "Loyalty_First_Name__c": {
+                    "type": "string",
+                    "description": "Loyalty program member's first name"
+                },
+                "Loyalty_Last_Name__c": {
+                    "type": "string",
+                    "description": "Loyalty program member's last name"
+                },
+                "Loyalty_Tier__c": {
+                    "type": "string",
+                    "description": "Loyalty tier level (e.g., '123', 'Gold', 'Platinum')"
+                },
+                "Loyalty_Number__c": {
+                    "type": "string",
+                    "description": "Loyalty membership number (e.g., '123456789')"
+                },
+                "Loyalty_Email_Id__c": {
+                    "type": "string",
+                    "description": "Loyalty member's email address"
+                },
+                "Loyalty_Mobile__c": {
+                    "type": "string",
+                    "description": "Loyalty member's mobile number (e.g., '7231041882')"
+                },
+                "Loyalty_Identifier__c": {
+                    "type": "boolean",
+                    "description": "Whether the caller is identified as a loyalty member (true/false)"
                 }
             },
-            "required": ["to"]
+            "required": ["FirstName", "LastName", "Category__c", "Sub_Category__c", "Reasons__c"]
         }
     },
     {
@@ -137,6 +198,68 @@
                 }
             },
             "required": ["duration"]
+        }
+    },
+    {
+        "type": "function",
+        "name": "transfer_to_agent",
+        "description": "Transfer the caller to a human agent when they explicitly request one or when the bot cannot resolve the issue.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "description": "The reason for transferring to a human agent"
+                },
+                "intent": {
+                    "type": "string",
+                    "enum": ["Booking_Status", "Flight_Status", "Refund_Status", "Cancel_Booking", "Baggage_Assistance", "New_Bookings", "Error_Handling", "Other_Query", "ERM", "VIP", "FlightDisruption", "Codeshare", "Name_Change"],
+                    "description": "The customer's primary intent that determines the Genesys queue and skill routing."
+                },
+                "language": {
+                    "type": "string",
+                    "description": "The language of the customer (e.g., English, Hindi) for routing to the appropriate agent skill group"
+                }
+            },
+            "required": ["reason", "intent", "language"]
+        }
+    },
+    {
+        "type": "function",
+        "name": "disconnect_call",
+        "description": "End the call cleanly when the conversation is complete and no human transfer is needed.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "description": "Brief reason the call is being ended (e.g. 'Query resolved', 'Customer said goodbye')"
+                },
+                "intents": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": ["Booking_Status", "Flight_Status", "Refund_Status", "Cancel_Booking", "Baggage_Assistance", "New_Bookings", "Error_Handling", "Other_Query", "ERM", "VIP", "FlightDisruption", "Codeshare", "Name_Change"]
+                    },
+                    "description": "All intents the customer raised during the full call in order (e.g. ['Flight_Status', 'Baggage_Assistance'])."
+                }
+            },
+            "required": ["reason", "intents"]
+        }
+    },
+    {
+        "type": "function",
+        "name": "send_whatsapp_message",
+        "description": "Send a WhatsApp message to the caller. Use when the caller asks to receive information on WhatsApp or when PNR capture fails after 2 attempts.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "to": {
+                    "type": "string",
+                    "description": "Caller phone number with country code, no '+' prefix (e.g. '917626884738')"
+                }
+            },
+            "required": ["to"]
         }
     }
 ]

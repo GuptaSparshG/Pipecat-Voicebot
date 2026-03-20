@@ -515,6 +515,7 @@ Human-transfer tool is kept file-based (not Redis) because it sends a
 Genesys disconnect event with convIntent — not a normal API call.
 """
 
+import asyncio
 import os
 import traceback
 import json
@@ -574,87 +575,18 @@ VALID_INTENTS = set(INTENT_SKILL_MAP.keys())
 
 
 # =====================================================================
-# HUMAN TRANSFER TOOL SCHEMA  (file-based — not from Redis)
+# HUMAN TRANSFER & DISCONNECT TOOL SCHEMAS  (loaded from tool_schema.txt)
 # =====================================================================
 
-HUMAN_TRANSFER_TOOL_SCHEMA = {
-    "type": "function",
-    "name": "transfer_to_agent",
-    "description": (
-        "Transfer the caller to a human agent when they explicitly request one "
-        "or when the bot cannot resolve the issue. Always call this when the "
-        "customer asks to speak to a person or agent."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "reason": {
-                "type": "string",
-                "description": "The reason for transferring to a human agent",
-            },
-            "intent": {
-                "type": "string",
-                "enum": list(INTENT_SKILL_MAP.keys()),
-                "description": (
-                    "The customer's primary intent that determines the Genesys queue and skill routing. "
-                    "Use 'Booking_Status' for PNR/booking queries, 'Flight_Status' for flight queries, "
-                    "'Refund_Status' for refunds, 'Cancel_Booking' for cancellations, "
-                    "'Baggage_Assistance' for lost/damaged baggage, 'New_Bookings' for new bookings, "
-                    "'Error_Handling' for PNR capture failures, 'Other_Query' for guardrail escalations, "
-                    "'ERM' for safety/security threats, 'VIP' for VIP customers, "
-                    "'FlightDisruption' for disruption handling."
-                ),
-            },
-             "language": {
-                "type": "string",
-                "description": "The language of the customer (e.g., English, Hindi) for routing to the appropriate agent skill group",
-            },
-        },
-        "required": ["reason", "intent", "language"],
-    },
-}
+def _load_schema_by_name(schema_name: str) -> dict:
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tool_schema.txt")
+    with open(path, "r", encoding="utf-8") as f:
+        schemas = json.load(f)
+    return next(s for s in schemas if s["name"] == schema_name)
 
 
-# =====================================================================
-# DISCONNECT TOOL SCHEMA  (file-based — not from Redis)
-# =====================================================================
-
-DISCONNECT_TOOL_SCHEMA = {
-    "type": "function",
-    "name": "disconnect_call",
-    "description": (
-        "End the call cleanly when the conversation is complete and no human transfer is needed. "
-        "Call this after the bot has fully resolved the customer's query and said goodbye."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "reason": {
-                "type": "string",
-                "description": "Brief reason the call is being ended (e.g. 'Query resolved', 'Customer said goodbye')",
-            },
-            "intents": {
-                "type": "array",
-                "items": {
-                    "type": "string",
-                    "enum": list(INTENT_SKILL_MAP.keys()),
-                },
-                "description": (
-                    "All intents the customer raised during the full call, in order. "
-                    "Use 'Booking_Status' for PNR/booking queries, 'Flight_Status' for flight queries, "
-                    "'Refund_Status' for refunds, 'Cancel_Booking' for cancellations, "
-                    "'Baggage_Assistance' for lost/damaged baggage, 'New_Bookings' for new bookings, "
-                    "'Error_Handling' for PNR capture failures, 'Other_Query' for guardrail escalations, "
-                    "'ERM' for safety/security threats, 'VIP' for VIP customers, "
-                    "'FlightDisruption' for disruption handling. "
-                    "Include every distinct intent — e.g. ['Flight_Status', 'Baggage_Assistance']."
-                ),
-            },
-
-        },
-        "required": ["reason", "intents"],
-    },
-}
+HUMAN_TRANSFER_TOOL_SCHEMA = _load_schema_by_name("transfer_to_agent")
+DISCONNECT_TOOL_SCHEMA = _load_schema_by_name("disconnect_call")
 
 
 # =====================================================================
@@ -700,7 +632,8 @@ def _extract_config(data: Dict[str, Any]) -> Tuple[str, str, Dict[str, Any], str
     config_obj = data.get("config", {})
     voice = config_obj.get("voice", "coral")
     system_prompt = config_obj.get("systemPrompt", "")
-    greeting_message = config_obj.get("greetingMessage", "")
+    # greeting_message = config_obj.get("greetingMessage", "")  # disabled: greeting is built dynamically in on_open
+    greeting_message = ""
     tools_dict = data.get("tools", {})
 
     today = datetime.now().strftime("%Y-%m-%d")
@@ -802,6 +735,18 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
                     }
                 })
 
+        ## Build Redis-style dict entry
+        # tools_as_redis_dict[tool_def_name] = {
+        #     "description": tool_def_config.get("description", ""),
+        #     "api": {
+        #         "endpoint": tool_def_config.get("url", ""),
+        #         "method": tool_def_config.get("method", "POST"),
+        #         "headers": tool_def_config.get("headers", {}),
+        #         "send_as": tool_def_config.get("send_as", ""), 
+        #     },
+        #     "parameters": params_list,
+        # }
+
         # Build Redis-style dict entry
         tools_as_redis_dict[tool_def_name] = {
             "description": tool_def_config.get("description", ""),
@@ -809,6 +754,7 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
                 "endpoint": tool_def_config.get("url", ""),
                 "method": tool_def_config.get("method", "POST"),
                 "headers": tool_def_config.get("headers", {}),
+                "send_as": tool_def_config.get("send_as", ""),
             },
             "parameters": params_list,
         }
@@ -1021,6 +967,71 @@ def _build_tools_from_redis_dict(
 
 
 # =====================================================================
+# PRE-FETCH CALLER DATA  (called in on_open before LLM starts)
+# =====================================================================
+
+async def pre_fetch_caller_data(caller_number: str) -> Tuple[dict, dict]:
+    """
+    Pre-fetch loyalty and booking data concurrently before the LLM starts.
+
+    Calls loyalty_lookup and search_bookings_by_phone in parallel using TOOL_BASE_URL.
+    Returns (loyalty_data, bookings_data). Both default to {} on error or timeout.
+    """
+    base_url = os.getenv("TOOL_BASE_URL", "").rstrip("/")
+    if not base_url or not caller_number or caller_number == "unknown":
+        logger.warning("[pre_fetch] Missing TOOL_BASE_URL or caller_number — skipping pre-fetch")
+        return {}, {}
+
+    loyalty_url = f"{base_url}/api/tool-service/loyalty"
+    bookings_url = f"{base_url}/api/tool-service/tool/bookings/by-phone"
+    loyalty_data: dict = {}
+    bookings_data: dict = {}
+
+    # Strip tel: prefix and leading + or country code prefix (e.g. "tel:+917719422457" → "7719422457")
+    phone_number = caller_number
+    if phone_number.lower().startswith("tel:"):
+        phone_number = phone_number[4:]
+    phone_number = phone_number.lstrip("+")
+    if phone_number.startswith("91") and len(phone_number) == 12:
+        phone_number = phone_number[2:]
+    logger.info(f"[pre_fetch] Normalized phone number: {caller_number!r} → {phone_number!r}")
+
+    try:
+        logger.info(f"[pre_fetch] search_bookings_by_phone request: GET {bookings_url} params={{'phone': {phone_number!r}}}")
+        async with httpx.AsyncClient() as client:
+            loyalty_resp, bookings_resp = await asyncio.gather(
+                client.get(loyalty_url, params={"mobile": phone_number}, timeout=5.0),
+                client.get(bookings_url, params={"phone": phone_number}, timeout=5.0),
+                return_exceptions=True,
+            )
+
+        if not isinstance(loyalty_resp, Exception):
+            try:
+                loyalty_data = loyalty_resp.json()
+                loyalty_user = (loyalty_data.get("value") or [{}])[0]
+                logger.info(f"[pre_fetch] loyalty_lookup OK: givenName={loyalty_user.get('givenName', '(none)')!r}")
+            except Exception as e:
+                logger.warning(f"[pre_fetch] loyalty_lookup parse error: {e} | status={loyalty_resp.status_code} | raw_body={loyalty_resp.text!r}")
+        else:
+            logger.warning(f"[pre_fetch] loyalty_lookup failed: {loyalty_resp}")
+
+        if not isinstance(bookings_resp, Exception):
+            try:
+                bookings_data = bookings_resp.json()
+                count = len(bookings_data) if isinstance(bookings_data, list) else len(bookings_data.get("bookings", bookings_data.get("data", [])))
+                logger.info(f"[pre_fetch] search_bookings_by_phone OK: {count} bookings")
+            except Exception as e:
+                logger.warning(f"[pre_fetch] search_bookings_by_phone parse error: {e}")
+        else:
+            logger.warning(f"[pre_fetch] search_bookings_by_phone failed: {bookings_resp}")
+
+    except Exception as e:
+        logger.error(f"[pre_fetch] Unexpected error: {e}")
+
+    return loyalty_data, bookings_data
+
+
+# =====================================================================
 # TOOL HANDLER BUILDER  (async — for realtime providers via register_function)
 # =====================================================================
 
@@ -1058,6 +1069,9 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
                 if args.get(p["name"]) is not None
             }
             logger.info(f"[tool:{sanitized_name}] sending to {base_url} payload: {json.dumps(payload)}")
+
+            if sanitized_name == "send_whatsapp_message":
+                print(f"[send_whatsapp_message] REQUEST  → url={base_url} | args_from_llm={json.dumps(args)} | payload_sent={json.dumps(payload)}", flush=True)
             async with httpx.AsyncClient() as client:
                 if http_method == "get":
                     response = await client.get(base_url, headers=headers, params=payload, timeout=100)
@@ -1065,14 +1079,23 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
                     response = await client.patch(base_url, headers=headers, json=payload, timeout=10)
                 elif http_method == "delete":
                     response = await client.delete(base_url, headers=headers, json=payload, timeout=10)
+                # else:  # post (default)
+                #     response = await client.post(base_url, headers=headers, json=payload, timeout=100)
+
                 else:  # post (default)
-                    response = await client.post(base_url, headers=headers, json=payload, timeout=100)
+                    send_as = tool_config.get("api", {}).get("send_as", "") or tool_config.get("send_as", "")
+                    if send_as == "query_params":
+                        response = await client.post(base_url, headers=headers, params=payload, timeout=100)
+                    else:
+                        response = await client.post(base_url, headers=headers, json=payload, timeout=100)
 
                 try:
                     data = response.json()
                 except Exception:
                     data = {"error": "Invalid response", "status_code": response.status_code}
                 logger.info(f"[tool:{sanitized_name}] status={response.status_code} response={data}")
+                if sanitized_name == "send_whatsapp_message":
+                    print(f"[send_whatsapp_message] RESPONSE → status={response.status_code} | body={json.dumps(data)}", flush=True)
             await params.result_callback({
                 "operation": sanitized_name,
                 "request": payload,

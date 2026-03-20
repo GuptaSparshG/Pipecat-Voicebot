@@ -873,6 +873,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             )
             prefetch_done = True
             logger.info("[on_open] Pre-fetch completed within 1s")
+            turn_tracker.record_tool_call(
+                "pre_fetch_caller_data",
+                {"phone_number": phone_number},
+                {"loyalty_data": loyalty_data, "bookings_data": bookings_data},
+            )
         except asyncio.TimeoutError:
             logger.warning("[on_open] Pre-fetch taking >1s — proceeding immediately, will inject context later")
 
@@ -1060,6 +1065,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                         LLMMessagesAppendFrame(messages=[{"role": "user", "content": context}])
                     ])
                     logger.info(f"[on_open] Injected delayed pre-fetch: given_name={gn!r}, bookings={bc}")
+                    turn_tracker.record_tool_call(
+                        "pre_fetch_caller_data",
+                        {"phone_number": phone_number},
+                        {"loyalty_data": ld, "bookings_data": bd},
+                    )
                 except Exception:
                     logger.exception("[on_open] Background pre-fetch injection failed")
             asyncio.create_task(_inject_prefetch_when_ready())

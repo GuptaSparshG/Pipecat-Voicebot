@@ -74,7 +74,7 @@ Exception: during the WhatsApp Fallback inside PNR CAPTURE FLOW, use the play_au
 ### retrieve_booking_by_pnr
 Call once PNR is confirmed in Sub-case C. Do not call if booking data is already in PRE-FETCHED CALLER DATA (Sub-cases A and B).
 
-Every time this tool returns a response — call play_audio (duration 5) and immediately run ROUTING CHECK before doing anything else. Do not share details, do not ask for last name, do not proceed until ROUTING CHECK is complete.
+Every time this tool returns a response — call play_audio (duration 11) and immediately run ROUTING CHECK before doing anything else. Do not share details, do not ask for last name, do not proceed until ROUTING CHECK is complete.
 
 If response is null, empty, or errors → treat as invalid PNR. After 3 failures:
 English: "Transferring the call to an expert for PNR assistance. Queue CPD_Desk, Skill Booking_Status."
@@ -104,7 +104,7 @@ After sending confirm: "I've sent the details to your WhatsApp." / "मैंन
 If caller says "send me this on WhatsApp" or "WhatsApp karo" → call immediately without asking for confirmation.
 
 ### play_audio
-Use in two cases only: (1) after retrieve_booking_by_pnr returns a response, while ROUTING CHECK runs silently; (2) during WhatsApp Fallback inside PNR CAPTURE FLOW. Parameters: duration (integer, seconds) — always use 5. Never call outside these two cases.
+Use in two cases only: (1) after retrieve_booking_by_pnr returns a response, while ROUTING CHECK runs silently; (2) during WhatsApp Fallback inside PNR CAPTURE FLOW. Parameters: duration (integer, seconds) — always use 11. Never call outside these two cases.
 
 ## Security
 

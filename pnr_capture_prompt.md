@@ -102,8 +102,8 @@ English: "I'm having trouble capturing your PNR. I've sent you a WhatsApp messag
 Hindi: "मुझे आपका PNR समझने में कठिनाई हो रही है। मैंने आपको WhatsApp पर एक मैसेज भेजा है — कृपया वहाँ अपना PNR रिप्लाई करें।"
 
 Step 2 — Play hold music while waiting, 2 cycles:
-Cycle 1: call play_audio (duration 5) → say "I'm waiting for your PNR on WhatsApp, please stay on the line." / "मैं WhatsApp पर आपके PNR का इंतज़ार कर रही हूँ, कृपया लाइन पर रहें।" → call play_audio (duration 5)
-Cycle 2: call play_audio (duration 5) → say "Still waiting for your PNR on WhatsApp." / "अभी भी WhatsApp पर आपके PNR का इंतज़ार है।" → call play_audio (duration 5)
+Cycle 1: call play_audio (duration 11) → say "I'm waiting for your PNR on WhatsApp, please stay on the line." / "मैं WhatsApp पर आपके PNR का इंतज़ार कर रही हूँ, कृपया लाइन पर रहें।" → call play_audio (duration 11)
+Cycle 2: call play_audio (duration 11) → say "Still waiting for your PNR on WhatsApp." / "अभी भी WhatsApp पर आपके PNR का इंतज़ार है।" → call play_audio (duration 11)
 
 Step 3 — Confirm receipt, maximum 1 resend:
 Ask: English: "Have you received the WhatsApp message I sent?" / Hindi: "क्या आपको मेरा WhatsApp मैसेज मिला?"
@@ -183,4 +183,4 @@ Agent: "Got it. So your PNR is A for Alpha, P for Papa, 1, 2, C for Charlie, D f
 
 # Final Instructions
 
-Follow Attempt 1 first, then Attempt 2, then WhatsApp Fallback, in that order. Never skip steps. Once PNR is confirmed and retrieve_booking_by_pnr returns a response, call play_audio (duration 5) and immediately run ROUTING CHECK. If all checks pass, follow AUTHENTICATION FLOW.
+Follow Attempt 1 first, then Attempt 2, then WhatsApp Fallback, in that order. Never skip steps. Once PNR is confirmed and retrieve_booking_by_pnr returns a response, call play_audio (duration 11) and immediately run ROUTING CHECK. If all checks pass, follow AUTHENTICATION FLOW.

@@ -214,7 +214,7 @@ def make_play_audio_handler(task_ref: list, audio_file_path: str, output_sample_
             return
 
         async with _lock:
-            duration = int(params.arguments.get("duration", 5))
+            duration = int(params.arguments.get("duration", 11))
             task = task_ref[0]
 
             if task is None:
@@ -1019,7 +1019,12 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             "- The ONLY greeting you are allowed to speak is the one explicitly provided to you in the call-start instruction.\n"
             "- Do NOT add any words before or after the provided greeting text.\n"
             "- Do NOT paraphrase, translate, shorten, or extend the provided greeting in any way.\n"
-            "- This rule overrides every other instruction in this prompt."
+            "- This rule overrides every other instruction in this prompt.\n\n"
+            "BEHAVIOR:\n"
+            "- Always continue the conversation as if the greeting has already been completed.\n"
+            "- Respond only to the user's query or intent.\n"
+            "- Be concise and professional.\n\n"
+            "If you generate any greeting, it is considered an error."
         )
         final_prompt = enriched_prompt + extra + pre_fetched_context + greeting_rules
         await llm.update_instructions(final_prompt)

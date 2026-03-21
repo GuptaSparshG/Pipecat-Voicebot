@@ -834,7 +834,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             allow_interruptions=True,
         ),
         idle_timeout_secs=IDLE_TIMEOUT_SECS,
-        cancel_on_idle_timeout=False,
+        cancel_on_idle_timeout=True,
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
     ##### For Explicit Human Call transfer
@@ -1126,11 +1126,15 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         )
         # LLMRunFrame is queued in on_open after participant data is available
 
-    @ws_transport.event_handler("on_client_disconnected")
-    async def on_client_disconnected(transport, client):
-        logger.info("Genesys client disconnected — finalizing audio upload & dumping session logs")
-        await session_registry.unregister(session_id) ###### Added for explicit human call transfer
-        await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
+    _cleanup_ran = False
+
+    @task.event_handler("on_pipeline_finished")
+    async def on_finished(task, frame):
+        nonlocal _cleanup_ran
+        if _cleanup_ran:
+            return
+        _cleanup_ran = True
+        logger.info("Pipeline finished — finalizing audio upload & dumping session logs")
 
         # Flush audio buffer and wait for on_audio_data to fire
         audio_flush_complete.clear()
@@ -1172,17 +1176,18 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 human_transfer=human_transfer
             )
             logger.info(f"📊 Session log result: {result}")
-            logger.info(f"Audio saved: {s3_path}")
         except Exception:
             logger.exception("Failed to dump session logs")
 
         await call_salesforce_case_update(call_data, turn_tracker)
-        # ──────────────────────────────────────────────────────────
-        # [CHANGE] Publish session_ended to Kafka
-        # ──────────────────────────────────────────────────────────
         await kafka_producer.publish_session_event(broadcast_id, "session_ended")
-        # [CHANGE] Cleanup WebSocket broadcaster observers
         await broadcaster.cleanup_session(broadcast_id)
+
+    @ws_transport.event_handler("on_client_disconnected")
+    async def on_client_disconnected(transport, client):
+        logger.info("Genesys client disconnected")
+        await session_registry.unregister(session_id)
+        await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
         await task.cancel()
 
     runner = PipelineRunner(handle_sigint=False)

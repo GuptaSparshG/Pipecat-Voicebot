@@ -14,7 +14,6 @@ from prometheus_client import Gauge, Counter, Histogram, generate_latest, CONTEN
 
 # from bot_fast_api import run_bot, run_bot_rtvi, run_bot_twilio
 from bot_fast_api import run_bot, run_bot_rtvi  # run_bot_twilio disabled (Twilio not in use)
-from pipecat_config import pre_fetch_caller_data
 
 from session_registry import session_registry
 
@@ -472,9 +471,6 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
     await websocket.accept()
     logger.info(f"Genesys connected via /intelliconverse/tel - phone_number: {phone_number} and session_id: {session_id}")
 
-    # Start pre-fetch immediately after accept — runs during pipeline setup in run_bot
-    prefetch_task = asyncio.create_task(pre_fetch_caller_data(phone_number))
-
     # Use a composite session ID for tracking
     track_id = f"{POD_NAME}:genesys_audiohook:{session_id}"
     await tracker.add(track_id, "genesys_audiohook", phone_number)
@@ -488,7 +484,7 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
     
     try:
         # [CHANGE] Pass track_id for broadcaster/Kafka. session_id untouched for logs.
-        await run_bot(websocket, phone_number=phone_number, session_id=session_id, organization_id=organization_id, email=email, track_id=track_id, prefetch_task=prefetch_task)
+        await run_bot(websocket, phone_number=phone_number, session_id=session_id, organization_id=organization_id, email=email, track_id=track_id)
     except Exception as e:
         logger.error(f"Exception in run_bot: {e}", exc_info=True)
     finally:

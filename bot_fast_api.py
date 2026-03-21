@@ -3,6 +3,7 @@ import audioop
 import json
 import os
 import sys
+import time
 import uuid
 import wave
 from datetime import datetime
@@ -673,7 +674,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
 #     await runner.run(task)
 
 
-async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = "", prefetch_task=None):
+async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = ""):
     """For Genesys AudioHook
 
     Args:
@@ -681,6 +682,12 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         phone_number: Optional phone number from URL path parameter or query string for tracking
         track_id: Session tracking ID used by broadcaster/Kafka (from server.py tracker)
     """
+    logger.info("")
+    # Step 1 — pre-fetch caller data before any pipeline setup
+    _prefetch_start = time.monotonic()
+    logger.info(f"[run_bot] pre_fetch_caller_data START — phone={phone_number}")
+    prefetch_task = await pre_fetch_caller_data(phone_number)
+    logger.info(f"[run_bot] pre_fetch_caller_data END — elapsed={time.monotonic() - _prefetch_start:.3f}s")
 
     # session_id = str(uuid.uuid4())[:12]
     start_time = datetime.utcnow()
@@ -709,7 +716,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             return ""
 
     _vip_prompt               = _read_prompt("vip_prompt.md")
-    _erm_prompt               = _read_prompt("erm_prompt.md")
+    # _erm_prompt               = _read_prompt("erm_prompt.md")
     _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
     _overage_prompt           = _read_prompt("overage_prompt.md")
     _blue_chip_prompt         = _read_prompt("blue_chip_prompt.md")
@@ -860,28 +867,16 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         vars = input_vars or {}
         today_date = datetime.now().strftime("%Y-%m-%d")
 
-        # ── Pre-fetch caller data — use task started in server.py, or create now ──
-        nonlocal prefetch_task
-        if prefetch_task is None:
-            prefetch_task = asyncio.create_task(pre_fetch_caller_data(caller_number))
-
-        loyalty_data, bookings_data = {}, {}
-        prefetch_done = False
         prefetch_start = datetime.utcnow()
-        try:
-            loyalty_data, bookings_data = await asyncio.wait_for(
-                asyncio.shield(prefetch_task), timeout=1.0
-            )
-            prefetch_done = True
-            logger.info("[on_open] Pre-fetch completed within 1s")
-            turn_tracker.record_tool_call(
-                "pre_fetch_caller_data",
-                {"phone_number": phone_number},
-                {"loyalty_data": loyalty_data, "bookings_data": bookings_data},
-                start_time=prefetch_start,
-            )
-        except asyncio.TimeoutError:
-            logger.warning("[on_open] Pre-fetch taking >1s — proceeding immediately, will inject context later")
+        loyalty_data, bookings_data = prefetch_task
+        prefetch_done = True
+        logger.info("[on_open] Pre-fetch already complete")
+        turn_tracker.record_tool_call(
+            "pre_fetch_caller_data",
+            {"phone_number": caller_number},
+            {"loyalty_data": loyalty_data, "bookings_data": bookings_data},
+            start_time=prefetch_start,
+        )
 
         def _extract_prefetch(ld, bd):
             gn = ""
@@ -947,9 +942,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             active_prompt = _vip_prompt
             logger.info("[on_open] Using vip_prompt")
 
-        elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
-            active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
-            logger.info("[on_open] Using erm_prompt + system_prompt fallback")
+        # elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
+        #     active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
+        #     logger.info("[on_open] Using erm_prompt + system_prompt fallback")
 
         elif str(vars.get("Flight_Disruption", "")).lower() == "true" and _flight_disruption_prompt:
             active_prompt = _flight_disruption_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
@@ -1044,6 +1039,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
             f"then continue as per the sub-case instructions in your prompt]"
         )
+        logger.info(f"[on_open] LLM trigger START — elapsed since run_bot entry={time.monotonic() - _prefetch_start:.3f}s")
         await task.queue_frames([
             LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
             LLMRunFrame()

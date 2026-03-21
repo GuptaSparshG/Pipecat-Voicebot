@@ -335,7 +335,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     # ── Real-time audio streaming to Kafka (admin live-listen) ──
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
-    initial_message = "Begin the call. Speak ONLY the exact greeting provided in the call-start instruction — do NOT generate or improvise any other greeting."
+    initial_message = "Hi"
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -923,14 +923,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         sf_language = str(vars.get("SF_language", "")).strip().lower()
         if sf_language == "hindi":
             if given_name:
-                greeting_message = f"इंडिगो में आपका स्वागत है, {given_name}। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।"
+                greeting_message = f"इंडिगो में आपका स्वागत है, {given_name}। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
             else:
-                greeting_message = "इंडिगो में आपका स्वागत है। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।"
+                greeting_message = "इंडिगो में आपका स्वागत है। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
         else:
             if given_name:
-                greeting_message = f"Welcome to IndiGo, {given_name}. इंडिगो में आपका स्वागत है।"
+                greeting_message = f"Welcome to IndiGo, {given_name}. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
             else:
-                greeting_message = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
+                greeting_message = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
         logger.info(f"[on_open] greeting_message={greeting_message!r}")
 
         # ── Pre-fetched context block (injected at bottom of prompt) ─────────

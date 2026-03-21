@@ -119,13 +119,16 @@ class TurnTracker:
         logger.info(f"🤖 Turn {turn.turn_number} assistant: '{text[:80]}'")
         return turn
 
-    def record_tool_call(self, function_name: str, arguments: Any, result: Any):
+    def record_tool_call(self, function_name: str, arguments: Any, result: Any, start_time: Optional[datetime.datetime] = None):
+        now = datetime.datetime.utcnow()
         info = {
             "function_name": function_name,
             "arguments": arguments if isinstance(arguments, str) else json.dumps(arguments or {}),
             "result": str(result) if result is not None else "",
-            "timestamp": datetime.datetime.utcnow().isoformat(),
+            "timestamp": now.isoformat(),
         }
+        if start_time is not None:
+            info["duration_ms"] = round((now - start_time).total_seconds() * 1000, 2)
         turn = self._latest()
         if turn:
             turn.tool_calls.append(info)

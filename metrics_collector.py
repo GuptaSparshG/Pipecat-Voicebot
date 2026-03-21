@@ -7,6 +7,7 @@ Metrics collection helpers for pipecat pipelines.
                       (arguments + result) into a TurnTracker.
 """
 
+from datetime import datetime
 from loguru import logger
 
 from pipecat.frames.frames import Frame, MetricsFrame
@@ -26,9 +27,10 @@ def wrap_tool(handler, name: str, tracker: TurnTracker):
     """Wrap an async tool handler to record the call into tracker."""
     async def wrapped(params: FunctionCallParams):
         original_cb = params.result_callback
+        start_time = datetime.utcnow()
 
         async def capturing_cb(result):
-            tracker.record_tool_call(name, params.arguments, result)
+            tracker.record_tool_call(name, params.arguments, result, start_time=start_time)
             await original_cb(result)
 
         params.result_callback = capturing_cb

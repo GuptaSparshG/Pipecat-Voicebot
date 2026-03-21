@@ -867,6 +867,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         loyalty_data, bookings_data = {}, {}
         prefetch_done = False
+        prefetch_start = datetime.utcnow()
         try:
             loyalty_data, bookings_data = await asyncio.wait_for(
                 asyncio.shield(prefetch_task), timeout=1.0
@@ -877,6 +878,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 "pre_fetch_caller_data",
                 {"phone_number": phone_number},
                 {"loyalty_data": loyalty_data, "bookings_data": bookings_data},
+                start_time=prefetch_start,
             )
         except asyncio.TimeoutError:
             logger.warning("[on_open] Pre-fetch taking >1s — proceeding immediately, will inject context later")
@@ -1074,6 +1076,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                         "pre_fetch_caller_data",
                         {"phone_number": phone_number},
                         {"loyalty_data": ld, "bookings_data": bd},
+                        start_time=prefetch_start,
                     )
                 except Exception:
                     logger.exception("[on_open] Background pre-fetch injection failed")

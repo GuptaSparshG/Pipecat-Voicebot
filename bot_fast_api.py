@@ -1095,12 +1095,46 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     @task.event_handler("on_idle_timeout")
     async def on_idle_timeout(task):
-        logger.info("[Genesys] Silence detected — nudging user")
-        if hasattr(llm, 'trigger_response'):
-            await llm.trigger_response()
-        else:
-            nudge = [{"role": "user", "content": "[silence — user has not responded]"}]
-            await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])        
+        logger.info("[Genesys] Idle timeout — transferring to human agent (Inbound_Desk / Other)")
+        input_vars = call_data.get("_input_vars", {})
+        output_vars = {
+            "Agent_Transfer": "true",
+            "Queue": "Inbound_Desk",
+            "Skill": "Other",
+            "Language": input_vars.get("SF_language", "English"),
+            "PNR": call_data.get("PNR", ""),
+            "FirstName": call_data.get("FirstName") or call_data.get("Loyalty_First_Name__c", ""),
+            "LastName": call_data.get("LastName") or call_data.get("Loyalty_Last_Name__c", ""),
+        }
+        genesys_serializer.set_output_variables(output_vars)
+        disconnect_msg = genesys_serializer.create_disconnect_message(
+            reason="completed",
+            action="transfer",
+            output_variables=output_vars,
+            info="Idle timeout — no user response",
+        )
+        _transfer_start = datetime.utcnow()
+        try:
+            await websocket_client.send_text(json.dumps(disconnect_msg))
+            logger.info("[Genesys] Idle timeout transfer disconnect sent")
+        except Exception as e:
+            logger.error(f"[Genesys] Idle timeout transfer failed: {e}")
+        call_data["human_transfer"] = True
+        call_data["intents"] = call_data.get("intents") or ["Other_Query"]
+        turn_tracker.record_tool_call(
+            "idle_timeout_transfer",
+            output_vars,
+            {"status": "transfer_initiated", "reason": "Idle timeout — no user response"},
+            start_time=_transfer_start,
+        )
+
+        # Previous nudge behaviour (kept for reference):
+        # logger.info("[Genesys] Silence detected — nudging user")
+        # if hasattr(llm, 'trigger_response'):
+        #     await llm.trigger_response()
+        # else:
+        #     nudge = [{"role": "user", "content": "[silence — user has not responded]"}]
+        #     await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])        
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT handled by observer.

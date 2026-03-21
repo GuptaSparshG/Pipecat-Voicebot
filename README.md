@@ -27,6 +27,10 @@ iata_codes.txt (routing_check_prompt.md hard coded - line 15)
 
 ### Test Data
 
+Prompt enruchment : bot_fast_api.py
+run_bot
+on_open
+
 Blue chip : Pankaj 9818418298 (line 832)
 
 Vip : VIP_CIP = true (line 885)
@@ -53,7 +57,20 @@ sub_case_c : Rajan 97177443932
 1. Pipline and llm config - pipeline_factory.py line 305-350
 2. Tools - tools_schema.txt loaded in pipecat_config.py - line 581
 
-### Development Mode
+## Code flow
+
+### System Prompt loading
+
+1. bot_fast_api.py - run_bot (line 676) > load_config_from_redis (line 701) 
+2. pipecat_config.py - load_config_from_redis (line 788) > _load_file_config (line 805) > system_prompt.md load (line 670)
+3. 
+
+### Tool definition loading
+
+1. bot_fast_api.py - run_bot (line 676) > load_config_from_redis (line 701) 
+2. pipecat_config.py - load_config_from_redis (line 788) > _load_file_config (line 805) > tool_schema.txt load (line 690) > tool_definitions.txt load (line 700)
+
+## Development Mode
 ```bash
 uvicorn src.audioconnector.main:app --reload
 ```

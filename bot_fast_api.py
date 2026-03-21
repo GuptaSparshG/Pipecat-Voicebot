@@ -703,8 +703,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     prefetch_task = await pre_fetch_caller_data(phone_number)
     logger.info(f"[run_bot] pre_fetch_caller_data END — elapsed={time.monotonic() - _prefetch_start:.3f}s")
 
+    logger.info("*********** Method entered on_open ***********")
     # session_id = str(uuid.uuid4())[:12]
     start_time = datetime.utcnow()
+    logger.info(f"start_time: {start_time}")
     turn_tracker = TurnTracker()
 
     # ──────────────────────────────────────────────────────────────
@@ -718,7 +720,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
     system_prompt, greeting_message, redis_tools, full_config,voice = load_config_from_redis(email)
-
+    logger.info("*********** Rajan START system_prompt ***********")
+    logger.info(f"system_prompt: {system_prompt}")
+    logger.info("************************************************************")
+    logger.info(f"greeting_message: {greeting_message}")
+    logger.info("*********** Rajan END system_prompt ***********")
     # ── Load special-purpose prompts from disk ──
     _base = os.path.dirname(os.path.abspath(__file__))
     def _read_prompt(filename) -> str:
@@ -781,7 +787,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         required=PLAY_AUDIO_TOOL_SCHEMA["parameters"]["required"],
     ))
     tools = ToolsSchema(standard_tools=function_schemas)
-
+    logger.info("*********** Rajan START Tools ***********")
+    logger.info(f"Tools: {json.dumps(tools_list, indent=2)}")
+    logger.info("*********** Rajan END Tools ***********")
     # genesys_serializer = GenesysAudioHookSerializer()
     
     genesys_serializer = GenesysAudioHookSerializer(
@@ -888,6 +896,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     @genesys_serializer.event_handler("on_open")
     async def on_open(serializer, message):
+        logger.info("*********** Method entered on_open ***********")
         logger.info("[Genesys] Connection opened, extracting participant and input variables")
         participant = genesys_serializer.participant
         input_vars = genesys_serializer.input_variables

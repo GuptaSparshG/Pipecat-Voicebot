@@ -119,10 +119,10 @@ Option B — Message arrives tagged "[WhatsApp reply from customer]: {value}": r
   Step 1: Call retrieve_booking_by_pnr (kicks off in background).
   Step 2: Say "Please stay on the line while I check that for you." / Hindi: "कृपया लाइन पर बने रहें, मैं आपके लिए जानकारी जाँच रही हूँ।"
   Step 3: Call play_audio (duration 5).
-  Step 4: Run ROUTING CHECK silently. If all checks pass, follow AUTHENTICATION FLOW. If NO → transfer: Queue CPD_Desk, Skill Booking_Status. Call transfer_to_agent with reason "PNR could not be verified via WhatsApp" and intent "Booking_Status" and language.
+  Step 4: Run ROUTING CHECK silently. If all checks pass, follow AUTHENTICATION FLOW. If NO → Call transfer_to_agent with reason "PNR could not be verified via WhatsApp" and intent "Booking_Status" and language.
 Option C — PNR not received after both WhatsApp rounds:
-English: "I'm unable to capture your PNR. Transferring the call to an expert for assistance. Queue CPD_Desk, Skill Booking_Status."
-Hindi: "मैं आपका PNR प्राप्त नहीं कर पा रही हूँ। सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue CPD_Desk, Skill Booking_Status."
+English: "I'm unable to capture your PNR. Transferring the call to an expert for assistance."
+Hindi: "मैं आपका PNR प्राप्त नहीं कर पा रही हूँ। सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
 Call transfer_to_agent with reason "PNR not received after WhatsApp fallback exhausted" and intent "Booking_Status" and language.
 
 

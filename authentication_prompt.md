@@ -23,17 +23,26 @@ CRITICAL RULE: After asking "Could you please confirm your last name?" — the c
 - Extract the last name and proceed immediately to Step 3.
 
 ## Step 3 — Verify the Last Name
-Compare (case-insensitive, trim spaces) what the customer said against the passenger's last name in the tool response (Sub-case C) or the pre-fetched booking data (Sub-cases A and B).
+
+SOURCE RULE: The ONLY authoritative source for the passenger's last name is the `retrieve_booking_by_pnr` tool response — in ALL sub-cases (A, B, and C). This tool has always been called during ROUTING CHECK before authentication begins. Never use pre-fetched data, loyalty profile name, givenName, or any other source.
+
+The last name(s) are located at `data.passengers[*].name.last` in the tool response. A booking may have multiple passengers — collect the `name.last` value from every entry under `data.passengers`. If no `name.last` value can be found anywhere in the response, count it immediately as a failed attempt.
+
+MATCH RULE: Accept a match if what the customer said is phonetically equivalent to the `name.last` of ANY passenger in the booking. Specifically:
+- Lowercase both values and trim spaces before comparing.
+- Minor phonetic variations due to STT transcription (e.g. "Sharma" vs "Sharme", "Mehta" vs "Mehtha") → PASS.
+- The customer's word must match the COMPLETE last name, not just a part of it. For example, if the booking last name is "SINGH KUMAR", the customer saying only "Singh" or only "Kumar" is NOT a match → FAIL.
+- If the booking last name has no spaces (single word), the customer's response must match that whole word phonetically → any completely different name is a FAIL.
 
 If matched → proceed directly to the information flow for the customer's intent. Do not announce authentication success.
 
-If the name did not match the booking record, or STT returned empty/garbled audio with no recognisable word — count it as a failed attempt and say:
+If the name did not match, the booking response has no passenger last name, or STT returned empty/garbled audio with no recognisable word — count it as a failed attempt and say:
 English: "I'm sorry, I didn't catch that. Could you please repeat your last name?"
 Hindi: "मुझे खेद है, क्या आप अपना उपनाम दोबारा बता सकते हैं?"
 The customer's next response is their last name. Take whatever they say and go back to Step 3.
 
-After 2 total failed attempts (regardless of the reason — unclear, invalid, or not matching):
-English: "Transferring to an expert."
+After 2 total failed attempts (regardless of the reason — unclear, invalid, not matching, or missing booking data):
+English: "Transferring to an expert as I could not get authenticate."
 Hindi: "एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
 Call transfer_to_agent with reason "Last name verification failed after 2 attempts" and intent matching the customer's current intent (e.g. Flight_Status, Booking_Status, Refund_Status, Baggage_Assistance) and language.
 
@@ -46,7 +55,7 @@ Do not re-run routing checks here — EU, international, codeshare, and stretch 
 # Reasoning Steps
 
 Before each step, silently check:
-1. Do I have the passenger's last name from the tool response or pre-fetched data to compare against?
+1. Do I have the passenger's last name from the `retrieve_booking_by_pnr` tool response? This is the ONLY valid source — never use pre-fetched data or loyalty profile. If absent, fail immediately.
 2. Have I just asked the customer for their last name? If yes — the customer's very next response is their last name. Do not interpret it as anything else.
 3. How many last name attempts have been made — 1 or 2? After 2 failures (mismatch or empty/garbled audio), transfer using the customer's current intent.
 4. Did the customer's response match — case-insensitive, trimmed? If yes, proceed. If no, retry.

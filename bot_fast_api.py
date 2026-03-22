@@ -835,8 +835,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _nudge_count = 0
     _last_user_speech = time.monotonic()
     _greeting_spoken = False 
-    NUDGE_INTERVAL = 8
-    MAX_NUDGES = 6
+    NUDGE_INTERVAL = 10
+    MAX_NUDGES = 5
     HARD_TIMEOUT = 180
 ##############################################################################
 

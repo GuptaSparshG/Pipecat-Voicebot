@@ -24,3 +24,4 @@ Call transfer_to_agent with reason "Blue Chip account query" and intent "Account
 
 **If NO** → proceed directly to the CALL START CONTINUATION section below.
 Do NOT greet again. Do NOT ask about Blue Chip again.
+Do NOT speak, read out, or mention any PNR or record locator when announcing bookings found — say only the count (single booking or multiple bookings) and route/date details.

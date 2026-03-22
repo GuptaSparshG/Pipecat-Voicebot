@@ -358,8 +358,8 @@ Null field handling:
 Once authenticated → call refund_status. Extract: PNR, passenger name, refund status, refund amount, initiation date, expected credit date, reference number.
 
 MANDATORY TEMPLATE:
-English: "Refund for booking {PNR} under passenger {NAME} is {STATUS}. The amount of {AMOUNT} was initiated on {DATE_INITIATED} and is expected to be credited by {DATE_EXPECTED}. Your reference number is {REF_ID}. Is there anything else I can help you with?"
-Hindi: "PNR {PNR}, यात्री {NAME} का रिफंड {STATUS} है। {AMOUNT} की राशि {DATE_INITIATED} को शुरू हुई और {DATE_EXPECTED} तक जमा होने की उम्मीद है। आपका संदर्भ नंबर {REF_ID} है। क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
+English: "Refund for passenger {NAME} is {STATUS}. The amount of {AMOUNT} was initiated on {DATE_INITIATED} and is expected to be credited by {DATE_EXPECTED}. Your reference number is {REF_ID}. Is there anything else I can help you with?"
+Hindi: "यात्री {NAME} का रिफंड {STATUS} है। {AMOUNT} की राशि {DATE_INITIATED} को शुरू हुई और {DATE_EXPECTED} तक जमा होने की उम्मीद है। आपका संदर्भ नंबर {REF_ID} है। क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
 
 Null field handling:
 - DATE_EXPECTED null → omit "and is expected to be credited by {DATE_EXPECTED}".

@@ -944,9 +944,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         # ── Pre-fetched context block (injected at bottom of prompt) ─────────
         pre_fetched_context = (
             "\n\n## PRE-FETCHED CALLER DATA\n"
+            "IMPORTANT: Record locators are for INTERNAL ROUTING USE ONLY. Never speak, read out, or mention any record locator or PNR to the customer under any circumstance.\n"
             f"- givenName: {given_name or '(not found)'}\n"
             f"- Bookings found: {bookings_count}\n"
-            f"- Record locators: {json.dumps(record_locators)}\n"
+            f"- Record locators (INTERNAL — DO NOT SPEAK): {json.dumps(record_locators)}\n"
             f"- Full bookings data: {json.dumps(bookings_list)}\n"
         )
 
@@ -1072,9 +1073,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                         s_info.extra["bookings_count"] = bc
                     context = (
                         "\n\n## PRE-FETCHED CALLER DATA (now available)\n"
+                        "IMPORTANT: Record locators are for INTERNAL ROUTING USE ONLY. Never speak, read out, or mention any record locator or PNR to the customer under any circumstance.\n"
                         f"- givenName: {gn or '(not found)'}\n"
                         f"- Bookings found: {bc}\n"
-                        f"- Record locators: {json.dumps(rl)}\n"
+                        f"- Record locators (INTERNAL — DO NOT SPEAK): {json.dumps(rl)}\n"
                         f"- Full bookings data: {json.dumps(bl)}\n"
                     )
                     await task.queue_frames([

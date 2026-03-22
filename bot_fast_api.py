@@ -916,7 +916,19 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         # ── Greeting message based on SF_language ────────────────────────────
         sf_language = str(vars.get("SF_language", "")).strip().lower()
-        given_name = (str(vars.get("SF_FirstName", "")).strip() + " " + str(vars.get("SF_LastName", "")).strip()).strip().lower()
+        _loyalty_value = (loyalty_data.get("value") or []) if isinstance(loyalty_data, dict) else []
+        if _loyalty_value:
+            _lu = _loyalty_value[0]
+            _gender = (_lu.get("extension_cf87a316d5104327949bb7b8286980a0_Gender", "") or "").strip().lower()
+            _salutation = "Mr" if _gender == "male" else ("Ms" if _gender == "female" else "")
+            _first = (_lu.get("givenName", "") or "").strip()
+            _last = (_lu.get("surname", "") or "").strip()
+            given_name = " ".join(filter(None, [_salutation, _first, _last])).lower()
+        else:
+            _salutation = str(vars.get("SF_Salutation", "")).strip()
+            _first = str(vars.get("SF_FirstName", "")).strip()
+            _last = str(vars.get("SF_LastName", "")).strip()
+            given_name = " ".join(filter(None, [_salutation, _first, _last])).lower()
         if sf_language == "hindi":
             if given_name:
                 greeting_message = f"इंडिगो में आपका स्वागत है, {given_name}। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"

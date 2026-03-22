@@ -1071,7 +1071,9 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
             logger.info(f"[tool:{sanitized_name}] sending to {base_url} payload: {json.dumps(payload)}")
 
             if sanitized_name == "send_whatsapp_message":
-                print(f"[send_whatsapp_message] REQUEST  → url={base_url} | args_from_llm={json.dumps(args)} | payload_sent={json.dumps(payload)}", flush=True)
+                _wa_number = args.get("to", "unknown")
+                _wa_time = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+                logger.info(f"[WhatsApp] WhatsApp is being sent for number {_wa_number} at {_wa_time}")
             async with httpx.AsyncClient() as client:
                 if http_method == "get":
                     response = await client.get(base_url, headers=headers, params=payload, timeout=100)
@@ -1095,7 +1097,8 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
                     data = {"error": "Invalid response", "status_code": response.status_code}
                 logger.info(f"[tool:{sanitized_name}] status={response.status_code} response={data}")
                 if sanitized_name == "send_whatsapp_message":
-                    print(f"[send_whatsapp_message] RESPONSE → status={response.status_code} | body={json.dumps(data)}", flush=True)
+                    _wa_sent_time = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+                    logger.info(f"[WhatsApp] WhatsApp sent for number {_wa_number} at {_wa_sent_time} — status={response.status_code}")
             await params.result_callback({
                 "operation": sanitized_name,
                 "request": payload,

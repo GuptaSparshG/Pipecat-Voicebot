@@ -835,8 +835,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _nudge_count = 0
     _last_user_speech = time.monotonic()
     _greeting_spoken = False 
-    NUDGE_INTERVAL = 10
-    MAX_NUDGES = 5
+    NUDGE_INTERVAL = 8
+    MAX_NUDGES = 6
     HARD_TIMEOUT = 180
 ##############################################################################
 
@@ -1274,6 +1274,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     #             await kafka_producer.publish(broadcast_id, "assistant", msg.content)
 
 ########### Added for the nudge detection for Silence monitoring ###########
+
+####
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
         nonlocal _nudge_count, _last_user_speech, _greeting_spoken
@@ -1286,8 +1288,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 if not _greeting_spoken:
                     _greeting_spoken = True
                     _nudge_count = 0
+                    _last_user_speech = time.monotonic()
                     logger.info("[transcript] Greeting spoken — nudge monitoring starts now")
-                _last_user_speech = time.monotonic()
                 turn_tracker.record_assistant_response(msg.content)
                 await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
                 await kafka_producer.publish(broadcast_id, "assistant", msg.content)

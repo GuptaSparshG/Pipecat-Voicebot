@@ -851,7 +851,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         # idle_timeout_secs=IDLE_TIMEOUT_SECS,
         idle_timeout_secs=NUDGE_INTERVAL,### For Nudge Detection Change
         cancel_on_idle_timeout=False, ####True ### For Nudge Detection Change
-        idle_timeout_frames=(UserSpeakingFrame,),### For Nudge Detection Change
+        idle_timeout_frames=(),### For Nudge Detection Change
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
     ##### For Explicit Human Call transfer

@@ -726,7 +726,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _pnr_capture_prompt       = _read_prompt("pnr_capture_prompt.md")
     _no_pnr_path_prompt       = _read_prompt("no_pnr_path_prompt.md")
     _authentication_prompt    = _read_prompt("authentication_prompt.md")
-    _routing_check_prompt     = _read_prompt("routing_check_prompt.md")
     _local_system_prompt      = _read_prompt("system_prompt.md")
 
     # Build tool schemas — Redis tools + human transfer (file-based)
@@ -1001,8 +1000,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 prompt_parts.append(_pnr_capture_prompt)
             if _no_pnr_path_prompt:
                 prompt_parts.append(_no_pnr_path_prompt)
-            if _routing_check_prompt:
-                prompt_parts.append(_routing_check_prompt)
             if _authentication_prompt:
                 prompt_parts.append(_authentication_prompt)
 

@@ -62,9 +62,31 @@ BKS, RFS, or BPI:
 - If PNR is available in PRE-FETCHED CALLER DATA (Sub-cases A or B) → call retrieve_booking_by_pnr with that recordLocator, then run ROUTING CHECK against the full response. If all checks pass, follow AUTHENTICATION FLOW.
 - Otherwise → follow PNR CAPTURE FLOW.
 
-CRITICAL: Never run ROUTING CHECK against PRE-FETCHED CALLER DATA directly. The pre-fetched data does not contain the full booking structure (segments, fares, legs) required for routing checks. Always use the retrieve_booking_by_pnr response.
+CRITICAL: Never run ROUTING CHECK against PRE-FETCHED CALLER DATA directly. Always use the retrieve_booking_by_pnr response.
 
 After successful authentication → deliver information per the intent using the Information Flows below.
+
+## Routing Check
+
+Run immediately after retrieve_booking_by_pnr returns — in ALL sub-cases (A, B, C). Always run before asking for the last name, before sharing any details, before doing anything else.
+
+The API response includes a top-level `checks` object alongside `data`. Read the four boolean flags directly from `response.checks` — do not derive them from the booking data:
+
+- `checks.eu`
+- `checks.international`
+- `checks.codeshare`
+- `checks.stretch`
+
+Evaluate all four flags in order. On the first `true`: speak the message for that check, then call transfer_to_agent with the corresponding reason, intent, and language — then stop. If all four are `false`, follow AUTHENTICATION FLOW.
+
+Always speak first before calling transfer_to_agent — never call it silently.
+
+| # | Flag | English | Hindi | Reason | Intent |
+|---|------|---------|-------|--------|--------|
+| 1 | `checks.eu` | "Transferring the call to an expert for EU flight assistance." | "EU फ़्लाइट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।" | "EU flight booking" | `EU` |
+| 2 | `checks.international` | "Transferring the call to an expert for international flight assistance." | "अंतर्राष्ट्रीय फ़्लाइट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।" | "International flight booking" | `EU` |
+| 3 | `checks.codeshare` | "Transferring the call to an expert for codeshare booking assistance." | "कोडशेयर बुकिंग सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।" | "Codeshare booking" | `Codeshare` |
+| 4 | `checks.stretch` | "Transferring the call to an expert for Stretch booking assistance." | "Stretch बुकिंग सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।" | "Stretch passenger booking" | *(customer's current intent, e.g. Flight_Status, Booking_Status, Refund_Status, Baggage_Assistance)* |
 
 ## Tool Call Hold Message
 
@@ -438,10 +460,9 @@ With PNR → follow AUTHENTICATION FLOW → call baggage_allowance.
 Without PNR → General Policy path.
 
 PNR path — determining hand baggage:
-After calling baggage_allowance (which provides the check-in allowance), determine domestic or international using the same Check 2 logic from ROUTING CHECK:
-- Collect all IATA codes from `data.journeys[*].segments[*].designator.origin` and `data.journeys[*].segments[*].designator.destination` in the booking data.
-- If every code is in the domestic Indian airport list → flight is domestic → hand baggage: 7 kg (max 115 cm L+W+H) plus 1 personal item up to 3 kg.
-- If any code is absent from the domestic list → flight is international → hand baggage: 7 kg (max 115 cm) plus 1 personal item up to 3 kg.
+After calling baggage_allowance (which provides the check-in allowance), determine domestic or international using `checks.international` from the retrieve_booking_by_pnr response:
+- If `checks.international` is `false` → flight is domestic → hand baggage: 7 kg (max 115 cm L+W+H) plus 1 personal item up to 3 kg.
+- If `checks.international` is `true` → flight is international → hand baggage: 7 kg (max 115 cm) plus 1 personal item up to 3 kg.
 
 MANDATORY TEMPLATE — PNR path:
 English: "For booking {PNR}, your hand baggage allowance is 7 kilograms plus one personal item up to 3 kilograms. Your check-in baggage allowance is {CHECKED}. Special items such as sports equipment may incur additional charges. Is there anything else I can help you with?"

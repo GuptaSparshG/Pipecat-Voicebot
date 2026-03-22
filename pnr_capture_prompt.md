@@ -34,12 +34,6 @@ Then follow: RECONSTRUCT → READ BACK → CONFIRMATION.
 
 If Attempt 2 also fails → go directly to Phase 2 (WhatsApp Fallback). Do not retry.
 
-**Special case — Customer has no PNR:**
-- Intent is FLS or TMI → stop immediately, follow NO-PNR PATH.
-- Intent is BKS, RFS, or BPI → go to Attempt 2, then WhatsApp Fallback if still no PNR.
-
----
-
 ## Reconstruct the PNR
 
 ### Pre-processing (run before anything else)
@@ -100,7 +94,7 @@ Listen to the customer's response. Do not speak until they respond.
 **Affirmative** (yes, correct, right, okay, yeah, haan, sahi hai):
 1. Call `retrieve_booking_by_pnr`.
 2. Say hold message — English: "Please stay on the line while I check that for you." / Hindi: "कृपया लाइन पर बने रहें, मैं आपके लिए जानकारी जाँच रही हूँ।"
-3. Call `play_audio` (duration 5).
+3. Call `play_audio` (duration 11).
 4. Run ROUTING CHECK silently. If all checks pass → follow AUTHENTICATION FLOW.
 Do NOT read back the PNR again. Ask only: "Could you please confirm your last name?"
 

@@ -111,7 +111,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
 
         # Let the bot speak the farewell message first, then disconnect
         await params.result_callback({"status": "transfer_initiated", "reason": reason})
-        await asyncio.sleep(10)
+        await asyncio.sleep(4)
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {

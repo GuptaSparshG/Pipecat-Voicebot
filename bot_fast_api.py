@@ -716,7 +716,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             return ""
 
     _vip_prompt               = _read_prompt("vip_prompt.md")
-    # _erm_prompt               = _read_prompt("erm_prompt.md")
+    _erm_prompt               = _read_prompt("erm_prompt.md")
     _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
     _overage_prompt           = _read_prompt("overage_prompt.md")
     _blue_chip_prompt         = _read_prompt("blue_chip_prompt.md")
@@ -916,6 +916,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         # ── Greeting message based on SF_language ────────────────────────────
         sf_language = str(vars.get("SF_language", "")).strip().lower()
+        given_name = (str(vars.get("SF_FirstName", "")).strip() + " " + str(vars.get("SF_LastName", "")).strip()).strip().lower()
         if sf_language == "hindi":
             if given_name:
                 greeting_message = f"इंडिगो में आपका स्वागत है, {given_name}। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
@@ -942,9 +943,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             active_prompt = _vip_prompt
             logger.info("[on_open] Using vip_prompt")
 
-        # elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
-        #     active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
-        #     logger.info("[on_open] Using erm_prompt + system_prompt fallback")
+        elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
+            active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
+            logger.info("[on_open] Using erm_prompt + system_prompt fallback")
 
         elif str(vars.get("Flight_Disruption", "")).lower() == "true" and _flight_disruption_prompt:
             active_prompt = _flight_disruption_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")

@@ -18,7 +18,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
 from pipecat.serializers.genesys import GenesysAudioHookSerializer
@@ -831,6 +831,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
     # ──────────────────────────────────────────────────────────────
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
+########### Added for the nudge detection for Silence monitoring ###########
+    _nudge_count = 0
+    _last_user_speech = time.monotonic()
+    _greeting_spoken = False 
+    NUDGE_INTERVAL = 10
+    MAX_NUDGES = 6
+    HARD_TIMEOUT = 180
+##############################################################################
 
     task = PipelineTask(
         pipeline,
@@ -840,8 +848,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             observers=[stt_observer],
             allow_interruptions=True,
         ),
-        idle_timeout_secs=IDLE_TIMEOUT_SECS,
-        cancel_on_idle_timeout=True,
+        # idle_timeout_secs=IDLE_TIMEOUT_SECS,
+        idle_timeout_secs=NUDGE_INTERVAL,### For Nudge Detection Change
+        cancel_on_idle_timeout=False, ####True ### For Nudge Detection Change
+        idle_timeout_frames=(),### For Nudge Detection Change
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
     ##### For Explicit Human Call transfer
@@ -1104,40 +1114,142 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         audio_uploader.accumulate(audio, sample_rate, num_channels)
         audio_flush_complete.set()
 
+######## This is for on idle detection normally Human Call Transfer #########
+
+    # @task.event_handler("on_idle_timeout")
+    # async def on_idle_timeout(task):
+    #     logger.info("[Genesys] Idle timeout — transferring to human agent (Inbound_Desk / Other)")
+    #     input_vars = call_data.get("_input_vars", {})
+    #     output_vars = {
+    #         "Agent_Transfer": "true",
+    #         "Queue": "Inbound_Desk",
+    #         "Skill": "Other",
+    #         "Language": input_vars.get("SF_language", "English"),
+    #         "PNR": call_data.get("PNR", ""),
+    #         "FirstName": call_data.get("FirstName") or call_data.get("Loyalty_First_Name__c", ""),
+    #         "LastName": call_data.get("LastName") or call_data.get("Loyalty_Last_Name__c", ""),
+    #     }
+    #     genesys_serializer.set_output_variables(output_vars)
+    #     disconnect_msg = genesys_serializer.create_disconnect_message(
+    #         reason="completed",
+    #         action="transfer",
+    #         output_variables=output_vars,
+    #         info="Idle timeout — no user response",
+    #     )
+    #     _transfer_start = datetime.utcnow()
+    #     try:
+    #         await websocket_client.send_text(json.dumps(disconnect_msg))
+    #         logger.info("[Genesys] Idle timeout transfer disconnect sent")
+    #     except Exception as e:
+    #         logger.error(f"[Genesys] Idle timeout transfer failed: {e}")
+    #     call_data["human_transfer"] = True
+    #     call_data["intents"] = call_data.get("intents") or ["Other_Query"]
+    #     turn_tracker.record_tool_call(
+    #         "idle_timeout_transfer",
+    #         output_vars,
+    #         {"status": "transfer_initiated", "reason": "Idle timeout — no user response"},
+    #         start_time=_transfer_start,
+    #     )
+    
+####################
     @task.event_handler("on_idle_timeout")
     async def on_idle_timeout(task):
-        logger.info("[Genesys] Idle timeout — transferring to human agent (Inbound_Desk / Other)")
+        nonlocal _nudge_count
+
+        if not _greeting_spoken:
+            return
+
+        elapsed = time.monotonic() - _last_user_speech
         input_vars = call_data.get("_input_vars", {})
-        output_vars = {
-            "Agent_Transfer": "true",
-            "Queue": "Inbound_Desk",
-            "Skill": "Other",
-            "Language": input_vars.get("SF_language", "English"),
-            "PNR": call_data.get("PNR", ""),
-            "FirstName": call_data.get("FirstName") or call_data.get("Loyalty_First_Name__c", ""),
-            "LastName": call_data.get("LastName") or call_data.get("Loyalty_Last_Name__c", ""),
-        }
-        genesys_serializer.set_output_variables(output_vars)
-        disconnect_msg = genesys_serializer.create_disconnect_message(
-            reason="completed",
-            action="transfer",
-            output_variables=output_vars,
-            info="Idle timeout — no user response",
-        )
-        _transfer_start = datetime.utcnow()
-        try:
-            await websocket_client.send_text(json.dumps(disconnect_msg))
-            logger.info("[Genesys] Idle timeout transfer disconnect sent")
-        except Exception as e:
-            logger.error(f"[Genesys] Idle timeout transfer failed: {e}")
-        call_data["human_transfer"] = True
-        call_data["intents"] = call_data.get("intents") or ["Other_Query"]
-        turn_tracker.record_tool_call(
-            "idle_timeout_transfer",
-            output_vars,
-            {"status": "transfer_initiated", "reason": "Idle timeout — no user response"},
-            start_time=_transfer_start,
-        )
+
+        # Don't nudge if not enough time has passed since last speech
+        if elapsed < NUDGE_INTERVAL:
+            return
+
+        def _build_transfer_vars():
+            return {
+                "Agent_Transfer": "true",
+                "Queue": "Inbound_Desk",
+                "Skill": "Other",
+                "Language": input_vars.get("SF_language", "English"),
+                "PNR": call_data.get("PNR", ""),
+                "FirstName": call_data.get("FirstName") or call_data.get("Loyalty_First_Name__c", ""),
+                "LastName": call_data.get("LastName") or call_data.get("Loyalty_Last_Name__c", ""),
+            }
+
+        # Hard timeout — 3 min total silence
+        if elapsed >= HARD_TIMEOUT:
+            logger.info(f"[Genesys] Hard timeout ({HARD_TIMEOUT}s) — transferring to human agent")
+            output_vars = _build_transfer_vars()
+            genesys_serializer.set_output_variables(output_vars)
+            disconnect_msg = genesys_serializer.create_disconnect_message(
+                reason="completed",
+                action="transfer",
+                output_variables=output_vars,
+                info="No user response for 3 minutes",
+            )
+            try:
+                await websocket_client.send_text(json.dumps(disconnect_msg))
+                logger.info("[Genesys] Hard timeout transfer sent")
+            except Exception as e:
+                logger.error(f"[Genesys] Hard timeout transfer failed: {e}")
+            call_data["human_transfer"] = True
+            call_data["intents"] = call_data.get("intents") or ["Other_Query"]
+            turn_tracker.record_tool_call(
+                "hard_timeout_transfer",
+                output_vars,
+                {"status": "transfer_initiated", "reason": "No user response for 3 minutes"},
+                start_time=datetime.utcnow(),
+            )
+            await task.cancel()
+            return
+
+        # Max nudges reached
+        if _nudge_count >= MAX_NUDGES:
+            logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — transferring to human agent")
+            output_vars = _build_transfer_vars()
+            genesys_serializer.set_output_variables(output_vars)
+            disconnect_msg = genesys_serializer.create_disconnect_message(
+                reason="completed",
+                action="transfer",
+                output_variables=output_vars,
+                info=f"No response after {MAX_NUDGES} attempts",
+            )
+            try:
+                await websocket_client.send_text(json.dumps(disconnect_msg))
+                logger.info("[Genesys] Max nudge transfer sent")
+            except Exception as e:
+                logger.error(f"[Genesys] Max nudge transfer failed: {e}")
+            call_data["human_transfer"] = True
+            call_data["intents"] = call_data.get("intents") or ["Other_Query"]
+            turn_tracker.record_tool_call(
+                "max_nudge_transfer",
+                output_vars,
+                {"status": "transfer_initiated", "reason": f"No response after {MAX_NUDGES} attempts"},
+                start_time=datetime.utcnow(),
+            )
+            await task.cancel()
+            return
+
+        # Nudge — ask if user is still there
+        _nudge_count += 1
+        logger.info(f"[Genesys] Nudge #{_nudge_count} — elapsed={elapsed:.1f}s")
+        if hasattr(llm, 'trigger_response'):
+            try:
+                await llm.trigger_response()
+                logger.info(f"[Genesys] Nudge #{_nudge_count} sent via trigger_response")
+            except Exception as e:
+                logger.warning(f"[Genesys] Nudge #{_nudge_count} trigger_response failed: {e} — skipping")
+                _nudge_count -= 1
+        else:
+            nudge = [{"role": "user", "content": "[silence — user has not responded, ask briefly if they are still on the line]"}]
+            await task.queue_frames([
+                LLMMessagesAppendFrame(messages=nudge),
+                LLMRunFrame()
+            ])
+            logger.info(f"[Genesys] Nudge #{_nudge_count} sent via LLMMessagesAppendFrame")
+#################################################################
+
 
         # Previous nudge behaviour (kept for reference):
         # logger.info("[Genesys] Silence detected — nudging user")
@@ -1150,17 +1262,40 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT handled by observer.
     # ──────────────────────────────────────────────────────────────
+
+    # @transcript.event_handler("on_transcript_update")
+    # async def on_transcript_update(processor, frame):
+    #     for msg in frame.messages:
+    #         if msg.role == "user":
+    #             turn_tracker.record_user_transcription(msg.content)
+    #         elif msg.role == "assistant":
+    #             turn_tracker.record_assistant_response(msg.content)
+    #             # [CHANGE] Broadcast assistant to WebSocket observers
+    #             await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
+    #             # [CHANGE] Publish assistant to Kafka
+    #             await kafka_producer.publish(broadcast_id, "assistant", msg.content)
+
+########### Added for the nudge detection for Silence monitoring ###########
+
+####
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
+        nonlocal _nudge_count, _last_user_speech, _greeting_spoken
         for msg in frame.messages:
             if msg.role == "user":
+                _nudge_count = 0
+                _last_user_speech = time.monotonic()
                 turn_tracker.record_user_transcription(msg.content)
             elif msg.role == "assistant":
+                if not _greeting_spoken:
+                    _greeting_spoken = True
+                    _nudge_count = 0
+                    _last_user_speech = time.monotonic()
+                    logger.info("[transcript] Greeting spoken — nudge monitoring starts now")
                 turn_tracker.record_assistant_response(msg.content)
-                # [CHANGE] Broadcast assistant to WebSocket observers
                 await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
-                # [CHANGE] Publish assistant to Kafka
                 await kafka_producer.publish(broadcast_id, "assistant", msg.content)
+###############################################################################
 
     @ws_transport.event_handler("on_client_connected")
     async def on_client_connected(transport, client):

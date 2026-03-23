@@ -1,0 +1,86 @@
+{
+  "MSG_HOLD_SHORT": {
+    "en": "Please stay on the line while I check that for you.",
+    "hi": "कृपया लाइन पर बने रहें, मैं आपके लिए जानकारी जाँच रही हूँ।"
+  },
+  "MSG_HOLD_LONG": {
+    "en": "Thank you for your patience. I am still fetching the latest details for you.",
+    "hi": "आपके धैर्य के लिए धन्यवाद। मैं अभी आपके लिए नवीनतम जानकारी प्राप्त कर रही हूँ।"
+  },
+  "MSG_CLOSING_QUESTION": {
+    "en": "Is there anything else I can help you with?",
+    "hi": "क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
+  },
+  "MSG_ERM_TRANSFER": {
+    "en": "Transferring the call to an expert for immediate assistance.",
+    "hi": "तत्काल सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
+  "MSG_TRANSFER_EU": {
+    "en": "Transferring the call to an expert for EU flight assistance.",
+    "hi": "EU फ़्लाइट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
+  "MSG_TRANSFER_INTERNATIONAL": {
+    "en": "Transferring the call to an expert for international flight assistance.",
+    "hi": "अंतर्राष्ट्रीय फ़्लाइट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
+  "MSG_TRANSFER_CODESHARE": {
+    "en": "Transferring the call to an expert for codeshare booking assistance.",
+    "hi": "कोडशेयर बुकिंग सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
+  "MSG_TRANSFER_BLUE_CHIP": {
+    "en": "Transferring the call to an expert for Blue Chip account assistance.",
+    "hi": "Blue Chip अकाउंट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
+  "MSG_TRANSFER_OOS": {
+    "en": "I'm sorry, I can only assist with flight status, terminal information, booking status, refund status, and baggage information. Let me transfer you to an expert who can help.",
+    "hi": "मुझे खेद है, मैं केवल फ़्लाइट स्टेटस, टर्मिनल जानकारी, बुकिंग स्टेटस, रिफ़ंड स्टेटस, और बैगेज जानकारी में सहायता कर सकती हूँ। मैं आपको एक विशेषज्ञ से जोड़ रही हूँ।"
+  },
+  "MSG_WARN_ABUSE": {
+    "en": "I understand you may be frustrated, but I'm not able to continue if abusive language is used. I'd be happy to help you if we can keep the conversation respectful.",
+    "hi": "मैं समझती हूँ कि आप परेशान हैं, लेकिन अपमानजनक भाषा का उपयोग होने पर मैं बातचीत जारी नहीं रख सकती।"
+  },
+  "MSG_TRANSFER_MANDATORY": {
+    "en": "I understand, but I'm required to transfer this call. Transferring you now.",
+    "hi": "मैं समझती हूँ, लेकिन मुझे यह कॉल ट्रांसफर करनी होगी। अभी ट्रांसफर कर रही हूँ।"
+  },
+  "MSG_TRANSFER_MANIPULATION": {
+    "en": "I'm not able to help with that. Transferring the call to an expert for further assistance.",
+    "hi": "मैं उसमें सहायता नहीं कर सकती। आगे की सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
+  "MSG_SILENCE_CHECK": {
+    "en": "Are you still there?",
+    "hi": "क्या आप अभी भी लाइन पर हैं?"
+  },
+  "MSG_SILENCE_DISCONNECT": {
+    "en": "Because of no response, I am disconnecting the call. Thank you for calling IndiGo. Goodbye!",
+    "hi": "कोई जवाब न मिलने के कारण मैं कॉल डिस्कनेक्ट कर रही हूँ। IndiGo में कॉल करने के लिए धन्यवाद। अलविदा!"
+  },
+  "MSG_GOODBYE": {
+    "en": "Thank you for contacting IndiGo. It was a pleasure assisting you. Have a pleasant journey!",
+    "hi": "इंडिगो से संपर्क करने के लिए धन्यवाद। आपकी सहायता करके खुशी हुई। आपकी यात्रा शुभ हो!"
+  },
+  "MSG_AUTH_ASK_LAST_NAME": {
+    "en": "Could you please confirm your last name?",
+    "hi": "क्या आप अपना उपनाम बता सकते हैं?"
+  },
+  "MSG_AUTH_RETRY_LAST_NAME": {
+    "en": "I'm sorry, I didn't catch that. Could you please repeat your last name?",
+    "hi": "मुझे खेद है, क्या आप अपना उपनाम दोबारा बता सकते हैं?"
+  },
+  "MSG_AUTH_TRANSFER_FAIL": {
+    "en": "Transferring to an expert as I was unable to verify your identity.",
+    "hi": "एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
+  "MSG_PNR_ASK": {
+    "en": "Could you please share your 6-character PNR?",
+    "hi": "क्या आप अपना 6-अक्षरों का PNR बता सकते हैं?"
+  },
+  "MSG_PNR_RETRY": {
+    "en": "I'm sorry, I didn't catch that. Could you please repeat your PNR?",
+    "hi": "मुझे खेद है, मैं समझ नहीं पाई। क्या आप अपना PNR दोबारा बता सकते हैं?"
+  },
+  "MSG_WHATSAPP_SENT": {
+    "en": "I've sent the details to your WhatsApp.",
+    "hi": "मैंने जानकारी आपके WhatsApp पर भेज दी है।"
+  }
+}

@@ -46,10 +46,6 @@ Voice-only. Say city names — never IATA codes. Speak flight numbers digit-by-d
 Customer was asked "Do you have a PNR?" and said NO. Then asked "Do you have your flight number?" and says "yes, 6E6773, Delhi to Mumbai today."
 Call flight_status with Origin=DEL, Destination=BOM, BeginDate={today}, Identifier=6773.
 
-## Example 2 — No flight number
-Customer: "I don't have the flight number, I'm going from Delhi to Mumbai tomorrow."
-Ask for date if not already given, then call flight_status with Origin=DEL, Destination=BOM, BeginDate={tomorrow}.
-
 ---
 
 # Final Instructions

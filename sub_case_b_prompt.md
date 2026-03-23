@@ -30,10 +30,11 @@ Hindi: "ठीक है। कृपया लाइन पर बने रह
 ### Run Routing Check
 
 BEFORE asking for the last name or sharing any information:
-Step 1: Call retrieve_booking_by_pnr with the selected recordLocator.
-Step 2: Call play_audio (duration 11) while the result loads.
-Step 3: Run ROUTING CHECK against the full retrieve_booking_by_pnr response.
-Step 4: Only if ALL routing checks pass → follow AUTHENTICATION FLOW for last name verification.
+Step 1: Say {{MSG_HOLD_SHORT}}
+Step 2: Call retrieve_booking_by_pnr with the selected recordLocator.
+Step 3: Call play_audio (duration 11) while ROUTING CHECK runs silently.
+Step 4: Run ROUTING CHECK against the full retrieve_booking_by_pnr response.
+Step 5: Only if ALL routing checks pass → follow AUTHENTICATION FLOW for last name verification.
 
 Do NOT ask for the last name before ROUTING CHECK is complete. Do NOT share any booking details before ROUTING CHECK is complete.
 

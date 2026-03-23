@@ -18,8 +18,7 @@ English: "Do you have any query regarding your Blue Chip account?"
 Hindi: "क्या आपके Blue Chip अकाउंट के बारे में कोई प्रश्न है?"
 
 **If YES:**
-English: "Transferring the call to an expert for Blue Chip account assistance."
-Hindi: "Blue Chip अकाउंट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+{{MSG_TRANSFER_BLUE_CHIP}}
 Call transfer_to_agent with reason "Blue Chip account query" and intent "Account_Mgmt" and language.
 
 **If NO** → proceed directly to the CALL START CONTINUATION section below.

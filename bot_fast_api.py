@@ -718,6 +718,21 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.warning(f"[run_bot] Prompt file not found: {filename}, falling back to system_prompt")
             return ""
 
+    # ── Load message catalog ──
+    _messages_catalog: dict = {}
+    try:
+        with open(os.path.join(_base, "messages.json"), "r", encoding="utf-8") as _mf:
+            _messages_catalog = json.load(_mf)
+    except FileNotFoundError:
+        logger.warning("[run_bot] messages.json not found — message placeholders will not be substituted")
+
+    def _apply_message_catalog(prompt: str) -> str:
+        for key, val in _messages_catalog.items():
+            placeholder = "{{" + key + "}}"
+            bilingual = f'English: "{val["en"]}" / Hindi: "{val["hi"]}"'
+            prompt = prompt.replace(placeholder, bilingual)
+        return prompt
+
     _vip_prompt               = _read_prompt("vip_prompt.md")
     # _erm_prompt               = _read_prompt("erm_prompt.md")
     _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
@@ -988,7 +1003,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
             # 2. Sub-case section based on bookings count
             if bookings_count == 1 and _sub_case_a_prompt:
-                sub_case = _sub_case_a_prompt.replace("{GREETING_MESSAGE}", greeting_message)
+                sub_case = _sub_case_a_prompt.replace("{GREETING_MESSAGE}", greeting_message).replace("{GIVEN_NAME}", _first)
                 prompt_parts.append(sub_case)
                 logger.info("[on_open] Sub-case A: single booking")
             elif bookings_count > 1 and _sub_case_b_prompt:
@@ -1013,6 +1028,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             active_prompt = "\n\n".join(prompt_parts)
             logger.info("[on_open] Composed modular prompt")
 
+        active_prompt = _apply_message_catalog(active_prompt)
         enriched_prompt = active_prompt.replace("{SYSTEM_DATE}", today_date)
         extra = f"\n\nCaller ANI: {caller_number}, DNIS: {called_number}"
         if input_vars:

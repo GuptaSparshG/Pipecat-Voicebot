@@ -1150,7 +1150,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 ####################
     @task.event_handler("on_idle_timeout")
     async def on_idle_timeout(task):
-        nonlocal _nudge_count
+        nonlocal _nudge_count, _bot_busy  ####### Adde  _bot_busy for bot response queue issue ######
 
         if not _greeting_spoken:
             return
@@ -1233,6 +1233,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         # Nudge — ask if user is still there
         _nudge_count += 1
+        _bot_busy = True ####### Added this For the Queue response issue ########
         logger.info(f"[Genesys] Nudge #{_nudge_count} — elapsed={elapsed:.1f}s")
         if hasattr(llm, 'trigger_response'):
             try:

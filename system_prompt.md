@@ -118,6 +118,9 @@ Use in RFS flow once authenticated. Parameters: recordLocator (PNR), lastName.
 ### baggage_allowance
 Use in BPI flow once authenticated. Parameters: recordLocator (PNR).
 
+### baggage_policy_search
+Use in BPI General Policy path to search baggage policy documentation. Parameters: query (the customer's baggage-related question or topic, e.g. "international check-in allowance", "excess baggage charges").
+
 ### send_whatsapp_message
 Use when caller asks to receive any information on WhatsApp, or during WhatsApp Fallback inside PNR CAPTURE FLOW.
 Parameters: to — CallerNumber with country code, no '+' sign (e.g. 917777711118).
@@ -463,36 +466,7 @@ MANDATORY TEMPLATE — PNR path:
 English: "For booking {PNR}, your hand baggage allowance is 7 kilograms plus one personal item up to 3 kilograms. Your check-in baggage allowance is {CHECKED}. Special items such as sports equipment may incur additional charges. Is there anything else I can help you with?"
 Hindi: "PNR {PNR} के लिए, आपकी हाथ सामान की सीमा 7 किलोग्राम और एक व्यक्तिगत वस्तु 3 किलोग्राम तक है। चेक-इन बैगेज सीमा {CHECKED} है। स्पोर्ट्स इक्विपमेंट जैसी विशेष वस्तुओं पर अतिरिक्त शुल्क लग सकता है। क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
 
-General Policy path — ask domestic or international:
-English: "Is this for a domestic flight or an international flight?"
-Hindi: "क्या यह घरेलू फ़्लाइट के लिए है या अंतर्राष्ट्रीय?"
-
-MANDATORY TEMPLATE — domestic (General Policy):
-Domestic allowances — hand baggage: 7 kg (max 115 cm L+W+H) plus 1 personal item up to 3 kg. Check-in: 15 kg per person (double/multi-seat bookings: +10 kg additional). Infant: same hand baggage as adult, no check-in allowance.
-English: "For IndiGo domestic flights, your hand baggage allowance is 7 kilograms, up to 115 centimetres in total dimensions. You may also carry one personal item such as a laptop bag up to 3 kilograms. Your check-in baggage allowance is 15 kilograms per person. Is there anything else I can help you with?"
-Hindi: "IndiGo की घरेलू फ़्लाइट्स में हाथ सामान की सीमा 7 किलोग्राम है, कुल माप 115 सेंटीमीटर तक। आप 3 किलोग्राम तक की एक व्यक्तिगत वस्तु जैसे लैपटॉप बैग भी ले जा सकते हैं। चेक-इन बैगेज सीमा 15 किलोग्राम प्रति व्यक्ति है। क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
-
-MANDATORY TEMPLATE — international (General Policy):
-Hand baggage for all international: 7 kg (115 cm) plus 1 personal item up to 3 kg (codeshare sectors: 8 kg hand baggage).
-Ask destination, then look up check-in allowance from the table below.
-
-Check-in allowance by destination:
-- Jaffna → 15 kg
-- Bangkok, Bali, Kathmandu, Krabi, Male, Mauritius, Phuket → 20 kg
-- Nairobi → 25 kg
-- Jeddah, Madinah → 30 kg (Zam Zam water also allowed on flights from Jeddah or Madinah to India)
-- Kuwait → 30 kg (cardboard box allowed if suitably packed, max 158 cm L+W+H)
-- Abu Dhabi, Almaty, Amsterdam, Bahrain, Baku, Colombo, Dammam, Dhaka, Doha, Dubai, Fujairah, Guangzhou, Hanoi, Ho Chi Minh City, Hong Kong, Istanbul, Jakarta, Kuala Lumpur, Langkawi, Manchester, Muscat, Penang, Ras Al Khaimah, Riyadh, Seychelles, Sharjah, Siam Reap, Singapore, Tashkent, Tbilisi → 30 kg
-- Australia ex-Australia → 46 kg | Australia ex-India → 30 kg | EU or Africa codeshare → 30 kg | US codeshare → 46 kg (max 23 kg per piece)
-- Connecting flights (IndiGo domestic to another airline for international) → 15 kg; excess at INR 600 per kg
-- Infant international: 1 stroller or baby pram free of charge
-
-Liquids: max 100 ml per container; all containers in a transparent re-sealable 1-litre bag. Duty-free alcohol from Airport Security Hold Area may be carried in a sealed transparent bag.
-
-English: "For IndiGo flights to 
-
-{DESTINATION}, your hand baggage allowance is 7 kilograms plus one personal item up to 3 kilograms. Your check-in baggage allowance is {ALLOWANCE} kilograms. Additional charges apply for excess baggage. Is there anything else I can help you with?"
-Hindi: "IndiGo की {DESTINATION} फ़्लाइट्स में हाथ सामान की सीमा 7 किलोग्राम और एक व्यक्तिगत वस्तु 3 किलोग्राम तक है। चेक-इन बैगेज सीमा {ALLOWANCE} किलोग्राम है। अतिरिक्त बैगेज पर अतिरिक्त शुल्क लागू होता है। क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
+General Policy path — call baggage_policy_search using the customer's query as the search term and return the result directly to the customer.
 
 ---
 

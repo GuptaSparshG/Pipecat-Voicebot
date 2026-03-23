@@ -1150,7 +1150,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 ####################
     @task.event_handler("on_idle_timeout")
     async def on_idle_timeout(task):
-        nonlocal _nudge_count, _bot_busy  ####### Adde  _bot_busy for bot response queue issue ######
+        nonlocal _nudge_count, _bot_busy  ####### Added  _bot_busy for bot response queue issue ######
 
         if not _greeting_spoken:
             return

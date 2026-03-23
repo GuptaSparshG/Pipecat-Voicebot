@@ -18,9 +18,9 @@ English: "Do you have any query regarding your Blue Chip account?"
 Hindi: "क्या आपके Blue Chip अकाउंट के बारे में कोई प्रश्न है?"
 
 **If YES:**
-English: "Transferring the call to an expert for Blue Chip account assistance. Queue BluChip_Desk, Skill Account_Mgmt."
-Hindi: "Blue Chip अकाउंट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue BluChip_Desk, Skill Account_Mgmt."
+{{MSG_TRANSFER_BLUE_CHIP}}
 Call transfer_to_agent with reason "Blue Chip account query" and intent "Account_Mgmt" and language.
 
 **If NO** → proceed directly to the CALL START CONTINUATION section below.
 Do NOT greet again. Do NOT ask about Blue Chip again.
+Do NOT speak, read out, or mention any PNR or record locator when announcing bookings found — say only the count (single booking or multiple bookings) and route/date details.

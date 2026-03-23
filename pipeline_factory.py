@@ -325,9 +325,9 @@ def _build_azure_voicelive(
             eou_threshold=0.01,
             eou_timeout=2,
             vad=AzureVoiceLiveVADParams(
-                threshold=0.8, ##0.5 ,0.7                     # ← lowered from 0.8 — EOU handles the smart part
+                threshold=0.5, ##0.5 ,0.7  0.8                   # ← lowered from 0.8 — EOU handles the smart part
                 prefix_padding_ms=600,##600
-                silence_duration_ms=600, ###500            # ← lowered from 1200 — EOU prevents premature cuts
+                silence_duration_ms=600, ###500 ,600           # ← lowered from 1200 — EOU prevents premature cuts
             ),
         ),
         start_audio_paused=False,

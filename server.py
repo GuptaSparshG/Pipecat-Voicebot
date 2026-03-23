@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from prometheus_client import Gauge, Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 
+# from bot_fast_api import run_bot, run_bot_rtvi, run_bot_twilio
 from bot_fast_api import run_bot, run_bot_rtvi  # run_bot_twilio disabled (Twilio not in use)
 
 from session_registry import session_registry
@@ -454,7 +455,7 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
     # organization_id = websocket.headers.get("Audiohook-Organization-Id", os.getenv("ORGANIZATION_ID", "unknown"))
     organization_id =os.getenv("ORGANIZATION_ID", "unknown")
     email = websocket.headers.get("Audiohook-Email", os.getenv("REDIS_EMAIL_KEY", "unknown"))
-
+    #phone_number='9811530110'
     raw_session_id = websocket.headers.get("Audiohook-Session-Id", "unknown-session")
     # session_id = f"genesys-{raw_session_id}"
     session_id = f"genesys-{phone_number}-{raw_session_id}" ###### Added to display the number in the session ID of genesys
@@ -469,7 +470,7 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
     logger.info(f"[{session_id}] WebSocket connection attempt.")
     await websocket.accept()
     logger.info(f"Genesys connected via /intelliconverse/tel - phone_number: {phone_number} and session_id: {session_id}")
-    
+
     # Use a composite session ID for tracking
     track_id = f"{POD_NAME}:genesys_audiohook:{session_id}"
     await tracker.add(track_id, "genesys_audiohook", phone_number)

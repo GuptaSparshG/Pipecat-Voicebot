@@ -3,6 +3,7 @@ import audioop
 import json
 import os
 import sys
+import time
 import uuid
 import wave
 from datetime import datetime
@@ -17,7 +18,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
 from pipecat.serializers.genesys import GenesysAudioHookSerializer
@@ -36,6 +37,7 @@ from metrics_collector import MetricsCollector, wrap_tool
 from logs_payload import dump_session_logs
 from audio_upload_util import AudioUploader
 from session_registry import session_registry
+from salesforce_client import call_salesforce_case_update
 
 from pipecat_config import (
     HUMAN_TRANSFER_TOOL_SCHEMA,
@@ -77,7 +79,7 @@ for var in ["AZURE_REALTIME_API_KEY", "AZURE_REALTIME_BASE_URL"]:
 AUDIO_BUFFER_SIZE = 5 * 1024 * 1024
 # S3 key prefix for audio recordings (picked from .env)
 S3_KEY_PREFIX = os.getenv("S3_KEY_PREFIX", "conversations")
-IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "5"))
+IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "60"))
 # logger.info(f"IDLE_TIMEOUT_SECS loaded: {IDLE_TIMEOUT_SECS}")
 
 
@@ -88,6 +90,12 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         reason = params.arguments.get("reason", "Customer requested a human agent")
         intent = params.arguments.get("intent", "Default")
         language = params.arguments.get("language", "English")
+        pnr = params.arguments.get("pnr", "") or ""
+        first_name = params.arguments.get("FirstName", "") or ""
+        last_name = params.arguments.get("LastName", "") or ""
+        category = params.arguments.get("Category", "") or ""
+        sub_category = params.arguments.get("Sub_Category", "") or ""
+        reasons = params.arguments.get("Reasons", "") or ""
 
         # Validate intent against INTENT_SKILL_MAP; fall back to Default if unknown
         if intent not in INTENT_SKILL_MAP:
@@ -95,22 +103,25 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             intent = "Default"
 
         routing = INTENT_SKILL_MAP[intent]
-        queue = routing["Queue"]
-        skill = routing["SKill"]
+        queue = routing["Queue"].value
+        skill = routing["Skill"].value
 
-        logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', SKill='{skill}'")
+        logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', Skill='{skill}'")
         print(f"[transfer_to_agent] >>> TRANSFER TRIGGERED | reason='{reason}' | intent='{intent}' | Queue='{queue}' | Skill='{skill}'", flush=True)
 
         # Let the bot speak the farewell message first, then disconnect
         await params.result_callback({"status": "transfer_initiated", "reason": reason})
-        await asyncio.sleep(10)
+        await asyncio.sleep(4)
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {
             "Agent_Transfer": "true",
             "Queue": queue,
-            "SKill": skill,
-            "Language": language
+            "Skill": skill,
+            "Language": language,
+            "PNR": pnr,
+            "FirstName": first_name,
+            "LastName": last_name,
         }
 
         print(f"[transfer_to_agent] Output variables set for transfer: {output_vars}")
@@ -135,6 +146,13 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             serializer.set_output_variables(output_vars)
             call_data["intents"] = [intent]
             call_data["human_transfer"] = True
+            call_data["PNR"] = pnr
+            call_data["FirstName"] = first_name
+            call_data["LastName"] = last_name
+            call_data["Language"] = language
+            call_data["Category"] = category
+            call_data["Sub_Category"] = sub_category
+            call_data["Reasons"] = reasons
 
     return transfer_to_agent
 
@@ -146,6 +164,13 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         if isinstance(raw_intents, str):
             raw_intents = [raw_intents]
         intents = [i for i in raw_intents if i in INTENT_SKILL_MAP] or ["Default"]
+        pnr = params.arguments.get("pnr", "") or ""
+        first_name = params.arguments.get("FirstName", "") or ""
+        last_name = params.arguments.get("LastName", "") or ""
+        language = params.arguments.get("language", "") or ""
+        category = params.arguments.get("Category", "") or ""
+        sub_category = params.arguments.get("Sub_Category", "") or ""
+        reasons = params.arguments.get("Reasons", "") or ""
         logger.info(f"[disconnect_call] reason='{reason}', intents={intents}")
 
         # Let the bot finish speaking before disconnecting
@@ -158,8 +183,15 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             output_variables={},
             info=reason,
         )
-        serializer.set_output_variables({"intents": intents})
+        serializer.set_output_variables({"intents": intents, "PNR": pnr, "FirstName": first_name, "LastName": last_name})
         call_data["intents"] = intents
+        call_data["PNR"] = pnr
+        call_data["FirstName"] = first_name
+        call_data["LastName"] = last_name
+        call_data["Language"] = language
+        call_data["Category__c"] = category
+        call_data["Sub_Category__c"] = sub_category
+        call_data["Reasons__c"] = reasons
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
             logger.info("[disconnect_call] Disconnect sent")
@@ -186,7 +218,7 @@ def make_play_audio_handler(task_ref: list, audio_file_path: str, output_sample_
             return
 
         async with _lock:
-            duration = int(params.arguments.get("duration", 5))
+            duration = int(params.arguments.get("duration", 11))
             task = task_ref[0]
 
             if task is None:
@@ -307,7 +339,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     # ── Real-time audio streaming to Kafka (admin live-listen) ──
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
-    initial_message = "Begin the call. Speak the opening greeting now as instructed in the system prompt."
+    initial_message = "Hi"
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -413,8 +445,9 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         # Inject exact greeting for RTVI (web) flow — no dynamic data available at connect time
         rtvi_greeting = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
         first_turn_instruction = (
-            f"[call started — say EXACTLY and ONLY: {rtvi_greeting} — "
-            f"do not add any other words, wait for the customer to speak]"
+            f"[call started — your ONLY allowed opening is EXACTLY: {rtvi_greeting} — "
+            f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
+            f"wait for the customer to speak]"
         )
         await task.queue_frames([
             LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
@@ -522,7 +555,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
 #
 #     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 #
-#     initial_message = "Begin the call. Speak the opening greeting now as instructed in the system prompt."
+#     initial_message = "Begin the call. Speak ONLY the exact greeting provided in the call-start instruction — do NOT generate or improvise any other greeting."
 #     pipeline, llm = build_pipeline_from_config(
 #         config=full_config,
 #         voice=voice,
@@ -652,6 +685,12 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         phone_number: Optional phone number from URL path parameter or query string for tracking
         track_id: Session tracking ID used by broadcaster/Kafka (from server.py tracker)
     """
+    logger.info("")
+    # Step 1 — pre-fetch caller data before any pipeline setup
+    _prefetch_start = time.monotonic()
+    logger.info(f"[run_bot] pre_fetch_caller_data START — phone={phone_number}")
+    prefetch_task = await pre_fetch_caller_data(phone_number)
+    logger.info(f"[run_bot] pre_fetch_caller_data END — elapsed={time.monotonic() - _prefetch_start:.3f}s")
 
     # session_id = str(uuid.uuid4())[:12]
     start_time = datetime.utcnow()
@@ -679,8 +718,23 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.warning(f"[run_bot] Prompt file not found: {filename}, falling back to system_prompt")
             return ""
 
+    # ── Load message catalog ──
+    _messages_catalog: dict = {}
+    try:
+        with open(os.path.join(_base, "messages.json"), "r", encoding="utf-8") as _mf:
+            _messages_catalog = json.load(_mf)
+    except FileNotFoundError:
+        logger.warning("[run_bot] messages.json not found — message placeholders will not be substituted")
+
+    def _apply_message_catalog(prompt: str) -> str:
+        for key, val in _messages_catalog.items():
+            placeholder = "{{" + key + "}}"
+            bilingual = f'English: "{val["en"]}" / Hindi: "{val["hi"]}"'
+            prompt = prompt.replace(placeholder, bilingual)
+        return prompt
+
     _vip_prompt               = _read_prompt("vip_prompt.md")
-    _erm_prompt               = _read_prompt("erm_prompt.md")
+    # _erm_prompt               = _read_prompt("erm_prompt.md")
     _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
     _overage_prompt           = _read_prompt("overage_prompt.md")
     _blue_chip_prompt         = _read_prompt("blue_chip_prompt.md")
@@ -690,7 +744,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _pnr_capture_prompt       = _read_prompt("pnr_capture_prompt.md")
     _no_pnr_path_prompt       = _read_prompt("no_pnr_path_prompt.md")
     _authentication_prompt    = _read_prompt("authentication_prompt.md")
-    _routing_check_prompt     = _read_prompt("routing_check_prompt.md")
     _local_system_prompt      = _read_prompt("system_prompt.md")
 
     # Build tool schemas — Redis tools + human transfer (file-based)
@@ -751,7 +804,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # ── Real-time audio streaming to Kafka (admin live-listen) ──
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
-    initial_message = "Begin the call. Speak the opening greeting now as instructed in the system prompt."
+    initial_message = "Begin the call. Speak ONLY the exact greeting provided in the call-start instruction — do NOT generate or improvise any other greeting."
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -795,6 +848,15 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
     # ──────────────────────────────────────────────────────────────
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
+########### Added for the nudge detection for Silence monitoring ###########
+    _nudge_count = 0
+    _last_user_speech = time.monotonic()
+    _greeting_spoken = False 
+    _bot_busy = False ###### Adding this for the Queue responses on tool call #######
+    NUDGE_INTERVAL = 10
+    MAX_NUDGES = 6
+    HARD_TIMEOUT = 180
+##############################################################################
 
     task = PipelineTask(
         pipeline,
@@ -804,6 +866,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             observers=[stt_observer],
             allow_interruptions=True,
         ),
+        # idle_timeout_secs=IDLE_TIMEOUT_SECS,
+        idle_timeout_secs=NUDGE_INTERVAL,### For Nudge Detection Change
+        cancel_on_idle_timeout=False, ####True ### For Nudge Detection Change
+        idle_timeout_frames=(),### For Nudge Detection Change
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
     ##### For Explicit Human Call transfer
@@ -811,6 +877,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     @genesys_serializer.event_handler("on_open")
     async def on_open(serializer, message):
+        logger.info("[Genesys] Connection opened, extracting participant and input variables")
         participant = genesys_serializer.participant
         input_vars = genesys_serializer.input_variables
 
@@ -828,27 +895,44 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         vars = input_vars or {}
         today_date = datetime.now().strftime("%Y-%m-%d")
 
-        # ── Pre-fetch caller data (loyalty + bookings) ──────────────────────
-        loyalty_data, bookings_data = await pre_fetch_caller_data(caller_number)
+        prefetch_start = datetime.utcnow()
+        loyalty_data, bookings_data = prefetch_task
+        prefetch_done = True
+        logger.info("[on_open] Pre-fetch already complete")
+        turn_tracker.record_tool_call(
+            "pre_fetch_caller_data",
+            {"phone_number": caller_number},
+            {"loyalty_data": loyalty_data, "bookings_data": bookings_data},
+            start_time=prefetch_start,
+        )
 
-        # Extract givenName from loyalty response (API returns data inside value[0])
-        given_name = ""
-        if isinstance(loyalty_data, dict):
-            loyalty_user = (loyalty_data.get("value") or [{}])[0]
-            given_name = loyalty_user.get("givenName", "") or ""
+        def _extract_prefetch(ld, bd):
+            gn = ""
+            if isinstance(ld, dict):
+                lu = (ld.get("value") or [{}])[0]
+                gn = lu.get("givenName", "") or ""
+                ext = "extension_cf87a316d5104327949bb7b8286980a0_"
+                call_data.update({
+                    "Loyalty_First_Name__c": lu.get("givenName", "") or "",
+                    "Loyalty_Last_Name__c": lu.get("surname", "") or "",
+                    "Loyalty_Tier__c": lu.get(f"{ext}Tier", "") or "",
+                    "Loyalty_Number__c": lu.get(f"{ext}loyaltyNumber", "") or "",
+                    "Loyalty_Email_Id__c": lu.get("mail", "") or "",
+                    "Loyalty_Mobile__c": lu.get("mobilePhone", "") or "",
+                    "Loyalty_Identifier__c": bool(lu),
+                    "PersonBirthdate": lu.get(f"{ext}dob", "") or "",
+                    "Gender__c": lu.get(f"{ext}Gender", "") or "",
+                })
+            bl = []
+            if isinstance(bd, list):
+                bl = bd
+            elif isinstance(bd, dict):
+                bl = bd.get("bookings", bd.get("data", []))
+            rl = [b.get("recordLocator", "") for b in bl if isinstance(b, dict) and b.get("recordLocator")]
+            return gn, bl, rl, len(rl)
 
-        # Extract bookings list (handle both list and dict responses)
-        bookings_list = []
-        if isinstance(bookings_data, list):
-            bookings_list = bookings_data
-        elif isinstance(bookings_data, dict):
-            bookings_list = bookings_data.get("bookings", bookings_data.get("data", []))
-
-        record_locators = [
-            b.get("recordLocator", "") for b in bookings_list
-            if isinstance(b, dict) and b.get("recordLocator")
-        ]
-        bookings_count = len(record_locators)
+        given_name, bookings_list, record_locators, bookings_count = _extract_prefetch(loyalty_data, bookings_data)
+        call_data["_input_vars"] = input_vars or {}
 
         # Store in session registry for cross-prompt/API access
         session_info = session_registry.get(session_id)
@@ -860,24 +944,33 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         # ── Greeting message based on SF_language ────────────────────────────
         sf_language = str(vars.get("SF_language", "")).strip().lower()
+        _loyalty_value = (loyalty_data.get("value") or []) if isinstance(loyalty_data, dict) else []
+        if _loyalty_value:
+            _lu = _loyalty_value[0]
+            _first = (_lu.get("givenName", "") or "").strip()
+            given_name = _first.lower()
+        else:
+            _first = str(vars.get("SF_FirstName", "")).strip()
+            given_name = _first.lower()
         if sf_language == "hindi":
             if given_name:
-                greeting_message = f"इंडिगो में आपका स्वागत है, {given_name}। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।"
+                greeting_message = f"इंडिगो में आपका स्वागत है, {given_name}। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
             else:
-                greeting_message = "इंडिगो में आपका स्वागत है। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।"
+                greeting_message = "इंडिगो में आपका स्वागत है। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
         else:
             if given_name:
-                greeting_message = f"Welcome to IndiGo, {given_name}. इंडिगो में आपका स्वागत है।"
+                greeting_message = f"Welcome to IndiGo, {given_name}. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
             else:
-                greeting_message = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
+                greeting_message = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
         logger.info(f"[on_open] greeting_message={greeting_message!r}")
 
         # ── Pre-fetched context block (injected at bottom of prompt) ─────────
         pre_fetched_context = (
             "\n\n## PRE-FETCHED CALLER DATA\n"
+            "IMPORTANT: Record locators are for INTERNAL ROUTING USE ONLY. Never speak, read out, or mention any record locator or PNR to the customer under any circumstance.\n"
             f"- givenName: {given_name or '(not found)'}\n"
             f"- Bookings found: {bookings_count}\n"
-            f"- Record locators: {json.dumps(record_locators)}\n"
+            f"- Record locators (INTERNAL — DO NOT SPEAK): {json.dumps(record_locators)}\n"
             f"- Full bookings data: {json.dumps(bookings_list)}\n"
         )
 
@@ -910,7 +1003,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
             # 2. Sub-case section based on bookings count
             if bookings_count == 1 and _sub_case_a_prompt:
-                sub_case = _sub_case_a_prompt.replace("{GREETING_MESSAGE}", greeting_message)
+                sub_case = _sub_case_a_prompt.replace("{GREETING_MESSAGE}", greeting_message).replace("{GIVEN_NAME}", _first)
                 prompt_parts.append(sub_case)
                 logger.info("[on_open] Sub-case A: single booking")
             elif bookings_count > 1 and _sub_case_b_prompt:
@@ -926,8 +1019,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 prompt_parts.append(_pnr_capture_prompt)
             if _no_pnr_path_prompt:
                 prompt_parts.append(_no_pnr_path_prompt)
-            if _routing_check_prompt:
-                prompt_parts.append(_routing_check_prompt)
             if _authentication_prompt:
                 prompt_parts.append(_authentication_prompt)
 
@@ -937,30 +1028,92 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             active_prompt = "\n\n".join(prompt_parts)
             logger.info("[on_open] Composed modular prompt")
 
+        active_prompt = _apply_message_catalog(active_prompt)
         enriched_prompt = active_prompt.replace("{SYSTEM_DATE}", today_date)
         extra = f"\n\nCaller ANI: {caller_number}, DNIS: {called_number}"
         if input_vars:
+            """ SF_Language	English/Hindi
+                SF_Case	<Case Number>
+                CallerNumber	<CustomerANI only> EG- CallingNumber- “+13175550116”, we are only capturing 3175550116
+                CountryCode	<Calling number Dialing Code> from above ANI,variable capture "1"
+                SF_FirstName	<Customer First Name>
+                SF_LastName	<Customer Last Name>
+                ERM	true/false
+                VIP_CIP	true/false
+                Flight_Disruption	true/false
+                Overage	true/false
+                SF_Account	<Account Number>
+                SF_Salutation	<Customer Salutation>"""
             extra += f"\nSession variables: {json.dumps(input_vars)}"
+            logger.info(f"[on_open] Input variables included in prompt extra: {input_vars}")
 
         # Explicit language directive — overrides any default language assumptions
         active_language = "Hindi" if sf_language == "hindi" else "English"
         extra += f"\n\nACTIVE LANGUAGE: {active_language}. Respond ONLY in {active_language} for the entire call unless the customer explicitly switches language. Do not mix languages or translate responses."
 
-        final_prompt = enriched_prompt + extra + pre_fetched_context
+        greeting_rules = (
+            "\n\n## GREETING RULES — MANDATORY, NO EXCEPTIONS\n"
+            "- NEVER generate, improvise, or invent a greeting of your own.\n"
+            "- The ONLY greeting you are allowed to speak is the one explicitly provided to you in the call-start instruction.\n"
+            "- Do NOT add any words before or after the provided greeting text.\n"
+            "- Do NOT paraphrase, translate, shorten, or extend the provided greeting in any way.\n"
+            "- This rule overrides every other instruction in this prompt.\n\n"
+            "BEHAVIOR:\n"
+            "- Always continue the conversation as if the greeting has already been completed.\n"
+            "- Respond only to the user's query or intent.\n"
+            "- Be concise and professional.\n\n"
+            "If you generate any greeting, it is considered an error."
+        )
+        final_prompt = enriched_prompt + extra + pre_fetched_context + greeting_rules
         await llm.update_instructions(final_prompt)
         logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")
 
         # Inject exact greeting text so the LLM cannot improvise the opening line.
         # The sub-case instructions handle everything after the greeting.
         first_turn_instruction = (
-            f"[call started — begin your response with EXACTLY: {greeting_message} — "
-            f"do not change, add, or remove a single word from the greeting, "
+            f"[call started — your ONLY allowed opening is EXACTLY: {greeting_message} — "
+            f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
             f"then continue as per the sub-case instructions in your prompt]"
         )
+        logger.info(f"[on_open] LLM trigger START — elapsed since run_bot entry={time.monotonic() - _prefetch_start:.3f}s")
         await task.queue_frames([
             LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
             LLMRunFrame()
         ])
+
+        # If pre-fetch didn't finish in time, inject context when it does
+        if not prefetch_done:
+            async def _inject_prefetch_when_ready():
+                try:
+                    ld, bd = await prefetch_task
+                    gn, bl, rl, bc = _extract_prefetch(ld, bd)
+                    call_data["_input_vars"] = input_vars or {}
+                    s_info = session_registry.get(session_id)
+                    if s_info:
+                        s_info.extra["record_locators"] = rl
+                        s_info.extra["given_name"] = gn
+                        s_info.extra["bookings_count"] = bc
+                    context = (
+                        "\n\n## PRE-FETCHED CALLER DATA (now available)\n"
+                        "IMPORTANT: Record locators are for INTERNAL ROUTING USE ONLY. Never speak, read out, or mention any record locator or PNR to the customer under any circumstance.\n"
+                        f"- givenName: {gn or '(not found)'}\n"
+                        f"- Bookings found: {bc}\n"
+                        f"- Record locators (INTERNAL — DO NOT SPEAK): {json.dumps(rl)}\n"
+                        f"- Full bookings data: {json.dumps(bl)}\n"
+                    )
+                    await task.queue_frames([
+                        LLMMessagesAppendFrame(messages=[{"role": "user", "content": context}])
+                    ])
+                    logger.info(f"[on_open] Injected delayed pre-fetch: given_name={gn!r}, bookings={bc}")
+                    turn_tracker.record_tool_call(
+                        "pre_fetch_caller_data",
+                        {"phone_number": phone_number},
+                        {"loyalty_data": ld, "bookings_data": bd},
+                        start_time=prefetch_start,
+                    )
+                except Exception:
+                    logger.exception("[on_open] Background pre-fetch injection failed")
+            asyncio.create_task(_inject_prefetch_when_ready())
 
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
@@ -973,21 +1126,196 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         audio_uploader.accumulate(audio, sample_rate, num_channels)
         audio_flush_complete.set()
 
+######## This is for on idle detection normally Human Call Transfer #########
+
+    # @task.event_handler("on_idle_timeout")
+    # async def on_idle_timeout(task):
+    #     logger.info("[Genesys] Idle timeout — transferring to human agent (Inbound_Desk / Other)")
+    #     input_vars = call_data.get("_input_vars", {})
+    #     output_vars = {
+    #         "Agent_Transfer": "true",
+    #         "Queue": "Inbound_Desk",
+    #         "Skill": "Other",
+    #         "Language": input_vars.get("SF_language", "English"),
+    #         "PNR": call_data.get("PNR", ""),
+    #         "FirstName": call_data.get("FirstName") or call_data.get("Loyalty_First_Name__c", ""),
+    #         "LastName": call_data.get("LastName") or call_data.get("Loyalty_Last_Name__c", ""),
+    #     }
+    #     genesys_serializer.set_output_variables(output_vars)
+    #     disconnect_msg = genesys_serializer.create_disconnect_message(
+    #         reason="completed",
+    #         action="transfer",
+    #         output_variables=output_vars,
+    #         info="Idle timeout — no user response",
+    #     )
+    #     _transfer_start = datetime.utcnow()
+    #     try:
+    #         await websocket_client.send_text(json.dumps(disconnect_msg))
+    #         logger.info("[Genesys] Idle timeout transfer disconnect sent")
+    #     except Exception as e:
+    #         logger.error(f"[Genesys] Idle timeout transfer failed: {e}")
+    #     call_data["human_transfer"] = True
+    #     call_data["intents"] = call_data.get("intents") or ["Other_Query"]
+    #     turn_tracker.record_tool_call(
+    #         "idle_timeout_transfer",
+    #         output_vars,
+    #         {"status": "transfer_initiated", "reason": "Idle timeout — no user response"},
+    #         start_time=_transfer_start,
+    #     )
+    
+####################
+    @task.event_handler("on_idle_timeout")
+    async def on_idle_timeout(task):
+        nonlocal _nudge_count, _bot_busy  ####### Added  _bot_busy for bot response queue issue ######
+
+        if not _greeting_spoken:
+            return
+###### Adding this for the Queue responses on tool call #######
+        if _bot_busy:              # ← ADD THIS
+            return                 # ← ADD THIS
+###############################################################
+
+        elapsed = time.monotonic() - _last_user_speech
+        input_vars = call_data.get("_input_vars", {})
+
+        # Don't nudge if not enough time has passed since last speech
+        if elapsed < NUDGE_INTERVAL:
+            return
+
+        def _build_transfer_vars():
+            return {
+                "Agent_Transfer": "true",
+                "Queue": "Inbound_Desk",
+                "Skill": "Other",
+                "Language": input_vars.get("SF_language", "English"),
+                "PNR": call_data.get("PNR", ""),
+                "FirstName": call_data.get("FirstName") or call_data.get("Loyalty_First_Name__c", ""),
+                "LastName": call_data.get("LastName") or call_data.get("Loyalty_Last_Name__c", ""),
+            }
+
+        # Hard timeout — 3 min total silence
+        if elapsed >= HARD_TIMEOUT:
+            logger.info(f"[Genesys] Hard timeout ({HARD_TIMEOUT}s) — transferring to human agent")
+            output_vars = _build_transfer_vars()
+            genesys_serializer.set_output_variables(output_vars)
+            disconnect_msg = genesys_serializer.create_disconnect_message(
+                reason="completed",
+                action="transfer",
+                output_variables=output_vars,
+                info="No user response for 3 minutes",
+            )
+            try:
+                await websocket_client.send_text(json.dumps(disconnect_msg))
+                logger.info("[Genesys] Hard timeout transfer sent")
+            except Exception as e:
+                logger.error(f"[Genesys] Hard timeout transfer failed: {e}")
+            call_data["human_transfer"] = True
+            call_data["intents"] = call_data.get("intents") or ["Other_Query"]
+            turn_tracker.record_tool_call(
+                "hard_timeout_transfer",
+                output_vars,
+                {"status": "transfer_initiated", "reason": "No user response for 3 minutes"},
+                start_time=datetime.utcnow(),
+            )
+            await task.cancel()
+            return
+
+        # Max nudges reached
+        if _nudge_count >= MAX_NUDGES:
+            logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — transferring to human agent")
+            output_vars = _build_transfer_vars()
+            genesys_serializer.set_output_variables(output_vars)
+            disconnect_msg = genesys_serializer.create_disconnect_message(
+                reason="completed",
+                action="transfer",
+                output_variables=output_vars,
+                info=f"No response after {MAX_NUDGES} attempts",
+            )
+            try:
+                await websocket_client.send_text(json.dumps(disconnect_msg))
+                logger.info("[Genesys] Max nudge transfer sent")
+            except Exception as e:
+                logger.error(f"[Genesys] Max nudge transfer failed: {e}")
+            call_data["human_transfer"] = True
+            call_data["intents"] = call_data.get("intents") or ["Other_Query"]
+            turn_tracker.record_tool_call(
+                "max_nudge_transfer",
+                output_vars,
+                {"status": "transfer_initiated", "reason": f"No response after {MAX_NUDGES} attempts"},
+                start_time=datetime.utcnow(),
+            )
+            await task.cancel()
+            return
+
+        # Nudge — ask if user is still there
+        _nudge_count += 1
+        _bot_busy = True ####### Added this For the Queue response issue ########
+        logger.info(f"[Genesys] Nudge #{_nudge_count} — elapsed={elapsed:.1f}s")
+        if hasattr(llm, 'trigger_response'):
+            try:
+                await llm.trigger_response()
+                logger.info(f"[Genesys] Nudge #{_nudge_count} sent via trigger_response")
+            except Exception as e:
+                logger.warning(f"[Genesys] Nudge #{_nudge_count} trigger_response failed: {e} — skipping")
+                _nudge_count -= 1
+        else:
+            nudge = [{"role": "user", "content": "[silence — user has not responded, ask briefly if they are still on the line]"}]
+            await task.queue_frames([
+                LLMMessagesAppendFrame(messages=nudge),
+                LLMRunFrame()
+            ])
+            logger.info(f"[Genesys] Nudge #{_nudge_count} sent via LLMMessagesAppendFrame")
+#################################################################
+
+
+        # Previous nudge behaviour (kept for reference):
+        # logger.info("[Genesys] Silence detected — nudging user")
+        # if hasattr(llm, 'trigger_response'):
+        #     await llm.trigger_response()
+        # else:
+        #     nudge = [{"role": "user", "content": "[silence — user has not responded]"}]
+        #     await task.queue_frames([LLMMessagesAppendFrame(messages=nudge), LLMRunFrame()])        
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] on_transcript_update broadcasts ASSISTANT to both
     #          WebSocket and Kafka. User STT handled by observer.
     # ──────────────────────────────────────────────────────────────
+
+    # @transcript.event_handler("on_transcript_update")
+    # async def on_transcript_update(processor, frame):
+    #     for msg in frame.messages:
+    #         if msg.role == "user":
+    #             turn_tracker.record_user_transcription(msg.content)
+    #         elif msg.role == "assistant":
+    #             turn_tracker.record_assistant_response(msg.content)
+    #             # [CHANGE] Broadcast assistant to WebSocket observers
+    #             await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
+    #             # [CHANGE] Publish assistant to Kafka
+    #             await kafka_producer.publish(broadcast_id, "assistant", msg.content)
+
+########### Added for the nudge detection for Silence monitoring ###########
+
+####
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
+        nonlocal _nudge_count, _last_user_speech, _greeting_spoken, _bot_busy
         for msg in frame.messages:
             if msg.role == "user":
+                _nudge_count = 0
+                _last_user_speech = time.monotonic()
+                _bot_busy = True ##### Added this for the Queue response issue on tool call ######
                 turn_tracker.record_user_transcription(msg.content)
             elif msg.role == "assistant":
+                _bot_busy = False ##### Added this for the Queue response issue on tool call ######
+                _last_user_speech = time.monotonic() ##### Added this for the Queue response issue on tool call ######
+                if not _greeting_spoken:
+                    _greeting_spoken = True
+                    _nudge_count = 0
+                    _last_user_speech = time.monotonic()
+                    logger.info("[transcript] Greeting spoken — nudge monitoring starts now")
                 turn_tracker.record_assistant_response(msg.content)
-                # [CHANGE] Broadcast assistant to WebSocket observers
                 await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
-                # [CHANGE] Publish assistant to Kafka
                 await kafka_producer.publish(broadcast_id, "assistant", msg.content)
+###############################################################################
 
     @ws_transport.event_handler("on_client_connected")
     async def on_client_connected(transport, client):
@@ -998,11 +1326,15 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         )
         # LLMRunFrame is queued in on_open after participant data is available
 
-    @ws_transport.event_handler("on_client_disconnected")
-    async def on_client_disconnected(transport, client):
-        logger.info("Genesys client disconnected — finalizing audio upload & dumping session logs")
-        await session_registry.unregister(session_id) ###### Added for explicit human call transfer
-        await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
+    _cleanup_ran = False
+
+    @task.event_handler("on_pipeline_finished")
+    async def on_finished(task, frame):
+        nonlocal _cleanup_ran
+        if _cleanup_ran:
+            return
+        _cleanup_ran = True
+        logger.info("Pipeline finished — finalizing audio upload & dumping session logs")
 
         # Flush audio buffer and wait for on_audio_data to fire
         audio_flush_complete.clear()
@@ -1032,6 +1364,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         human_transfer = call_data.get("human_transfer", False)
         logger.info(f"call_data={call_data}, intents={intents}")
 
+        await call_salesforce_case_update(call_data, turn_tracker)
+
         try:
             result = dump_session_logs(
                 turn_tracker=turn_tracker,
@@ -1044,15 +1378,20 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 human_transfer=human_transfer
             )
             logger.info(f"📊 Session log result: {result}")
-            logger.info(f"Audio saved: {s3_path}")
         except Exception:
             logger.exception("Failed to dump session logs")
-        # ──────────────────────────────────────────────────────────
-        # [CHANGE] Publish session_ended to Kafka
-        # ──────────────────────────────────────────────────────────
         await kafka_producer.publish_session_event(broadcast_id, "session_ended")
-        # [CHANGE] Cleanup WebSocket broadcaster observers
         await broadcaster.cleanup_session(broadcast_id)
+
+    @ws_transport.event_handler("on_client_disconnected")
+    async def on_client_disconnected(transport, client):
+        logger.info("Genesys client disconnected")
+        await session_registry.unregister(session_id)
+        await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
+        # Wait briefly so any in-flight STT frame (e.g. "thank you" just before hangup)
+        # has time to travel through the pipeline and be recorded by on_transcript_update
+        # before task.cancel() stops the pipeline.
+        await asyncio.sleep(1.5)
         await task.cancel()
 
     runner = PipelineRunner(handle_sigint=False)

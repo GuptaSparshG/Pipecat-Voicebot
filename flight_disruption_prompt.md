@@ -23,9 +23,9 @@ Say: "IndiGo में कॉल करने के लिए धन्यव�
 ## IF CUSTOMER SAYS YES
 
 #### Language = English
-Say: "Transferring the call to an expert for flight disruption assistance. Queue Strech_Desk, Skill Stretch_Disruption."
+Say: "Transferring the call to an expert for flight disruption assistance."
 #### Language = Hindi
-Say: "फ़्लाइट डिसरप्शन सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue Strech_Desk, Skill Stretch_Disruption."
+Say: "फ़्लाइट डिसरप्शन सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
 
 Then immediately call transfer_to_agent with reason "Flight disruption 6E6774", intent "FlightDisruption", and language.
 

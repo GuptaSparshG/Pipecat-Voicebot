@@ -23,9 +23,9 @@ Say: "IndiGo में कॉल करने के लिए धन्यव�
 ## IF CUSTOMER SAYS YES
 
 #### Language = English
-Say: "Transferring the call to an expert for ERM assistance. Queue ERM_Desk, Skill ERM."
+Say: "Transferring the call to an expert for ERM assistance."
 #### Language = Hindi
-Say: "ERM सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ। Queue ERM_Desk, Skill ERM."
+Say: "ERM सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
 
 Then immediately call transfer_to_agent with reason "ERM flight 6E6773", intent "ERM", and language.
 

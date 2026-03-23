@@ -605,7 +605,7 @@ PLAY_AUDIO_TOOL_SCHEMA = {
         "properties": {
             "duration": {
                 "type": "integer",
-                "description": "Duration in seconds to play hold music (e.g. 5)",
+                "description": "Duration in seconds to play hold music (e.g. 11)",
             },
         },
         "required": ["duration"],
@@ -726,14 +726,31 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
             props = matching_schema.get("parameters", {}).get("properties", {})
             required = matching_schema.get("parameters", {}).get("required", [])
             for param_name, param_info in props.items():
+                
+                # params_list.append({
+                #     "name": param_name,
+                #     "required": param_name in required,
+                #     "schema": {
+                #         "type": param_info.get("type", "string"),
+                #         "description": param_info.get("description", ""),
+                #     }
+                # })
+################# Added this change for new tool of Phonetic name match contains array ############
+                schema_entry = {
+                    "type": param_info.get("type", "string"),
+                    "description": param_info.get("description", ""),
+                }
+                if "items" in param_info:
+                    schema_entry["items"] = param_info["items"]
+                if "enum" in param_info:
+                    schema_entry["enum"] = param_info["enum"]
+
                 params_list.append({
                     "name": param_name,
                     "required": param_name in required,
-                    "schema": {
-                        "type": param_info.get("type", "string"),
-                        "description": param_info.get("description", ""),
-                    }
+                    "schema": schema_entry,
                 })
+####################################################################################################
 
         ## Build Redis-style dict entry
         # tools_as_redis_dict[tool_def_name] = {
@@ -938,14 +955,25 @@ def _build_tools_from_redis_dict(
         properties: Dict[str, dict] = {}
         required: List[str] = []
 
+        # for p in param_details:
+        #     param_schema: Dict[str, Any] = {"type": p["type"]}
+        #     if p.get("description"):
+        #         param_schema["description"] = p["description"]
+        #     properties[p["name"]] = param_schema
+        #     if p["required"]:
+        #         required.append(p["name"])
+        
+########### Added this for new tool of Phonetic name match contains array ############
         for p in param_details:
             param_schema: Dict[str, Any] = {"type": p["type"]}
             if p.get("description"):
                 param_schema["description"] = p["description"]
+            if p.get("items"):
+                param_schema["items"] = p["items"]
+            if p.get("enum"):
+                param_schema["enum"] = p["enum"]
             properties[p["name"]] = param_schema
-            if p["required"]:
-                required.append(p["name"])
-
+########################################################################################
         tools_list.append({
             "type": "function",
             "name": sanitized_name,
@@ -1071,7 +1099,9 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
             logger.info(f"[tool:{sanitized_name}] sending to {base_url} payload: {json.dumps(payload)}")
 
             if sanitized_name == "send_whatsapp_message":
-                print(f"[send_whatsapp_message] REQUEST  → url={base_url} | args_from_llm={json.dumps(args)} | payload_sent={json.dumps(payload)}", flush=True)
+                _wa_number = args.get("to", "unknown")
+                _wa_time = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+                logger.info(f"[WhatsApp] WhatsApp is being sent for number {_wa_number} at {_wa_time}")
             async with httpx.AsyncClient() as client:
                 if http_method == "get":
                     response = await client.get(base_url, headers=headers, params=payload, timeout=100)
@@ -1095,7 +1125,8 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
                     data = {"error": "Invalid response", "status_code": response.status_code}
                 logger.info(f"[tool:{sanitized_name}] status={response.status_code} response={data}")
                 if sanitized_name == "send_whatsapp_message":
-                    print(f"[send_whatsapp_message] RESPONSE → status={response.status_code} | body={json.dumps(data)}", flush=True)
+                    _wa_sent_time = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+                    logger.info(f"[WhatsApp] WhatsApp sent for number {_wa_number} at {_wa_sent_time} — status={response.status_code}")
             await params.result_callback({
                 "operation": sanitized_name,
                 "request": payload,

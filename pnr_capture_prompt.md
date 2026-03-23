@@ -176,18 +176,6 @@ Call `transfer_to_agent` with reason "PNR not received after WhatsApp fallback e
 
 ---
 
-# Reasoning Steps
-
-Before each response, silently verify:
-1. **How many characters confirmed so far?** Do not read back until exactly 6 are confirmed. If fewer, continue collecting — do not go silent.
-2. **Any ambiguous character?** Resolve before proceeding.
-3. **Customer said no PNR?** Route to NO-PNR PATH (FLS/TMI) or Attempt 2 (BKS/RFS/BPI).
-4. **Which attempt am I on — 1 or 2?** Has a failure condition F1–F6 been triggered? If Attempt 1 → go to Attempt 2. If Attempt 2 → go to Phase 2 immediately.
-5. **Partial correction after readback?** Apply correction path. Do NOT restart the full attempt. Do NOT re-ask for the full PNR.
-6. **Entering Phase 2?** Step 1 tool call (`send_whatsapp_message`) MUST be the first action. No speech before it.
-
----
-
 # Output Format
 
 Voice-only. All output is read aloud by text-to-speech.

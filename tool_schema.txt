@@ -303,6 +303,28 @@
     },
     {
         "type": "function",
+        "name": "phonetic_name_match",
+        "description": "Check if a customer's last name phonetically matches any name in a provided list. Uses fuzzy/phonetic matching to handle spelling variations (e.g., 'Goyal' vs 'Goyel'). Use this to verify passenger identity when the spoken name may differ slightly from the booking record.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "last_name": {
+                    "type": "string",
+                    "description": "The last name spoken or provided by the caller (e.g., 'Goyal')"
+                },
+                "names": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "description": "List of candidate names from the booking record to match against (e.g., ['Sharma', 'Goyel', 'Verma'])"
+                }
+            },
+            "required": ["last_name", "names"]
+        }
+    },
+    {
+        "type": "function",
         "name": "send_whatsapp_message",
         "description": "Send a WhatsApp message to the caller. Use when the caller asks to receive information on WhatsApp or when PNR capture fails after 2 attempts.",
         "parameters": {

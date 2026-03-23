@@ -97,6 +97,18 @@
             "Loyalty_Identifier__c": "Loyalty_Identifier__c"
         }
     },
+    "phonetic_name_match": {
+        "description": "Phonetic name matching",
+        "url": "/api/tool-service/tool/phonetic/match",
+        "method": "POST",
+        "headers": {
+            "Content-Type": "application/json"
+        },
+        "body_map": {
+            "last_name": "last_name",
+            "names": "names"
+        }
+    },    
     "send_whatsapp_message": {
         "description": "Send a WhatsApp message to the caller",
         "url": "https://prod.iwhats6e.aionos.ai/api/sfmc/messages",

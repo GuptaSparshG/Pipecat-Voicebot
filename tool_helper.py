@@ -197,13 +197,29 @@ def extract_parameters(tool_config: dict) -> Tuple[List[Dict[str, Any]], str]:
                 # Extract required flag
                 required = p.get("required", False)
 
-                # Store detailed parameter info
-                param_details.append({
+                # # Store detailed parameter info
+                # param_details.append({
+                #     "name": param_name,
+                #     "type": param_type,
+                #     "description": param_desc,
+                #     "required": required
+                # })
+                
+################# Added this change for new tool of Phonetic name match contains array ############
+                detail = {
                     "name": param_name,
                     "type": param_type,
                     "description": param_desc,
-                    "required": required
-                })
+                    "required": required,
+                }
+                if "schema" in p:
+                    if "items" in p["schema"]:
+                        detail["items"] = p["schema"]["items"]
+                    if "enum" in p["schema"]:
+                        detail["enum"] = p["schema"]["enum"]
+
+                param_details.append(detail)
+###################################################################################################
 
                 # Format description with type and required info
                 required_str = "required" if required else "optional"

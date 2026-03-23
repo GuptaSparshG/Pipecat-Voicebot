@@ -726,14 +726,31 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
             props = matching_schema.get("parameters", {}).get("properties", {})
             required = matching_schema.get("parameters", {}).get("required", [])
             for param_name, param_info in props.items():
+                
+                # params_list.append({
+                #     "name": param_name,
+                #     "required": param_name in required,
+                #     "schema": {
+                #         "type": param_info.get("type", "string"),
+                #         "description": param_info.get("description", ""),
+                #     }
+                # })
+################# Added this change for new tool of Phonetic name match contains array ############
+                schema_entry = {
+                    "type": param_info.get("type", "string"),
+                    "description": param_info.get("description", ""),
+                }
+                if "items" in param_info:
+                    schema_entry["items"] = param_info["items"]
+                if "enum" in param_info:
+                    schema_entry["enum"] = param_info["enum"]
+
                 params_list.append({
                     "name": param_name,
                     "required": param_name in required,
-                    "schema": {
-                        "type": param_info.get("type", "string"),
-                        "description": param_info.get("description", ""),
-                    }
+                    "schema": schema_entry,
                 })
+####################################################################################################
 
         ## Build Redis-style dict entry
         # tools_as_redis_dict[tool_def_name] = {
@@ -938,14 +955,25 @@ def _build_tools_from_redis_dict(
         properties: Dict[str, dict] = {}
         required: List[str] = []
 
+        # for p in param_details:
+        #     param_schema: Dict[str, Any] = {"type": p["type"]}
+        #     if p.get("description"):
+        #         param_schema["description"] = p["description"]
+        #     properties[p["name"]] = param_schema
+        #     if p["required"]:
+        #         required.append(p["name"])
+        
+########### Added this for new tool of Phonetic name match contains array ############
         for p in param_details:
             param_schema: Dict[str, Any] = {"type": p["type"]}
             if p.get("description"):
                 param_schema["description"] = p["description"]
+            if p.get("items"):
+                param_schema["items"] = p["items"]
+            if p.get("enum"):
+                param_schema["enum"] = p["enum"]
             properties[p["name"]] = param_schema
-            if p["required"]:
-                required.append(p["name"])
-
+########################################################################################
         tools_list.append({
             "type": "function",
             "name": sanitized_name,

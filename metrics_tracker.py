@@ -91,7 +91,12 @@ class TurnTracker:
         # - The latest turn already has a user_input (interrupted turn or next turn)
         # - The latest turn has a bot greeting (llm_response set, no user_input yet)
         #   — preserve the greeting as its own turn, start fresh for the user
-        if latest is None or latest.user_input or latest.llm_response:
+        if latest is None or latest.llm_response:
+            turn = self._new_turn()
+        elif latest.user_input:
+            # Deduplicate: same text already recorded on this turn (observer fired before transcript processor)
+            if latest.user_input == text:
+                return latest
             turn = self._new_turn()
         else:
             turn = latest

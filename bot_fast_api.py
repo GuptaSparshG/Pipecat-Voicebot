@@ -111,7 +111,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
 
         # Let the bot speak the farewell message first, then disconnect
         await params.result_callback({"status": "transfer_initiated", "reason": reason})
-        await asyncio.sleep(10)
+        await asyncio.sleep(4)
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {
@@ -149,6 +149,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             call_data["PNR"] = pnr
             call_data["FirstName"] = first_name
             call_data["LastName"] = last_name
+            call_data["Language"] = language
             call_data["Category"] = category
             call_data["Sub_Category"] = sub_category
             call_data["Reasons"] = reasons
@@ -166,6 +167,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         pnr = params.arguments.get("pnr", "") or ""
         first_name = params.arguments.get("FirstName", "") or ""
         last_name = params.arguments.get("LastName", "") or ""
+        language = params.arguments.get("language", "") or ""
         category = params.arguments.get("Category", "") or ""
         sub_category = params.arguments.get("Sub_Category", "") or ""
         reasons = params.arguments.get("Reasons", "") or ""
@@ -186,6 +188,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         call_data["PNR"] = pnr
         call_data["FirstName"] = first_name
         call_data["LastName"] = last_name
+        call_data["Language"] = language
         call_data["Category__c"] = category
         call_data["Sub_Category__c"] = sub_category
         call_data["Reasons__c"] = reasons
@@ -1336,6 +1339,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         human_transfer = call_data.get("human_transfer", False)
         logger.info(f"call_data={call_data}, intents={intents}")
 
+        await call_salesforce_case_update(call_data, turn_tracker)
+
         try:
             result = dump_session_logs(
                 turn_tracker=turn_tracker,
@@ -1350,8 +1355,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info(f"📊 Session log result: {result}")
         except Exception:
             logger.exception("Failed to dump session logs")
-
-        await call_salesforce_case_update(call_data, turn_tracker)
         await kafka_producer.publish_session_event(broadcast_id, "session_ended")
         await broadcaster.cleanup_session(broadcast_id)
 
@@ -1360,6 +1363,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         logger.info("Genesys client disconnected")
         await session_registry.unregister(session_id)
         await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
+        # Wait briefly so any in-flight STT frame (e.g. "thank you" just before hangup)
+        # has time to travel through the pipeline and be recorded by on_transcript_update
+        # before task.cancel() stops the pipeline.
+        await asyncio.sleep(1.5)
         await task.cancel()
 
     runner = PipelineRunner(handle_sigint=False)

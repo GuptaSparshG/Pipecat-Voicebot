@@ -1,3 +1,4 @@
+import datetime
 import json
 import os
 
@@ -14,16 +15,14 @@ async def call_salesforce_case_update(call_data: dict, turn_tracker) -> None:
 
     iv = call_data.get("_input_vars", {})
 
-    # Resolve FirstName/LastName: SF vars > Loyalty > prompt (tool call)
+    # Resolve FirstName/LastName: SF vars (if present) > Loyalty > prompt (tool call)
     first_name = (
-        iv.get("SF_FirstName")
-        or call_data.get("Loyalty_First_Name__c")
-        or call_data.get("FirstName", "")
+        iv["SF_FirstName"] if "SF_FirstName" in iv
+        else (call_data.get("Loyalty_First_Name__c") or call_data.get("FirstName", ""))
     )
     last_name = (
-        iv.get("SF_LastName")
-        or call_data.get("Loyalty_Last_Name__c")
-        or call_data.get("LastName", "")
+        iv["SF_LastName"] if "SF_LastName" in iv
+        else (call_data.get("Loyalty_Last_Name__c") or call_data.get("LastName", ""))
     )
     logger.info(f"[sf_update] resolved FirstName={first_name!r} LastName={last_name!r}")
 
@@ -43,7 +42,7 @@ async def call_salesforce_case_update(call_data: dict, turn_tracker) -> None:
         "LastName": last_name,
         "PersonBirthdate": call_data.get("PersonBirthdate", ""),
         "Gender__c": call_data.get("Gender__c", ""),
-        "Preferred_Language__c": iv.get("SF_Language", ""),
+        "Preferred_Language__c": call_data.get("Language") or iv.get("SF_Language", ""),
         "PNR_No__c": call_data.get("PNR", ""),
         "Category__c": call_data.get("Category", "") or "Other",
         "Sub_Category__c": call_data.get("Sub_Category", "") or "Other",
@@ -61,11 +60,25 @@ async def call_salesforce_case_update(call_data: dict, turn_tracker) -> None:
     url = f"{base_url}/api/tool-service/salesforce/update/case_and_account"
     logger.info(f"[sf_update] POST {url}")
     logger.info(f"[sf_update] payload={json.dumps(payload, indent=2)}")
+    start_time = datetime.datetime.utcnow()
+    result_summary = "error"
     try:
         async with aiohttp.ClientSession() as session:
             async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 body = await resp.text()
                 logger.info(f"[sf_update] status={resp.status}")
                 logger.info(f"[sf_update] response={body}")
+                result_summary = f"status={resp.status} body={body[:200]}"
     except Exception:
         logger.exception("[sf_update] Failed to call Salesforce case update")
+        result_summary = "exception"
+    finally:
+        try:
+            turn_tracker.record_tool_call(
+                "salesforce_case_update",
+                {k: v for k, v in payload.items() if k != "Transcript__c"},
+                result_summary,
+                start_time,
+            )
+        except Exception:
+            pass

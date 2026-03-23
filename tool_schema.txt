@@ -325,6 +325,21 @@
     },
     {
         "type": "function",
+        "name": "baggage_policy_search",
+        "description": "Search IndiGo baggage policy documentation. Use this when the customer asks general questions about baggage rules, restrictions, allowances, excess baggage fees, or any baggage-related policy. Returns relevant policy excerpts.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "The customer's baggage policy question in natural language (e.g., 'what is the baggage policy of IndiGo?', 'excess baggage charges', 'can I carry a guitar on board?')"
+                }
+            },
+            "required": ["query"]
+        }
+    },
+    {
+        "type": "function",
         "name": "send_whatsapp_message",
         "description": "Send a WhatsApp message to the caller. Use when the caller asks to receive information on WhatsApp or when PNR capture fails after 2 attempts.",
         "parameters": {

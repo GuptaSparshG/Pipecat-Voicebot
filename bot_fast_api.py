@@ -837,6 +837,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _nudge_count = 0
     _last_user_speech = time.monotonic()
     _greeting_spoken = False 
+    _bot_busy = False ###### Adding this for the Queue responses on tool call #######
     NUDGE_INTERVAL = 10
     MAX_NUDGES = 6
     HARD_TIMEOUT = 180
@@ -1153,6 +1154,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         if not _greeting_spoken:
             return
+###### Adding this for the Queue responses on tool call #######
+        if _bot_busy:              # ← ADD THIS
+            return                 # ← ADD THIS
+###############################################################
 
         elapsed = time.monotonic() - _last_user_speech
         input_vars = call_data.get("_input_vars", {})
@@ -1275,13 +1280,16 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 ####
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
-        nonlocal _nudge_count, _last_user_speech, _greeting_spoken
+        nonlocal _nudge_count, _last_user_speech, _greeting_spoken, _bot_busy
         for msg in frame.messages:
             if msg.role == "user":
                 _nudge_count = 0
                 _last_user_speech = time.monotonic()
+                _bot_busy = True ##### Added this for the Queue response issue on tool call ######
                 turn_tracker.record_user_transcription(msg.content)
             elif msg.role == "assistant":
+                _bot_busy = False ##### Added this for the Queue response issue on tool call ######
+                _last_user_speech = time.monotonic() ##### Added this for the Queue response issue on tool call ######
                 if not _greeting_spoken:
                     _greeting_spoken = True
                     _nudge_count = 0

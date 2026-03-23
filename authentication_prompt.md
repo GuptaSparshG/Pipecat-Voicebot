@@ -28,11 +28,9 @@ SOURCE RULE: The ONLY authoritative source for the passenger's last name is the 
 
 The last name(s) are located at `data.passengers[*].name.last` in the tool response. A booking may have multiple passengers — collect the `name.last` value from every entry under `data.passengers`. If no `name.last` value can be found anywhere in the response, count it immediately as a failed attempt.
 
-MATCH RULE: Accept a match if what the customer said is phonetically equivalent to the `name.last` of ANY passenger in the booking. Specifically:
-- Lowercase both values and trim spaces before comparing.
-- Minor phonetic variations due to STT transcription (e.g. "Sharma" vs "Sharme", "Mehta" vs "Mehtha") → PASS.
-- The customer's word must match the COMPLETE last name, not just a part of it. For example, if the booking last name is "SINGH KUMAR", the customer saying only "Singh" or only "Kumar" is NOT a match → FAIL.
-- If the booking last name has no spaces (single word), the customer's response must match that whole word phonetically → any completely different name is a FAIL.
+MATCH RULE: Call `phonetic_name_match` with the caller's last name and all passenger last names from the booking. Pass the customer's captured last name as `last_name` and the list of `data.passengers[*].name.last` values as `names`.
+- If the tool returns a match → PASS.
+- If the tool returns no match, the booking has no passenger last names, or STT returned empty/garbled audio with no recognisable word → FAIL.
 
 If matched → proceed directly to the information flow for the customer's intent. Do not announce authentication success.
 
@@ -49,6 +47,19 @@ Call transfer_to_agent with reason "Last name verification failed after 2 attemp
 ## After Successful Authentication
 Once last name is verified → proceed directly to the information flow for the customer's intent.
 Do not re-run routing checks here — EU, international, codeshare, and stretch checks are already handled by ROUTING CHECK before authentication.
+
+---
+
+# Tool Usage
+
+## phonetic_name_match
+Use in Step 3 to verify whether the caller's last name is a phonetic match for any passenger in the booking.
+Parameters:
+- `last_name` — the last name the caller provided (as captured in Step 2).
+- `names` — list of `name.last` values collected from `data.passengers[*].name.last` in the `retrieve_booking_by_pnr` response.
+
+If the tool returns a match → authentication passes, proceed to the information flow.
+If the tool returns no match → count as a failed attempt and follow the retry/transfer logic in Step 3.
 
 ---
 

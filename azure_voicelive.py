@@ -785,13 +785,9 @@ class AzureVoiceLiveLLMService(LLMService):
             # Try the proper sub-class first (AzureSemanticDetectionMultilingual)
             if _AzureSemanticDetectionMultilingual:
                 try:
-                    # eou_kwargs: Dict[str, Any] = {
-                    #     "timeout": self._settings.eou_timeout,
-                    # }
-
-                    ## Removed this as it is not used
-                    eou_kwargs: Dict[str, Any] = {}
-
+                    eou_kwargs: Dict[str, Any] = {
+                        "timeout": self._settings.eou_timeout,
+                    }
                     # Add threshold using the enum if available
                     if _EouThresholdLevel:
                         _threshold_map = {
@@ -815,16 +811,10 @@ class AzureVoiceLiveLLMService(LLMService):
             # Fallback: base EouDetection class without threshold (threshold was causing the error)
             elif _EouDetectionClass:
                 try:
-                    # eou = _EouDetectionClass(
-                    #     model="semantic_detection_v1",
-                    #     timeout=self._settings.eou_timeout,
-                    # )
-
-                    ## Reoving timout it is not used
                     eou = _EouDetectionClass(
                         model="semantic_detection_v1",
+                        timeout=self._settings.eou_timeout,
                     )
-                    
                     logger.info(
                         f"EOU detection configured (base class fallback, no threshold): "
                         f"timeout={self._settings.eou_timeout}"

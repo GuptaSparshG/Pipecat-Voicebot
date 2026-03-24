@@ -233,6 +233,10 @@ class InputParams(BaseModel):
         default="",
         description="Transcription language(s), e.g. 'en-IN,hi-IN' or 'hi-IN'"
     )
+    transcription_prompt: str = Field(
+        default="",
+        description="Initial prompt to bias whisper-1 transcription vocabulary"
+    )
 
     # Input language (session-level)
     input_language: str = Field(
@@ -263,7 +267,7 @@ class InputParams(BaseModel):
         default=0.01,
         description="EOU confidence threshold. Lower = waits longer for complete sentences."
     )
-    eou_timeout: int = Field(
+    eou_timeout: float = Field(
         default=2,
         description="Max seconds to wait for user to continue before forcing turn end."
     )
@@ -296,6 +300,7 @@ class _VoiceLiveSettings:
     enable_input_transcription: bool = True
     transcription_model: str = "whisper-1"
     transcription_language: str = ""
+    transcription_prompt: str = ""
 
     # Input language
     input_language: str = ""
@@ -310,7 +315,7 @@ class _VoiceLiveSettings:
     # EOU detection
     remove_filler_words: bool = False
     eou_threshold: float = 0.01
-    eou_timeout: int = 2
+    eou_timeout: float = 2
 
     def validate_complete(self):
         """Validate settings are complete. Required by newer Pipecat LLMService."""
@@ -678,6 +683,8 @@ class AzureVoiceLiveLLMService(LLMService):
             }
             if self._settings.transcription_language:
                 transcription_kwargs["language"] = self._settings.transcription_language
+            if self._settings.transcription_prompt:
+                transcription_kwargs["prompt"] = self._settings.transcription_prompt
 
             try:
                 session_kwargs["input_audio_transcription"] = AudioInputTranscriptionOptions(

@@ -316,18 +316,19 @@ def _build_azure_voicelive(
             turn_detection_type="azure_semantic_vad_multilingual",
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
-            transcription_model="azure-speech", 
-            transcription_language="en-IN,hi-IN",  
+            transcription_model="whisper-1",
+            transcription_language="",              # whisper auto-detects — en-IN,hi-IN not valid for whisper-1
+            transcription_prompt="PNR booking codes are 6 characters using letters A-Z and digits 0-9. Letters may be spelled using NATO phonetics: Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu.",
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
             input_audio_sampling_rate=16000,        # ← ADD — native 16kHz for Genesys
             remove_filler_words=False,
             eou_threshold=0.01,
-            eou_timeout=2,
+            eou_timeout=1.5,                                    # ← lowered from 2 — reduces post-single-word wait (last name capture)
             vad=AzureVoiceLiveVADParams(
-                threshold=0.5, ##0.5 ,0.7  0.8                   # ← lowered from 0.8 — EOU handles the smart part
-                prefix_padding_ms=600,##600
-                silence_duration_ms=600, ###500 ,600           # ← lowered from 1200 — EOU prevents premature cuts
+                threshold=0.5,                                  # unchanged — preserves background noise protection for airport callers
+                prefix_padding_ms=800,                          # ← increased from 600 — prevents word-start clipping on single words
+                silence_duration_ms=600,                        # unchanged
             ),
         ),
         start_audio_paused=False,

@@ -65,12 +65,12 @@ KAFKA_TOPIC = os.getenv("KAFKA_TRANSCRIPTION_TOPIC", "pc-transcriptions")
 KAFKA_AUDIO_TOPIC = os.getenv("KAFKA_AUDIO_TOPIC", "pc-audio")
 
 # ── Producer tuning ──
-# KAFKA_LINGER_MS = int(os.getenv("KAFKA_LINGER_MS", "50"))
-# KAFKA_BATCH_SIZE = int(os.getenv("KAFKA_BATCH_SIZE", "16384"))
-# KAFKA_ACKS = os.getenv("KAFKA_ACKS", "all")
-# KAFKA_REQUEST_TIMEOUT_MS = int(os.getenv("KAFKA_REQUEST_TIMEOUT_MS", "30000"))
-# KAFKA_RETRY_BACKOFF_MS = int(os.getenv("KAFKA_RETRY_BACKOFF_MS", "100"))
-# KAFKA_ENABLE_IDEMPOTENCE = os.getenv("KAFKA_ENABLE_IDEMPOTENCE", "true").lower() == "true"
+KAFKA_LINGER_MS = int(os.getenv("KAFKA_LINGER_MS", "50"))
+KAFKA_BATCH_SIZE = int(os.getenv("KAFKA_BATCH_SIZE", "16384"))
+KAFKA_ACKS = os.getenv("KAFKA_ACKS", "all")
+KAFKA_REQUEST_TIMEOUT_MS = int(os.getenv("KAFKA_REQUEST_TIMEOUT_MS", "30000"))
+KAFKA_RETRY_BACKOFF_MS = int(os.getenv("KAFKA_RETRY_BACKOFF_MS", "100"))
+KAFKA_ENABLE_IDEMPOTENCE = os.getenv("KAFKA_ENABLE_IDEMPOTENCE", "true").lower() == "true"
 
 
 def _parse_jaas_config(jaas: str) -> Tuple[str, str]:
@@ -121,13 +121,12 @@ class TranscriptionKafkaProducer:
             producer_kwargs = {
                 "value_serializer": lambda v: json.dumps(v).encode("utf-8"),
                 "key_serializer": lambda k: k.encode("utf-8") if k else None,
-                "request_timeout_ms": 30000,
-                # "acks": KAFKA_ACKS,
-                # "linger_ms": KAFKA_LINGER_MS,
-                # "max_batch_size": KAFKA_BATCH_SIZE,
-                # "request_timeout_ms": KAFKA_REQUEST_TIMEOUT_MS,
-                # "retry_backoff_ms": KAFKA_RETRY_BACKOFF_MS,
-                # "enable_idempotence": KAFKA_ENABLE_IDEMPOTENCE,
+                "acks": KAFKA_ACKS,
+                "linger_ms": KAFKA_LINGER_MS,
+                "max_batch_size": KAFKA_BATCH_SIZE,
+                "request_timeout_ms": KAFKA_REQUEST_TIMEOUT_MS,
+                "retry_backoff_ms": KAFKA_RETRY_BACKOFF_MS,
+                "enable_idempotence": KAFKA_ENABLE_IDEMPOTENCE,
             }
 
             if KAFKA_LOCAL:

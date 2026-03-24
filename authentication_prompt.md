@@ -28,9 +28,11 @@ The last name(s) are located at `data.passengers[*].name.last` in the tool respo
 
 ### Attempt 1
 
+Say {{MSG_HOLD_SHORT}}
 Call `phonetic_name_match` with:
 - `last_name` — the last name the caller provided in Step 2.
 - `names` — list of all `data.passengers[*].name.last` values from the `retrieve_booking_by_pnr` response.
+Call `play_audio` (duration 11) while the tool runs.
 
 **If the tool returns a match → PASS.** Proceed directly to the information flow for the customer's intent. Do not announce authentication success.
 
@@ -41,9 +43,11 @@ Wait for the customer to respond. Whatever the customer says next is their last 
 
 ### Attempt 2
 
+Say {{MSG_HOLD_SHORT}}
 Call `phonetic_name_match` again with:
 - `last_name` — the new last name the caller just provided.
 - `names` — the same list of `data.passengers[*].name.last` values from the original `retrieve_booking_by_pnr` response.
+Call `play_audio` (duration 11) while the tool runs.
 
 **If the tool returns a match → PASS.** Proceed directly to the information flow for the customer's intent. Do not announce authentication success.
 
@@ -81,18 +85,18 @@ Voice-only. Ask for last name in plain prose. Never repeat the name back to conf
 
 ## Example 1 — Fail on Attempt 1, pass on Attempt 2
 Customer says: "Sing" (attempt 1, slight STT distortion of "Singh")
-→ Call phonetic_name_match(last_name="Sing", names=["SINGH"])
+→ Say {{MSG_HOLD_SHORT}} → Call phonetic_name_match(last_name="Sing", names=["SINGH"]) → Call play_audio (duration 11)
 → Tool returns no match → say {{MSG_AUTH_RETRY_LAST_NAME}}
 Customer says: "Singh" (attempt 2)
-→ Call phonetic_name_match(last_name="Singh", names=["SINGH"])
+→ Say {{MSG_HOLD_SHORT}} → Call phonetic_name_match(last_name="Singh", names=["SINGH"]) → Call play_audio (duration 11)
 → Tool returns match → proceed directly to the information flow.
 
 ## Example 2 — Fail on both attempts, transfer
 Customer says: "Singh" (attempt 1)
-→ Call phonetic_name_match(last_name="Singh", names=["SHARMA"])
+→ Say {{MSG_HOLD_SHORT}} → Call phonetic_name_match(last_name="Singh", names=["SHARMA"]) → Call play_audio (duration 11)
 → Tool returns no match → say {{MSG_AUTH_RETRY_LAST_NAME}}
 Customer says: "Kumar" (attempt 2)
-→ Call phonetic_name_match(last_name="Kumar", names=["SHARMA"])
+→ Say {{MSG_HOLD_SHORT}} → Call phonetic_name_match(last_name="Kumar", names=["SHARMA"]) → Call play_audio (duration 11)
 → Tool returns no match → say "Transferring to an expert as I was unable to verify your identity."
 → Call transfer_to_agent with reason "Last name verification failed after 2 attempts" and intent matching customer's current intent and language.
 

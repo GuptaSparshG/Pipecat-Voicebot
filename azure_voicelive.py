@@ -14,7 +14,7 @@ Supported parameters (via InputParams):
   - echo_cancellation / echo_cancellation_type
   - noise_reduction / noise_reduction_type
   - turn_detection_type (e.g. "azure_semantic_vad_multilingual")
-  - vad (threshold, prefix_padding_ms, silence_duration_ms)
+  - vad (threshold, prefix_padding_ms, silence_duration_ms, speech_duration_ms)
   - transcription_model ("azure-speech" or "whisper-1")
   - transcription_language (e.g. "en-IN,hi-IN")
   - input_language (e.g. "hi-IN" or "en-IN,hi-IN")
@@ -164,6 +164,29 @@ if _EouDetectionClass:
 else:
     logger.debug("EOU Detection class not available in this SDK version")
 
+# ────────────────────────────────────────────────────────────────
+# ██ CHANGE 1: New EOU imports — EouThresholdLevel enum and
+#              AzureSemanticDetectionMultilingual sub-class.
+#              These are the CORRECT classes per Azure docs.
+#              All wrapped in try/except — no effect if SDK lacks them.
+# ────────────────────────────────────────────────────────────────
+_EouThresholdLevel = None
+try:
+    from azure.ai.voicelive.models import EouThresholdLevel
+    _EouThresholdLevel = EouThresholdLevel
+    logger.debug("EouThresholdLevel enum available")
+except ImportError:
+    logger.debug("EouThresholdLevel enum not available in this SDK version")
+
+_AzureSemanticDetectionMultilingual = None
+try:
+    from azure.ai.voicelive.models import AzureSemanticDetectionMultilingual
+    _AzureSemanticDetectionMultilingual = AzureSemanticDetectionMultilingual
+    logger.debug("AzureSemanticDetectionMultilingual class available")
+except ImportError:
+    logger.debug("AzureSemanticDetectionMultilingual class not available in this SDK version")
+# ── END CHANGE 1 ──
+
 
 # ─────────────────────────────────────────────────────────────
 # Constants
@@ -194,6 +217,10 @@ class AzureVoiceLiveVADParams(BaseModel):
     threshold: float = Field(default=0.5)
     prefix_padding_ms: int = Field(default=300)
     silence_duration_ms: int = Field(default=500)
+    # ██ CHANGE 2: Added speech_duration_ms for short word detection ("Test", "Yes", "Ha")
+    # Default None = not sent to SDK, model uses its own default.
+    # Set to e.g. 10 in config to accept very short speech.
+    speech_duration_ms: Optional[int] = None
 
 
 class InputParams(BaseModel):
@@ -233,10 +260,6 @@ class InputParams(BaseModel):
         default="",
         description="Transcription language(s), e.g. 'en-IN,hi-IN' or 'hi-IN'"
     )
-    transcription_prompt: str = Field(
-        default="",
-        description="Initial prompt to bias whisper-1 transcription vocabulary"
-    )
 
     # Input language (session-level)
     input_language: str = Field(
@@ -263,11 +286,21 @@ class InputParams(BaseModel):
 
     # EOU (End of Utterance) detection
     remove_filler_words: bool = Field(default=False)
-    eou_threshold: float = Field(
-        default=0.01,
-        description="EOU confidence threshold. Lower = waits longer for complete sentences."
+
+    # ────────────────────────────────────────────────────────────────
+    # ██ CHANGE 3: eou_threshold changed from float to str.
+    #              Now uses EouThresholdLevel enum values: "low", "medium", "default", "high"
+    #              OLD: eou_threshold: float = Field(default=0.01, ...)
+    #              "low" = waits longer before deciding user is done (best for short inputs)
+    # ────────────────────────────────────────────────────────────────
+    eou_threshold: str = Field(
+        default="low",
+        description="EOU threshold level: 'low' (most patient, best for short inputs), "
+                    "'medium', 'default', 'high' (cuts off fastest)"
     )
-    eou_timeout: float = Field(
+    # ── END CHANGE 3 ──
+
+    eou_timeout: int = Field(
         default=2,
         description="Max seconds to wait for user to continue before forcing turn end."
     )
@@ -300,7 +333,6 @@ class _VoiceLiveSettings:
     enable_input_transcription: bool = True
     transcription_model: str = "whisper-1"
     transcription_language: str = ""
-    transcription_prompt: str = ""
 
     # Input language
     input_language: str = ""
@@ -314,8 +346,11 @@ class _VoiceLiveSettings:
 
     # EOU detection
     remove_filler_words: bool = False
-    eou_threshold: float = 0.01
-    eou_timeout: float = 2
+    # ██ CHANGE 4: eou_threshold changed from float to str to match InputParams
+    # OLD: eou_threshold: float = 0.01
+    eou_threshold: str = "low"
+    # ── END CHANGE 4 ──
+    eou_timeout: int = 2
 
     def validate_complete(self):
         """Validate settings are complete. Required by newer Pipecat LLMService."""
@@ -447,7 +482,11 @@ class AzureVoiceLiveLLMService(LLMService):
             f"eou_timeout={params.eou_timeout}, "
             f"remove_filler_words={params.remove_filler_words}, "
             f"semantic_vad_multilingual={'available' if HAS_SEMANTIC_VAD_MULTILINGUAL else 'not available'}, "
-            f"eou_class={'available' if _EouDetectionClass else 'not available'}"
+            f"eou_class={'available' if _EouDetectionClass else 'not available'}, "
+            # ██ CHANGE 5: Log new EOU sub-class availability
+            f"eou_semantic_detection_multilingual={'available' if _AzureSemanticDetectionMultilingual else 'not available'}, "
+            f"eou_threshold_level={'available' if _EouThresholdLevel else 'not available'}"
+            # ── END CHANGE 5 ──
         )
 
     # ─── Function Registration ────────────────────────────
@@ -683,8 +722,6 @@ class AzureVoiceLiveLLMService(LLMService):
             }
             if self._settings.transcription_language:
                 transcription_kwargs["language"] = self._settings.transcription_language
-            if self._settings.transcription_prompt:
-                transcription_kwargs["prompt"] = self._settings.transcription_prompt
 
             try:
                 session_kwargs["input_audio_transcription"] = AudioInputTranscriptionOptions(
@@ -722,22 +759,80 @@ class AzureVoiceLiveLLMService(LLMService):
         if turn_type and turn_type != "server_vad":
             logger.info(f"Configuring turn detection: type={turn_type}")
 
-            # Build EOU detection object if available
+            # ────────────────────────────────────────────────────────────────
+            # ██ CHANGE 6: Completely rewritten EOU detection block.
+            #
+            # OLD CODE (was always failing with "unexpected keyword argument 'threshold'"):
+            #     eou = None
+            #     if _EouDetectionClass:
+            #         try:
+            #             eou = _EouDetectionClass(
+            #                 model="semantic_detection_v1",
+            #                 threshold=self._settings.eou_threshold,
+            #                 # timeout=self._settings.eou_timeout,
+            #             )
+            #             ...
+            #         except Exception as e:
+            #             logger.warning(f"Failed to create EOU detection: {e}")
+            #             eou = None
+            #
+            # NEW CODE: Uses AzureSemanticDetectionMultilingual sub-class (per Azure docs)
+            #           with EouThresholdLevel enum ("low", "medium", "default", "high").
+            #           Falls back to base _EouDetectionClass without threshold if sub-class
+            #           is unavailable. If neither works, EOU is None (same as before).
+            # ────────────────────────────────────────────────────────────────
             eou = None
-            if _EouDetectionClass:
+            # Try the proper sub-class first (AzureSemanticDetectionMultilingual)
+            if _AzureSemanticDetectionMultilingual:
                 try:
-                    eou = _EouDetectionClass(
-                        model="semantic_detection_v1",
-                        threshold=self._settings.eou_threshold,
-                        timeout=self._settings.eou_timeout,
-                    )
+                    # eou_kwargs: Dict[str, Any] = {
+                    #     "timeout": self._settings.eou_timeout,
+                    # }
+
+                    ## Removed this as it is not used
+                    eou_kwargs: Dict[str, Any] = {}
+
+                    # Add threshold using the enum if available
+                    if _EouThresholdLevel:
+                        _threshold_map = {
+                            "low": _EouThresholdLevel.LOW,
+                            "medium": _EouThresholdLevel.MEDIUM,
+                            "default": _EouThresholdLevel.DEFAULT,
+                            "high": _EouThresholdLevel.HIGH,
+                        }
+                        eou_kwargs["threshold"] = _threshold_map.get(
+                            self._settings.eou_threshold, _EouThresholdLevel.LOW
+                        )
+                    eou = _AzureSemanticDetectionMultilingual(**eou_kwargs)
                     logger.info(
-                        f"EOU detection configured: threshold={self._settings.eou_threshold}, "
+                        f"EOU detection configured (AzureSemanticDetectionMultilingual): "
+                        f"threshold={self._settings.eou_threshold}, "
                         f"timeout={self._settings.eou_timeout}"
                     )
                 except Exception as e:
-                    logger.warning(f"Failed to create EOU detection: {e}")
+                    logger.warning(f"Failed to create EOU detection (multilingual sub-class): {e}")
                     eou = None
+            # Fallback: base EouDetection class without threshold (threshold was causing the error)
+            elif _EouDetectionClass:
+                try:
+                    # eou = _EouDetectionClass(
+                    #     model="semantic_detection_v1",
+                    #     timeout=self._settings.eou_timeout,
+                    # )
+
+                    ## Reoving timout it is not used
+                    eou = _EouDetectionClass(
+                        model="semantic_detection_v1",
+                    )
+                    
+                    logger.info(
+                        f"EOU detection configured (base class fallback, no threshold): "
+                        f"timeout={self._settings.eou_timeout}"
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to create EOU detection (base class): {e}")
+                    eou = None
+            # ── END CHANGE 6 ──
 
             # Common VAD kwargs
             vad_kwargs: Dict[str, Any] = {
@@ -747,6 +842,10 @@ class AzureVoiceLiveLLMService(LLMService):
             }
             if eou:
                 vad_kwargs["end_of_utterance_detection"] = eou
+            # ██ CHANGE 7: Pass speech_duration_ms to VAD if set (for short word detection)
+            if vad_params.speech_duration_ms is not None:
+                vad_kwargs["speech_duration_ms"] = vad_params.speech_duration_ms
+            # ── END CHANGE 7 ──
 
             # Try AzureSemanticVadMultilingual (for multilingual including Hindi)
             if turn_type == "azure_semantic_vad_multilingual" and HAS_SEMANTIC_VAD_MULTILINGUAL:
@@ -777,12 +876,27 @@ class AzureVoiceLiveLLMService(LLMService):
 
             logger.warning("No semantic VAD class available, falling back to ServerVad")
 
-        # Default: standard ServerVad
-        turn_detection = ServerVad(
-            threshold=vad_params.threshold,
-            prefix_padding_ms=vad_params.prefix_padding_ms,
-            silence_duration_ms=vad_params.silence_duration_ms,
-        )
+        # ────────────────────────────────────────────────────────────────
+        # ██ CHANGE 8: ServerVad fallback now also passes speech_duration_ms if set
+        #
+        # OLD CODE:
+        #     turn_detection = ServerVad(
+        #         threshold=vad_params.threshold,
+        #         prefix_padding_ms=vad_params.prefix_padding_ms,
+        #         silence_duration_ms=vad_params.silence_duration_ms,
+        #     )
+        # ────────────────────────────────────────────────────────────────
+        server_vad_kwargs: Dict[str, Any] = {
+            "threshold": vad_params.threshold,
+            "prefix_padding_ms": vad_params.prefix_padding_ms,
+            "silence_duration_ms": vad_params.silence_duration_ms,
+        }
+        if vad_params.speech_duration_ms is not None:
+            server_vad_kwargs["speech_duration_ms"] = vad_params.speech_duration_ms
+
+        turn_detection = ServerVad(**server_vad_kwargs)
+        # ── END CHANGE 8 ──
+
         logger.info(
             f"Using ServerVad: threshold={vad_params.threshold}, "
             f"prefix_padding_ms={vad_params.prefix_padding_ms}, "

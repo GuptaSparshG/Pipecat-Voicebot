@@ -316,19 +316,19 @@ def _build_azure_voicelive(
             turn_detection_type="azure_semantic_vad_multilingual",
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
-            transcription_model="gpt-4o-transcribe",
-            transcription_language="",              # model auto-detects — handles Hindi+English code-switching natively
-            transcription_prompt="PNR booking codes are 6 characters using letters A-Z and digits 0-9. Letters may be spelled using NATO phonetics: Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu.",
+            transcription_model="gpt-4o-transcribe", #### azure-speech , whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize, azure-fast-transcription, azure-speech, mai-transcribe-1
+            transcription_language="en-IN,hi-IN",  
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
             input_audio_sampling_rate=16000,        # ← ADD — native 16kHz for Genesys
             remove_filler_words=False,
-            eou_threshold=0.01,
-            eou_timeout=1.2,                                    # ← lowered from 1.5 — further reduces post-single-word wait (last name capture)
+            eou_threshold="low",#### low, medium, default, high
+            # eou_timeout=1,s
             vad=AzureVoiceLiveVADParams(
-                threshold=0.5,                                  # unchanged — preserves background noise protection for airport callers
-                prefix_padding_ms=800,                          # ← increased from 600 — prevents word-start clipping on single words
-                silence_duration_ms=600,                        # unchanged
+                threshold=0.3, ##0.5 ,0.7  0.8                   # ← lowered from 0.8 — EOU handles the smart part
+                prefix_padding_ms=600,##600
+                silence_duration_ms=600, ###500 ,600           # ← lowered from 1200 — EOU prevents premature cuts
+                speech_duration_ms=10,
             ),
         ),
         start_audio_paused=False,

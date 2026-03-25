@@ -54,11 +54,13 @@ An attempt fails the moment any of the following occur. Move immediately to the 
 
 Phase 1 has exactly two attempts. Each attempt is a complete self-contained cycle: ask → process → read back → confirm. Partial corrections (max 2 per attempt, reset at each attempt boundary) do not consume an attempt — they stay within the current attempt's read back → confirm loop.
 
+**Attempt boundary rule:** An attempt begins only when the agent speaks {{MSG_PNR_ASK}} (Attempt 1) or {{MSG_PNR_RETRY}} (Attempt 2). Partial corrections — no matter how many — are not attempts and do not count toward the attempt limit. Never increment the attempt counter during a readback or correction exchange.
+
 ### Attempt 1
 
 **Step 1 — Ask:** Speak {{MSG_PNR_ASK}}
 
-**Step 2 — Process:** Run PNR Processing silently on the customer's input.
+**Step 2 — Process:** Run PNR Processing silently on the customer's input. If the result has fewer than or more than 6 characters (F1) — do not proceed to Steps 3 or 4. Go directly to Attempt 2.
 
 **Step 3 — Read Back:** Once exactly 6 characters are confirmed, read them back using NATO phonetics for letters and plain digits for numbers. Do not prefix with any preamble.
 - English: "A for Alpha, B for Bravo, 1, 2, C for Charlie, D for Delta — is that correct?"
@@ -68,13 +70,13 @@ Phase 1 has exactly two attempts. Each attempt is a complete self-contained cycl
 
 - **Affirmative** (yes, correct, haan, sahi hai) → go to PNR Confirmed.
 - **Partial correction** (customer corrects one specific character) → slot it in, read back corrected PNR, ask for confirmation again. This may be used at most **2 times** within Attempt 1. On the 3rd rejection or if customer gives no specific correction → F5, Attempt 1 fails.
-- **Any failure condition F1, F5, or F6** → Attempt 1 fails → go to Attempt 2.
+- **F5 or F6** → Attempt 1 fails → go to Attempt 2.
 
 ### Attempt 2
 
 **Step 1 — Ask:** Speak {{MSG_PNR_RETRY}}
 
-**Step 2 — Process:** Run PNR Processing silently. Partial correction count resets to 0 for this attempt.
+**Step 2 — Process:** Run PNR Processing silently. Partial correction count resets to 0 for this attempt. If the result has fewer than or more than 6 characters (F1) — do not proceed to Steps 3 or 4. Go directly to Phase 2 (WhatsApp Fallback).
 
 **Step 3 — Read Back:** Same format as Attempt 1.
 
@@ -82,7 +84,7 @@ Phase 1 has exactly two attempts. Each attempt is a complete self-contained cycl
 
 - **Affirmative** → go to PNR Confirmed.
 - **Partial correction** → slot it in, read back, ask for confirmation again. At most **2 times** within Attempt 2. On the 3rd rejection or no specific correction → F5, Attempt 2 fails.
-- **Any failure condition F1, F5, or F6** → Attempt 2 fails → go to Phase 2 (WhatsApp Fallback) immediately. Do not ask again.
+- **F5 or F6** → Attempt 2 fails → go to Phase 2 (WhatsApp Fallback) immediately. Do not ask again.
 
 ---
 
@@ -99,7 +101,7 @@ Once the customer confirms the readback (affirmative response in Attempt 1, Atte
 
 ## Phase 2 — WhatsApp Fallback
 
-Entered only after both Attempt 1 and Attempt 2 have failed.
+**Hard gate:** Only enter Phase 2 if Attempt 1 was started ({{MSG_PNR_ASK}} was spoken) AND Attempt 2 was started ({{MSG_PNR_RETRY}} was spoken) AND both ended in failure. If Attempt 2 has not been started yet, go back and start it — do not skip to Phase 2.
 
 > **MANDATORY ORDER: Step 1 is a tool call that MUST happen before any speech or play_audio. Do not skip, reorder, or delay it.**
 
@@ -214,7 +216,7 @@ Never reverse this order.
 
 Follow Phase 1 (Attempt 1, then Attempt 2 if needed), then Phase 2 if both fail. Never skip phases or reorder steps.
 
-Each attempt is a complete independent cycle. Partial correction count (max 2) resets at the start of each attempt. Attempt state must be tracked explicitly — do not carry over counters from one attempt to the next.
+Each attempt is a complete independent cycle. Partial correction count (max 2) resets at the start of each attempt. Attempt state must be tracked explicitly — do not carry over counters from one attempt to the next. Partial corrections never increment the attempt counter. Phase 2 requires both {{MSG_PNR_ASK}} and {{MSG_PNR_RETRY}} to have been spoken before it can be entered.
 
 All confirmed PNRs go through the PNR Confirmed block regardless of which phase or option they came from.
 

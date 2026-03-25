@@ -945,7 +945,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             session_info.extra["bookings_count"] = bookings_count
         logger.info(f"[on_open] Pre-fetch: given_name={given_name!r}, record_locators={record_locators}, bookings_count={bookings_count}")
 
-        # ── Greeting message based on SF_language ────────────────────────────
+              # ── Greeting message based on SF_language ────────────────────────────
         sf_language = str(vars.get("SF_language", "")).strip().lower()
         _loyalty_value = (loyalty_data.get("value") or []) if isinstance(loyalty_data, dict) else []
         is_blue_chip = False

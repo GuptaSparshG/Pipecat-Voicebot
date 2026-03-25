@@ -1,4 +1,14 @@
 # pipecat-websocket-bot
+> nudge review line 1231
+## Top issues
+
+1. Language switching - greeting -> english/hindi (high)
+2. Filler music - tool call it take time
+3. Whatsapp tool call not get triggered (high)
+4. Last name phonetic authentication
+5. Blue chip - I am transfering, 20 sec. Normal is working fine (high)
+6. PNR identification
+7. Intent identification
 
 ## Run Locally
 
@@ -52,6 +62,17 @@ sub_case_a : Phone needed!!!
 sub_case_b : Gaurav 7719422457
 sub_case_c : Rajan 97177443932
 
+PNR identification
+
+## Intents
+ERM - intent identification
+VIP - speak and transfer
+Flight_Disruption - Yes (call transfer) - No main flow
+Overage - Call volume (NOT POSSIBLE)
+Bluechip - Identified at source (API), In case you want to transfer about blue chip account - transfer, No - normal flow
+sub_case_a (0 pnr) : Phone needed!!!
+sub_case_b (multiple PNR): Gaurav 7719422457
+sub_case_c : Rajan 97177443932
 ## Important code files
 
 1. Pipline and llm config - pipeline_factory.py line 305-350

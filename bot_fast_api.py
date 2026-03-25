@@ -696,7 +696,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         phone_number: Optional phone number from URL path parameter or query string for tracking
         track_id: Session tracking ID used by broadcaster/Kafka (from server.py tracker)
     """
-    logger.info("")
+    if os.getenv("RUN_ENVIORNMENT") == "local_testing_env":
+        logger.info("Local Testing Environment")
+        phone_number = "9818418298"
     # Step 1 — pre-fetch caller data before any pipeline setup
     _prefetch_start = time.monotonic()
     logger.info(f"[run_bot] pre_fetch_caller_data START — phone={phone_number}")
@@ -720,11 +722,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
     system_prompt, greeting_message, redis_tools, full_config,voice = load_config_from_redis(email)
-    logger.info("-------------------------------- START system_prompt --------------------------------")
-    logger.info(f"system_prompt: {system_prompt}")
-    logger.info("-------------------------------- END system_prompt --------------------------------")
-    logger.info(f"greeting_message: {greeting_message}")
-    logger.info("-------------------------------- END greeting_message --------------------------------")
     # ── Load special-purpose prompts from disk ──
     _base = os.path.dirname(os.path.abspath(__file__))
     def _read_prompt(filename) -> str:
@@ -1104,10 +1101,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         logger.info(f"final_prompt: {final_prompt}")
         logger.info("*********** END final_prompt ***********")
         await llm.update_instructions(final_prompt)
-        instructions = llm.get_instructions()
-        logger.info("*********** START instructions ***********")
-        logger.info(f"instructions: {instructions}")
-        logger.info("*********** END instructions ***********")
         logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")
 
         # Inject exact greeting text so the LLM cannot improvise the opening line.

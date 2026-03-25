@@ -1037,6 +1037,10 @@ async def pre_fetch_caller_data(caller_number: str) -> Tuple[dict, dict]:
             try:
                 loyalty_data = loyalty_resp.json()
                 loyalty_user = (loyalty_data.get("value") or [{}])[0]
+                logger.info("-------------------------------- START loyalty_data & loyalty_user --------------------------------")
+                logger.info(f"loyalty_data: {json.dumps(loyalty_data, indent=2)}")
+                logger.info(f"loyalty_user: {json.dumps(loyalty_user, indent=2)}")
+                logger.info("-------------------------------- END loyalty_data & loyalty_user --------------------------------")
                 logger.info(f"[pre_fetch] loyalty_lookup OK: givenName={loyalty_user.get('givenName', '(none)')!r}")
             except Exception as e:
                 logger.warning(f"[pre_fetch] loyalty_lookup parse error: {e} | status={loyalty_resp.status_code} | raw_body={loyalty_resp.text!r}")

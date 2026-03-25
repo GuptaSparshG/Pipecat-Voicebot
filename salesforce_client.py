@@ -38,35 +38,28 @@ async def call_salesforce_case_update(call_data: dict, turn_tracker) -> None:
     payload = {
         "AccountId": iv.get("SF_Account", ""),
         "CaseId": iv.get("SF_Case", ""),
-        # "FirstName": first_name,
-        # "LastName": last_name,
         # "PersonBirthdate": call_data.get("PersonBirthdate", None),
         "Gender__c": call_data.get("Gender__c", ""),
         "Preferred_Language__c": call_data.get("Language") or iv.get("SF_Language", ""),
         "LOB_Queue__c": call_data.get("LOB_Queue__c", "EU Desk Aionos"),
         "PNR_No__c": call_data.get("PNR", ""),
-        "Category__c": call_data.get("Category", "") or "Other",
+        "Category__c": call_data.get("Category", "") or "INBOUND_DESK",
         "Sub_Category__c": call_data.get("Sub_Category", "") or "Other",
         "Reasons__c": call_data.get("Reasons", "") or "Relevant disposition not available",
         "Transcript__c": transcript_text,
-        "Loyalty_First_Name__c": (
-            iv.get("SF_FirstName")
-            or call_data.get("booking_first_name")
-            or call_data.get("FirstName", "")
-            # or call_data.get("Loyalty_First_Name__c")
-        ),
-        "Loyalty_Last_Name__c": (
-            iv.get("SF_LastName")
-            or call_data.get("booking_last_name")
-            or call_data.get("LastName", "")
-            # or call_data.get("Loyalty_Last_Name__c")
-        ),
+        "Loyalty_First_Name__c": call_data.get("Loyalty_First_Name__c"),
+        "Loyalty_Last_Name__c": call_data.get("Loyalty_Last_Name__c"),
         "Loyalty_Tier__c": call_data.get("Loyalty_Tier__c", ""),
         "Loyalty_Number__c": call_data.get("Loyalty_Number__c", ""),
         "Loyalty_Email_Id__c": call_data.get("Loyalty_Email_Id__c", ""),
         "Loyalty_Mobile__c": call_data.get("Loyalty_Mobile__c", ""),
         "Loyalty_Identifier__c": call_data.get("Loyalty_Identifier__c", False),
     }
+    if ( iv.get("SF_FirstName") == "" or iv.get("SF_FirstName") is None ):
+        payload["FirstName"]= call_data.get("booking_first_name") or call_data.get("Loyalty_First_Name__c") or call_data.get("FirstName", "")
+
+    if ( iv.get("SF_LastName") == "" or iv.get("SF_LastName") is None ):
+        payload["LastName"]= call_data.get("booking_last_name") or call_data.get("Loyalty_Last_Name__c") or call_data.get("LastName", "")    
 
     url = f"{base_url}/api/tool-service/salesforce/update/case_and_account"
     logger.info(f"[sf_update] POST {url}")

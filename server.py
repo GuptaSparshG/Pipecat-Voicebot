@@ -455,7 +455,6 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
     # organization_id = websocket.headers.get("Audiohook-Organization-Id", os.getenv("ORGANIZATION_ID", "unknown"))
     organization_id =os.getenv("ORGANIZATION_ID", "unknown")
     email = websocket.headers.get("Audiohook-Email", os.getenv("REDIS_EMAIL_KEY", "unknown"))
-    #phone_number='9811530110'
     raw_session_id = websocket.headers.get("Audiohook-Session-Id", "unknown-session")
     # session_id = f"genesys-{raw_session_id}"
     session_id = f"genesys-{phone_number}-{raw_session_id}" ###### Added to display the number in the session ID of genesys

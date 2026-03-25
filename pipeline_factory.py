@@ -317,13 +317,8 @@ def _build_azure_voicelive(
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
             transcription_model="gpt-4o-transcribe", #### azure-speech , whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize, azure-fast-transcription, azure-speech, mai-transcribe-1
-            transcription_prompt="""
-                The speaker will speak in Hindi and English (Hinglish). 
-                1. IMPORTANT: Even if the speaker is speaking Hindi, ALWAYS transcribe alphanumeric codes and numbers in English (e.g., B-4-W-B-S-R, 0-9).
-                2. For any digits, use Arabic numerals (0, 1, 2, 3) instead of words.
-                3. Use hyphens for all alphanumeric strings.
-                4. Make sure listen user input clearly.
-                """,
+            transcription_language="en-IN,hi-IN",  
+            transcription_prompt="The speaker will use codes like B-4-W-B-S-R or similar. Transcribe alphanumeric strings with hyphens. Do not ignore them as noise. Make sure for alphanumeric use English language only for transcription even user speak in Hindi",
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
             input_audio_sampling_rate=16000,        # ← ADD — native 16kHz for Genesys

@@ -191,9 +191,9 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         call_data["FirstName"] = first_name
         call_data["LastName"] = last_name
         call_data["Language"] = language
-        call_data["Category__c"] = category
-        call_data["Sub_Category__c"] = sub_category
-        call_data["Reasons__c"] = reasons
+        call_data["Category"] = category
+        call_data["Sub_Category"] = sub_category
+        call_data["Reasons"] = reasons
         call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))

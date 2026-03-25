@@ -963,27 +963,17 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
               # ── Greeting message based on SF_language ────────────────────────────
         sf_language = str(vars.get("SF_language", "")).strip().lower()
         _loyalty_value = (loyalty_data.get("value") or []) if isinstance(loyalty_data, dict) else []
-        is_blue_chip = False
-        loyalty =""
         if _loyalty_value:
-            _lu = _loyalty_value[0]
-            _first = (_lu.get("givenName", "") or "").strip()
-            loyalty = (_lu.get("extension_cf87a316d5104327949bb7b8286980a0_Tier", "") or "").strip()
-            is_blue_chip = True
+            given_name = (_loyalty_value[0].get("givenName") or "").strip()
         else:
-            _first = str(vars.get("SF_FirstName", "")).strip()
-            given_name = _first.lower()
+            given_name = str(vars.get("SF_FirstName", "")).strip().lower()
         if sf_language == "hindi":
-            if given_name and is_blue_chip:
-                greeting_message = f"इंडिगो ब्लूचिप में आपका स्वागत है, {_first}। हमारे आदरणीय ब्लू{loyalty} सदस्य होने के लिए आपका धन्यवाद।  कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ। To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
-            elif given_name:
+            if given_name:
                 greeting_message = f"इंडिगो में आपका स्वागत है, {given_name}। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
             else:
                 greeting_message = "इंडिगो में आपका स्वागत है। कृपया बताएँ कि मैं आपकी कैसे सहायता कर सकती हूँ।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
         else:
-            if given_name and is_blue_chip:
-                greeting_message = f"Welcome to IndiGo BluChip, {_first}. Thank you for being a valued Blu{loyalty} member.  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
-            elif given_name:
+            if given_name:
                 greeting_message = f"Welcome to IndiGo, {given_name}. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
             else:
                 greeting_message = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
@@ -1028,7 +1018,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
             # 2. Sub-case section based on bookings count
             if bookings_count == 1 and _sub_case_a_prompt:
-                sub_case = _sub_case_a_prompt.replace("{GREETING_MESSAGE}", greeting_message).replace("{GIVEN_NAME}", _first)
+                sub_case = _sub_case_a_prompt.replace("{GREETING_MESSAGE}", greeting_message).replace("{GIVEN_NAME}", given_name)
                 prompt_parts.append(sub_case)
                 logger.info("[on_open] Sub-case A: single booking")
             elif bookings_count > 1 and _sub_case_b_prompt:

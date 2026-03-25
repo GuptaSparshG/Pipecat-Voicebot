@@ -316,18 +316,20 @@ def _build_azure_voicelive(
             turn_detection_type="azure_semantic_vad_multilingual",
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
-            transcription_model="azure-speech", 
+            transcription_model="gpt-4o-transcribe", #### azure-speech , whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize, azure-fast-transcription, azure-speech, mai-transcribe-1
             transcription_language="en-IN,hi-IN",  
+            transcription_prompt="The speaker will use codes like B-4-W-B-S-R or similar. Transcribe alphanumeric strings with hyphens. Do not ignore them as noise. Make sure for alphanumeric use English language only for transcription even user speak in Hindi",
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
             input_audio_sampling_rate=16000,        # ← ADD — native 16kHz for Genesys
             remove_filler_words=False,
-            eou_threshold=0.01,
-            eou_timeout=2,
+            eou_threshold="low",#### low, medium, default, high
+            eou_timeout=1,
             vad=AzureVoiceLiveVADParams(
-                threshold=0.5, ##0.5 ,0.7  0.8                   # ← lowered from 0.8 — EOU handles the smart part
+                threshold=0.3, ##0.5 ,0.7  0.8                   # ← lowered from 0.8 — EOU handles the smart part
                 prefix_padding_ms=600,##600
                 silence_duration_ms=600, ###500 ,600           # ← lowered from 1200 — EOU prevents premature cuts
+                speech_duration_ms=10,
             ),
         ),
         start_audio_paused=False,

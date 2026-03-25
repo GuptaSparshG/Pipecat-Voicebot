@@ -105,6 +105,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         routing = INTENT_SKILL_MAP[intent]
         queue = routing["Queue"].value
         skill = routing["Skill"].value
+        queue_name = routing["QueueName"]
 
         logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', Skill='{skill}'")
         print(f"[transfer_to_agent] >>> TRANSFER TRIGGERED | reason='{reason}' | intent='{intent}' | Queue='{queue}' | Skill='{skill}'", flush=True)
@@ -153,6 +154,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             call_data["Category"] = category
             call_data["Sub_Category"] = sub_category
             call_data["Reasons"] = reasons
+            call_data["LOB_Queue__c"] = queue_name
 
     return transfer_to_agent
 
@@ -189,9 +191,10 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         call_data["FirstName"] = first_name
         call_data["LastName"] = last_name
         call_data["Language"] = language
-        call_data["Category__c"] = category
-        call_data["Sub_Category__c"] = sub_category
-        call_data["Reasons__c"] = reasons
+        call_data["Category"] = category
+        call_data["Sub_Category"] = sub_category
+        call_data["Reasons"] = reasons
+        call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
             logger.info("[disconnect_call] Disconnect sent")
@@ -942,7 +945,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             session_info.extra["bookings_count"] = bookings_count
         logger.info(f"[on_open] Pre-fetch: given_name={given_name!r}, record_locators={record_locators}, bookings_count={bookings_count}")
 
-        # ── Greeting message based on SF_language ────────────────────────────
+              # ── Greeting message based on SF_language ────────────────────────────
         sf_language = str(vars.get("SF_language", "")).strip().lower()
         _loyalty_value = (loyalty_data.get("value") or []) if isinstance(loyalty_data, dict) else []
         is_blue_chip = False

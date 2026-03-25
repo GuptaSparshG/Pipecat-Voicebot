@@ -606,9 +606,9 @@ if __name__ == "__main__":
 
 
 ###### Sending Whatsapp message 
-# curl -X POST "https://gecko-top-painfully.ngrok-free.app/message/genesys-+917007998199-6909043c-4950-46be-a23e-ba5e4ff4d9f4" \
+# curl -X POST "https://gecko-top-painfully.ngrok-free.app/message/genesys-9891646950-1eb42963-a8ae-42e5-b97b-9318cf2d3420" \
 #   -H "Content-Type: application/json" \
-#   -d '{"text": "My PNR is 7YO372"}'
+#   -d '{"text": "B4WBSR"}'
 
 ##### WhatsApp phone number mapping with session id ######
 

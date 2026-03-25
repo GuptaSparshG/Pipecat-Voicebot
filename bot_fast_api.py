@@ -932,6 +932,12 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             elif isinstance(bd, dict):
                 bl = bd.get("bookings", bd.get("data", []))
             rl = [b.get("recordLocator", "") for b in bl if isinstance(b, dict) and b.get("recordLocator")]
+            if isinstance(bd, dict):
+                name = bd.get("name") or []
+                call_data["booking_first_name"] = (name[0] or "") if len(name) > 0 else ""
+                call_data["booking_last_name"] = (name[1] or "") if len(name) > 1 else ""
+            call_data["bookings_list"] = bl
+            call_data["record_locators"] = rl
             return gn, bl, rl, len(rl)
 
         given_name, bookings_list, record_locators, bookings_count = _extract_prefetch(loyalty_data, bookings_data)

@@ -49,8 +49,18 @@ async def call_salesforce_case_update(call_data: dict, turn_tracker) -> None:
         "Sub_Category__c": call_data.get("Sub_Category", "") or "Other",
         "Reasons__c": call_data.get("Reasons", "") or "Relevant disposition not available",
         "Transcript__c": transcript_text,
-        "Loyalty_First_Name__c": call_data.get("Loyalty_First_Name__c", ""),
-        "Loyalty_Last_Name__c": call_data.get("Loyalty_Last_Name__c", ""),
+        "Loyalty_First_Name__c": (
+            iv.get("SF_FirstName")
+            or call_data.get("booking_first_name")
+            or call_data.get("FirstName", "")
+            # or call_data.get("Loyalty_First_Name__c")
+        ),
+        "Loyalty_Last_Name__c": (
+            iv.get("SF_LastName")
+            or call_data.get("booking_last_name")
+            or call_data.get("LastName", "")
+            # or call_data.get("Loyalty_Last_Name__c")
+        ),
         "Loyalty_Tier__c": call_data.get("Loyalty_Tier__c", ""),
         "Loyalty_Number__c": call_data.get("Loyalty_Number__c", ""),
         "Loyalty_Email_Id__c": call_data.get("Loyalty_Email_Id__c", ""),

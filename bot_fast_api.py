@@ -151,8 +151,11 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             call_data["FirstName"] = first_name
             call_data["LastName"] = last_name
             call_data["Language"] = language
-            call_data["Category"] = category
-            call_data["Sub_Category"] = sub_category
+            # call_data["Category"] = category
+            # call_data["Sub_Category"] = sub_category
+            call_data["Category"] = queue
+            call_data["Sub_Category"] = skill
+            call_data["C"] = reasons
             call_data["Reasons"] = reasons
             call_data["LOB_Queue__c"] = queue_name
 
@@ -185,14 +188,19 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             output_variables={},
             info=reason,
         )
+        queue = INTENT_SKILL_MAP[intents[0]]["Queue"].value if intents[0] in INTENT_SKILL_MAP else "Unknown"
+        skill = INTENT_SKILL_MAP[intents[0]]["Skill"].value if intents[0] in INTENT_SKILL_MAP else "Unknown"
+        
         serializer.set_output_variables({"intents": intents, "PNR": pnr, "FirstName": first_name, "LastName": last_name})
         call_data["intents"] = intents
         call_data["PNR"] = pnr
         call_data["FirstName"] = first_name
         call_data["LastName"] = last_name
         call_data["Language"] = language
-        call_data["Category"] = category
-        call_data["Sub_Category"] = sub_category
+        # call_data["Category"] = category
+        # call_data["Sub_Category"] = sub_category
+        call_data["Category"] = queue
+        call_data["Sub_Category"] = skill
         call_data["Reasons"] = reasons
         call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
         try:
@@ -931,7 +939,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 bl = bd
             elif isinstance(bd, dict):
                 bl = bd.get("bookings", bd.get("data", []))
+                bookings = bd.get("bookings", {})
+                print("Bookings data:", json.dumps(bookings, indent=2))
             rl = [b.get("recordLocator", "") for b in bl if isinstance(b, dict) and b.get("recordLocator")]
+            top_name = (bd.get("name") or {}) if isinstance(bd, dict) else {}
+            call_data["booking_first_name"] = top_name.get("first") or ""
+            call_data["booking_last_name"] = top_name.get("last") or ""
+            call_data["bookings_list"] = bl
+            call_data["record_locators"] = rl
             return gn, bl, rl, len(rl)
 
         given_name, bookings_list, record_locators, bookings_count = _extract_prefetch(loyalty_data, bookings_data)

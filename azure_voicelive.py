@@ -14,7 +14,7 @@ Supported parameters (via InputParams):
   - echo_cancellation / echo_cancellation_type
   - noise_reduction / noise_reduction_type
   - turn_detection_type (e.g. "azure_semantic_vad_multilingual")
-  - vad (threshold, prefix_padding_ms, silence_duration_ms)
+  - vad (threshold, prefix_padding_ms, silence_duration_ms, speech_duration_ms)
   - transcription_model ("azure-speech" or "whisper-1")
   - transcription_language (e.g. "en-IN,hi-IN")
   - input_language (e.g. "hi-IN" or "en-IN,hi-IN")
@@ -164,6 +164,29 @@ if _EouDetectionClass:
 else:
     logger.debug("EOU Detection class not available in this SDK version")
 
+# ────────────────────────────────────────────────────────────────
+# ██ CHANGE 1: New EOU imports — EouThresholdLevel enum and
+#              AzureSemanticDetectionMultilingual sub-class.
+#              These are the CORRECT classes per Azure docs.
+#              All wrapped in try/except — no effect if SDK lacks them.
+# ────────────────────────────────────────────────────────────────
+_EouThresholdLevel = None
+try:
+    from azure.ai.voicelive.models import EouThresholdLevel
+    _EouThresholdLevel = EouThresholdLevel
+    logger.debug("EouThresholdLevel enum available")
+except ImportError:
+    logger.debug("EouThresholdLevel enum not available in this SDK version")
+
+_AzureSemanticDetectionMultilingual = None
+try:
+    from azure.ai.voicelive.models import AzureSemanticDetectionMultilingual
+    _AzureSemanticDetectionMultilingual = AzureSemanticDetectionMultilingual
+    logger.debug("AzureSemanticDetectionMultilingual class available")
+except ImportError:
+    logger.debug("AzureSemanticDetectionMultilingual class not available in this SDK version")
+# ── END CHANGE 1 ──
+
 
 # ─────────────────────────────────────────────────────────────
 # Constants
@@ -194,6 +217,10 @@ class AzureVoiceLiveVADParams(BaseModel):
     threshold: float = Field(default=0.5)
     prefix_padding_ms: int = Field(default=300)
     silence_duration_ms: int = Field(default=500)
+    # ██ CHANGE 2: Added speech_duration_ms for short word detection ("Test", "Yes", "Ha")
+    # Default None = not sent to SDK, model uses its own default.
+    # Set to e.g. 10 in config to accept very short speech.
+    speech_duration_ms: Optional[int] = None
 
 
 class InputParams(BaseModel):
@@ -259,10 +286,20 @@ class InputParams(BaseModel):
 
     # EOU (End of Utterance) detection
     remove_filler_words: bool = Field(default=False)
-    eou_threshold: float = Field(
-        default=0.01,
-        description="EOU confidence threshold. Lower = waits longer for complete sentences."
+
+    # ────────────────────────────────────────────────────────────────
+    # ██ CHANGE 3: eou_threshold changed from float to str.
+    #              Now uses EouThresholdLevel enum values: "low", "medium", "default", "high"
+    #              OLD: eou_threshold: float = Field(default=0.01, ...)
+    #              "low" = waits longer before deciding user is done (best for short inputs)
+    # ────────────────────────────────────────────────────────────────
+    eou_threshold: str = Field(
+        default="low",
+        description="EOU threshold level: 'low' (most patient, best for short inputs), "
+                    "'medium', 'default', 'high' (cuts off fastest)"
     )
+    # ── END CHANGE 3 ──
+
     eou_timeout: int = Field(
         default=2,
         description="Max seconds to wait for user to continue before forcing turn end."
@@ -309,7 +346,10 @@ class _VoiceLiveSettings:
 
     # EOU detection
     remove_filler_words: bool = False
-    eou_threshold: float = 0.01
+    # ██ CHANGE 4: eou_threshold changed from float to str to match InputParams
+    # OLD: eou_threshold: float = 0.01
+    eou_threshold: str = "low"
+    # ── END CHANGE 4 ──
     eou_timeout: int = 2
 
     def validate_complete(self):
@@ -442,7 +482,11 @@ class AzureVoiceLiveLLMService(LLMService):
             f"eou_timeout={params.eou_timeout}, "
             f"remove_filler_words={params.remove_filler_words}, "
             f"semantic_vad_multilingual={'available' if HAS_SEMANTIC_VAD_MULTILINGUAL else 'not available'}, "
-            f"eou_class={'available' if _EouDetectionClass else 'not available'}"
+            f"eou_class={'available' if _EouDetectionClass else 'not available'}, "
+            # ██ CHANGE 5: Log new EOU sub-class availability
+            f"eou_semantic_detection_multilingual={'available' if _AzureSemanticDetectionMultilingual else 'not available'}, "
+            f"eou_threshold_level={'available' if _EouThresholdLevel else 'not available'}"
+            # ── END CHANGE 5 ──
         )
 
     # ─── Function Registration ────────────────────────────
@@ -715,22 +759,70 @@ class AzureVoiceLiveLLMService(LLMService):
         if turn_type and turn_type != "server_vad":
             logger.info(f"Configuring turn detection: type={turn_type}")
 
-            # Build EOU detection object if available
+            # ────────────────────────────────────────────────────────────────
+            # ██ CHANGE 6: Completely rewritten EOU detection block.
+            #
+            # OLD CODE (was always failing with "unexpected keyword argument 'threshold'"):
+            #     eou = None
+            #     if _EouDetectionClass:
+            #         try:
+            #             eou = _EouDetectionClass(
+            #                 model="semantic_detection_v1",
+            #                 threshold=self._settings.eou_threshold,
+            #                 # timeout=self._settings.eou_timeout,
+            #             )
+            #             ...
+            #         except Exception as e:
+            #             logger.warning(f"Failed to create EOU detection: {e}")
+            #             eou = None
+            #
+            # NEW CODE: Uses AzureSemanticDetectionMultilingual sub-class (per Azure docs)
+            #           with EouThresholdLevel enum ("low", "medium", "default", "high").
+            #           Falls back to base _EouDetectionClass without threshold if sub-class
+            #           is unavailable. If neither works, EOU is None (same as before).
+            # ────────────────────────────────────────────────────────────────
             eou = None
-            if _EouDetectionClass:
+            # Try the proper sub-class first (AzureSemanticDetectionMultilingual)
+            if _AzureSemanticDetectionMultilingual:
                 try:
-                    eou = _EouDetectionClass(
-                        model="semantic_detection_v1",
-                        threshold=self._settings.eou_threshold,
-                        timeout=self._settings.eou_timeout,
-                    )
+                    eou_kwargs: Dict[str, Any] = {
+                        "timeout": self._settings.eou_timeout,
+                    }
+                    # Add threshold using the enum if available
+                    if _EouThresholdLevel:
+                        _threshold_map = {
+                            "low": _EouThresholdLevel.LOW,
+                            "medium": _EouThresholdLevel.MEDIUM,
+                            "default": _EouThresholdLevel.DEFAULT,
+                            "high": _EouThresholdLevel.HIGH,
+                        }
+                        eou_kwargs["threshold"] = _threshold_map.get(
+                            self._settings.eou_threshold, _EouThresholdLevel.LOW
+                        )
+                    eou = _AzureSemanticDetectionMultilingual(**eou_kwargs)
                     logger.info(
-                        f"EOU detection configured: threshold={self._settings.eou_threshold}, "
+                        f"EOU detection configured (AzureSemanticDetectionMultilingual): "
+                        f"threshold={self._settings.eou_threshold}, "
                         f"timeout={self._settings.eou_timeout}"
                     )
                 except Exception as e:
-                    logger.warning(f"Failed to create EOU detection: {e}")
+                    logger.warning(f"Failed to create EOU detection (multilingual sub-class): {e}")
                     eou = None
+            # Fallback: base EouDetection class without threshold (threshold was causing the error)
+            elif _EouDetectionClass:
+                try:
+                    eou = _EouDetectionClass(
+                        model="semantic_detection_v1",
+                        timeout=self._settings.eou_timeout,
+                    )
+                    logger.info(
+                        f"EOU detection configured (base class fallback, no threshold): "
+                        f"timeout={self._settings.eou_timeout}"
+                    )
+                except Exception as e:
+                    logger.warning(f"Failed to create EOU detection (base class): {e}")
+                    eou = None
+            # ── END CHANGE 6 ──
 
             # Common VAD kwargs
             vad_kwargs: Dict[str, Any] = {
@@ -740,6 +832,10 @@ class AzureVoiceLiveLLMService(LLMService):
             }
             if eou:
                 vad_kwargs["end_of_utterance_detection"] = eou
+            # ██ CHANGE 7: Pass speech_duration_ms to VAD if set (for short word detection)
+            if vad_params.speech_duration_ms is not None:
+                vad_kwargs["speech_duration_ms"] = vad_params.speech_duration_ms
+            # ── END CHANGE 7 ──
 
             # Try AzureSemanticVadMultilingual (for multilingual including Hindi)
             if turn_type == "azure_semantic_vad_multilingual" and HAS_SEMANTIC_VAD_MULTILINGUAL:
@@ -770,12 +866,27 @@ class AzureVoiceLiveLLMService(LLMService):
 
             logger.warning("No semantic VAD class available, falling back to ServerVad")
 
-        # Default: standard ServerVad
-        turn_detection = ServerVad(
-            threshold=vad_params.threshold,
-            prefix_padding_ms=vad_params.prefix_padding_ms,
-            silence_duration_ms=vad_params.silence_duration_ms,
-        )
+        # ────────────────────────────────────────────────────────────────
+        # ██ CHANGE 8: ServerVad fallback now also passes speech_duration_ms if set
+        #
+        # OLD CODE:
+        #     turn_detection = ServerVad(
+        #         threshold=vad_params.threshold,
+        #         prefix_padding_ms=vad_params.prefix_padding_ms,
+        #         silence_duration_ms=vad_params.silence_duration_ms,
+        #     )
+        # ────────────────────────────────────────────────────────────────
+        server_vad_kwargs: Dict[str, Any] = {
+            "threshold": vad_params.threshold,
+            "prefix_padding_ms": vad_params.prefix_padding_ms,
+            "silence_duration_ms": vad_params.silence_duration_ms,
+        }
+        if vad_params.speech_duration_ms is not None:
+            server_vad_kwargs["speech_duration_ms"] = vad_params.speech_duration_ms
+
+        turn_detection = ServerVad(**server_vad_kwargs)
+        # ── END CHANGE 8 ──
+
         logger.info(
             f"Using ServerVad: threshold={vad_params.threshold}, "
             f"prefix_padding_ms={vad_params.prefix_padding_ms}, "
@@ -1226,45 +1337,81 @@ class AzureVoiceLiveLLMService(LLMService):
         if self._connection and self._session_ready:
             await self._connection.response.create()
 
-####### Added for Whatsapp Text input Support #############
+####### Added for Whatsapp Text input Support ############# This is working facing issue of forgeeting message but it is working #######
+    # async def inject_text_input(self, text: str):
+    #         """Inject text as user input and trigger a response."""
+    #         if self._connection and self._session_ready:
+    #             try:
+    #                 # Cancel active response if bot is currently speaking
+    #                 if self._bot_is_responding:
+    #                     try:
+    #                         await self._connection.response.cancel()
+    #                     except Exception:
+    #                         pass
+    #                     await self._set_bot_is_responding(False)
+    #                     await self.push_frame(TTSStoppedFrame())
+
+    #                 # Try SDK conversation item create with different formats
+    #                 try:
+    #                     # Format 1: Using InputTextContentPart if available
+    #                     from azure.ai.voicelive.models import UserMessageItem, InputTextContentPart
+    #                     item = UserMessageItem(content=[InputTextContentPart(text=text)])
+    #                     await self._connection.conversation.item.create(item=item)
+    #                 except (ImportError, Exception) as e1:
+    #                     logger.debug(f"[VoiceLive] Format 1 failed: {e1}")
+    #                     try:
+    #                         # Format 2: Minimal dict
+    #                         await self._connection.conversation.item.create(
+    #                             item={"type": "message", "content": [{"type": "input_text", "text": text}]}
+    #                         )
+    #                     except Exception as e2:
+    #                         logger.debug(f"[VoiceLive] Format 2 failed: {e2}")
+    #                         # Format 3: Commit audio buffer + create response (forces a turn)
+    #                         try:
+    #                             await self._connection.input_audio_buffer.commit()
+    #                         except Exception:
+    #                             pass
+
+    #                 await self._connection.response.create()
+    #                 logger.info(f"[VoiceLive] Injected text input: {text[:50]}")
+    #             except Exception as e:
+    #                 logger.error(f"[VoiceLive] Failed to inject text: {e}")
+
+
+##############  Whatsapp Added new approach as it should not forgot message and repeat it when recieved ################
+
+#######  Whatsapp Not foregtting approach #############
     async def inject_text_input(self, text: str):
-            """Inject text as user input and trigger a response."""
-            if self._connection and self._session_ready:
+        """Inject text into conversation history (silent, no trigger)."""
+        if not self._connection or not self._session_ready:
+            logger.warning(f"[VoiceLive] Cannot inject text — session not ready: {text[:80]}")
+            return
+
+        try:
+            item_created = False
+            try:
+                from azure.ai.voicelive.models import UserMessageItem, InputTextContentPart
+                item = UserMessageItem(content=[InputTextContentPart(text=text)])
+                await self._connection.conversation.item.create(item=item)
+                item_created = True
+            except (ImportError, Exception) as e1:
+                logger.debug(f"[VoiceLive] Format 1 failed: {e1}")
                 try:
-                    # Cancel active response if bot is currently speaking
-                    if self._bot_is_responding:
-                        try:
-                            await self._connection.response.cancel()
-                        except Exception:
-                            pass
-                        await self._set_bot_is_responding(False)
-                        await self.push_frame(TTSStoppedFrame())
+                    await self._connection.conversation.item.create(
+                        item={"type": "message", "content": [{"type": "input_text", "text": text}]}
+                    )
+                    item_created = True
+                except Exception as e2:
+                    logger.debug(f"[VoiceLive] Format 2 failed: {e2}")
 
-                    # Try SDK conversation item create with different formats
-                    try:
-                        # Format 1: Using InputTextContentPart if available
-                        from azure.ai.voicelive.models import UserMessageItem, InputTextContentPart
-                        item = UserMessageItem(content=[InputTextContentPart(text=text)])
-                        await self._connection.conversation.item.create(item=item)
-                    except (ImportError, Exception) as e1:
-                        logger.debug(f"[VoiceLive] Format 1 failed: {e1}")
-                        try:
-                            # Format 2: Minimal dict
-                            await self._connection.conversation.item.create(
-                                item={"type": "message", "content": [{"type": "input_text", "text": text}]}
-                            )
-                        except Exception as e2:
-                            logger.debug(f"[VoiceLive] Format 2 failed: {e2}")
-                            # Format 3: Commit audio buffer + create response (forces a turn)
-                            try:
-                                await self._connection.input_audio_buffer.commit()
-                            except Exception:
-                                pass
+            if item_created:
+                logger.info(f"[VoiceLive] Injected text into history (no trigger): {text[:80]}")
+            else:
+                logger.warning(f"[VoiceLive] Failed to inject text into history: {text[:80]}")
+        except Exception as e:
+            logger.error(f"[VoiceLive] Failed to inject text: {e}")
+###########################################################
 
-                    await self._connection.response.create()
-                    logger.info(f"[VoiceLive] Injected text input: {text[:50]}")
-                except Exception as e:
-                    logger.error(f"[VoiceLive] Failed to inject text: {e}")
 ###########################################################
 
     async def update_instructions(self, instructions: str):

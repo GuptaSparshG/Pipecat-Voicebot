@@ -235,20 +235,20 @@
                 "Category": {
                     "type": "string",
                     "enum": ["Query", "Other"],
-                    "description": "Salesforce case category"
+                    "description": "Salesforce case category. Use 'Query' for customer queries; 'Other' for non-query dispositions."
                 },
                 "Sub_Category": {
                     "type": "string",
                     "enum": ["Baggage", "Booking related", "Refund", "Other", "Relevant disposition not available"],
-                    "description": "Salesforce case sub-category"
+                    "description": "Salesforce case sub-category, based on Category. Query → 'Baggage', 'Booking related', or 'Refund'. Other → 'Other' or 'Relevant disposition not available'."
                 },
                 "Reasons": {
                     "type": "string",
-                    "enum": ["Contents/ Carriage Restrictions", "PNR / Booking status", "Terminal/Flight information", "Seat/Meal information", "Travel guidelines", "Refund Status/ETA", "Relevant disposition not available", "Test", "Spam", "Other"],
-                    "description": "Reason for the case"
+                    "enum": ["Contents/ Carriage Restrictions", "Other", "PNR / Booking status", "Terminal/Flight information", "Seat/Meal information", "Travel guidelines", "Refund Status/ETA", "Relevant disposition not available", "Test", "Spam"],
+                    "description": "Reason for the case, based on Sub-Category. Baggage → 'Contents/ Carriage Restrictions' or 'Other'. Booking related → 'PNR / Booking status', 'Terminal/Flight information', 'Seat/Meal information', or 'Travel guidelines'. Refund → 'Refund Status/ETA'. Other → 'Relevant disposition not available'. Relevant disposition not available → 'Test', 'Spam', or 'Relevant disposition not available'."
                 }
             },
-            "required": ["reason", "intent", "language"]
+            "required": ["reason", "intent", "language", "Category", "Sub_Category", "Reasons"]
         }
     },
     {
@@ -285,20 +285,24 @@
                 "Category": {
                     "type": "string",
                     "enum": ["Query", "Other"],
-                    "description": "Salesforce case category"
+                    "description": "Salesforce case category. Use 'Query' for customer queries; 'Other' for non-query dispositions."
                 },
                 "Sub_Category": {
                     "type": "string",
                     "enum": ["Baggage", "Booking related", "Refund", "Other", "Relevant disposition not available"],
-                    "description": "Salesforce case sub-category"
+                    "description": "Salesforce case sub-category, based on Category. Query → 'Baggage', 'Booking related', or 'Refund'. Other → 'Other' or 'Relevant disposition not available'."
                 },
                 "Reasons": {
                     "type": "string",
-                    "enum": ["Contents/ Carriage Restrictions", "PNR / Booking status", "Terminal/Flight information", "Seat/Meal information", "Travel guidelines", "Refund Status/ETA", "Relevant disposition not available", "Test", "Spam", "Other"],
-                    "description": "Reason for the case"
+                    "enum": ["Contents/ Carriage Restrictions", "Other", "PNR / Booking status", "Terminal/Flight information", "Seat/Meal information", "Travel guidelines", "Refund Status/ETA", "Relevant disposition not available", "Test", "Spam"],
+                    "description": "Reason for the case, based on Sub-Category. Baggage → 'Contents/ Carriage Restrictions' or 'Other'. Booking related → 'PNR / Booking status', 'Terminal/Flight information', 'Seat/Meal information', or 'Travel guidelines'. Refund → 'Refund Status/ETA'. Other → 'Relevant disposition not available'. Relevant disposition not available → 'Test', 'Spam', or 'Relevant disposition not available'."
+                },
+                "language": {
+                    "type": "string",
+                    "description": "The language of the customer (e.g., 'English', 'Hindi') detected during the conversation"
                 }
             },
-            "required": ["reason", "intents"]
+            "required": ["reason", "intents", "language", "Category", "Sub_Category", "Reasons"]
         }
     },
     {

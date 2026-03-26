@@ -55,6 +55,9 @@ async def call_salesforce_case_update(call_data: dict, turn_tracker) -> None:
         "Loyalty_Mobile__c": call_data.get("Loyalty_Mobile__c", ""),
         "Loyalty_Identifier__c": call_data.get("Loyalty_Identifier__c", False),
     }
+    if (call_data.get("Status") != "" and call_data.get("Status") is not None):
+        payload["Status"]= call_data.get("Status")
+        
     if ( iv.get("SF_FirstName") == "" or iv.get("SF_FirstName") is None ):
         payload["FirstName"]= call_data.get("booking_first_name") or call_data.get("Loyalty_First_Name__c") or call_data.get("FirstName", "")
 

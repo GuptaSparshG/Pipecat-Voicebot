@@ -25,9 +25,11 @@ Then stop and listen.
 **If YES:**
 Say: {{MSG_TRANSFER_BLUE_CHIP}}
 Call transfer_to_agent with:
-- reason: "Blue Chip account query"
+- reason: "Blue Chip account query at call start"
 - intent: "Account_Mgmt"
 - language: active language
+
+Note: At call start the customer has not yet said a specific keyword, so Account_Mgmt is the default. If the customer then says a specific keyword (e.g. "redeem", "retro claim", "6E Prime Pass"), the keyword detection in the main system prompt will override with the correct skill.
 
 **If NO:**
 Proceed directly to the CALL START CONTINUATION section (sub_case_a, sub_case_b, or sub_case_c based on pre-fetched booking data).

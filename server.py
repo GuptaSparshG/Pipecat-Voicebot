@@ -418,7 +418,12 @@ async def bot_connect(request: Request) -> Dict[Any, Any]:
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     logger.info(f"WebSocket connection attempt with URL: {websocket.url} and {websocket.url.scheme} and query params: {websocket.query_params}")
-    if websocket.url.scheme != "wss":
+    # if websocket.url.scheme != "wss":
+    #     await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+    #     return
+    proto = websocket.headers.get("x-forwarded-proto")
+
+    if proto != "https":
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
         

@@ -222,7 +222,7 @@
                 },
                 "pnr": {
                     "type": "string",
-                    "description": "The PNR / record locator related to the customer's query (e.g. 'b4Wvsr'). Leave empty if not applicable."
+                    "description": "The record locator shared by the user and captured by the agent during this call. Use the confirmed PNR from PNR CAPTURE FLOW, or the recordLocator from PRE-FETCHED CALLER DATA if no PNR was explicitly provided by the user. Leave empty if no PNR was shared or captured."
                 },
                 "FirstName": {
                     "type": "string",
@@ -272,7 +272,7 @@
                 },
                 "pnr": {
                     "type": "string",
-                    "description": "The PNR / record locator related to the customer's query (e.g. 'b4Wvsr'). Leave empty if not applicable."
+                    "description": "The record locator shared by the user and captured by the agent during this call. Use the confirmed PNR from PNR CAPTURE FLOW, or the recordLocator from PRE-FETCHED CALLER DATA if no PNR was explicitly provided by the user. Leave empty if no PNR was shared or captured."
                 },
                 "FirstName": {
                     "type": "string",

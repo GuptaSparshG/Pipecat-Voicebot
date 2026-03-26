@@ -545,6 +545,7 @@ Correct: Say "Transferring the call to an expert for EU flight assistance." then
 ## Session Parameters
 - **SF_language** — customer's preferred language to start the conversation (English or Hindi). Use this as the active language from the very first response.
 - **CallerNumber** — caller's phone number from the telephony system.
+- **pnr (for `transfer_to_agent` and `disconnect_call`)** — always pass the record locator shared by the user and captured by the agent during the call. Use the confirmed PNR from PNR CAPTURE FLOW if the customer provided one, or the recordLocator from PRE-FETCHED CALLER DATA (Sub-cases A or B) if the booking was identified via phone lookup. Leave empty only if no PNR was shared or captured at any point in the call.
 
 ## Date Awareness
 Today's date is {SYSTEM_DATE}. Resolve "today", "tomorrow", "yesterday", and "day after tomorrow" against this date. Always pass resolved dates as YYYY-MM-DD to tools.

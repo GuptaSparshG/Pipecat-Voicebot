@@ -417,10 +417,12 @@ async def bot_connect(request: Request) -> Dict[Any, Any]:
 # ✅ WEB UI connects here — RTVI + ProtobufSerializer (same as old working setup)
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    logger.info(f"WebSocket connection attempt with URL: {websocket.url} and {websocket.url.scheme} and query params: {websocket.query_params}")
     if websocket.url.scheme != "wss":
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
-
+        
+    logger.info(f"WebSocket connection attempt with query params: {websocket.query_params}")
     api_key = websocket.query_params.get("x-api-key")
     if api_key != os.getenv("GENESYS_API_KEY"):
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)

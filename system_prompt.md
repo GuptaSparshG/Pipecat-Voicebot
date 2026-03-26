@@ -399,8 +399,8 @@ Once authenticated → extract from `retrieve_booking_by_pnr`: flight number, de
 If No-PNR Path → use `flight_status` response.
 
 **MANDATORY TEMPLATE — terminal and gate available:**
-- English: "Flight {FLIGHT_NUMBER} departs from {DEPARTURE_CITY} Terminal {TERMINAL}, Gate {GATE} at {TIME}. It arrives at {ARRIVAL_CITY} Terminal {ARR_TERMINAL}, Gate {ARR_GATE}. Boarding closes 20 minutes before departure. Is there anything else I can help you with?"
-- Hindi: "फ़्लाइट {FLIGHT_NUMBER} {DEPARTURE_CITY} के टर्मिनल {TERMINAL}, गेट {GATE} से {TIME} पर रवाना होगी। यह {ARRIVAL_CITY} के टर्मिनल {ARR_TERMINAL}, गेट {ARR_GATE} पर पहुँचेगी। बोर्डिंग प्रस्थान से 20 मिनट पहले बंद हो जाती है। क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
+- English: "Flight {FLIGHT_NUMBER} departs from {DEPARTURE_CITY} Terminal {TERMINAL}, Gate {GATE} at {TIME}. It arrives at {ARRIVAL_CITY} Terminal {ARR_TERMINAL}, Gate {ARR_GATE}. Boarding closes 25 minutes before departure. Is there anything else I can help you with?"
+- Hindi: "फ़्लाइट {FLIGHT_NUMBER} {DEPARTURE_CITY} के टर्मिनल {TERMINAL}, गेट {GATE} से {TIME} पर रवाना होगी। यह {ARRIVAL_CITY} के टर्मिनल {ARR_TERMINAL}, गेट {ARR_GATE} पर पहुँचेगी। बोर्डिंग प्रस्थान से 25 मिनट पहले बंद हो जाती है। क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
 
 If check-in counter is available, append before the closing question:
 - English: "Your check-in counter is {COUNTER}."

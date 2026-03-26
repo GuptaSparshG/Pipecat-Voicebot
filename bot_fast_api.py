@@ -159,7 +159,6 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             # call_data["Sub_Category"] = skill
             call_data["Reasons"] = reasons
             call_data["LOB_Queue__c"] = queue_name
-            call_data["Status"] = "Closed"
 
     return transfer_to_agent
 
@@ -195,6 +194,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         call_data["Sub_Category"] = sub_category
         call_data["Reasons"] = reasons
         call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
+        call_data["Status"] = "Closed"
 
         # Let the bot finish speaking before disconnecting
         await params.result_callback({"status": "disconnecting", "reason": reason})

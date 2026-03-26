@@ -747,6 +747,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             prompt = prompt.replace(placeholder, bilingual)
         return prompt
 
+    _role_and_objective       = _read_prompt("role_and_objective.md")
     _vip_prompt               = _read_prompt("vip_prompt.md")
     # _erm_prompt               = _read_prompt("erm_prompt.md")
     _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
@@ -1060,6 +1061,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             active_prompt = "\n\n".join(prompt_parts)
             logger.info("[on_open] Composed modular prompt")
 
+        # Prepend the single Role and Objective block — always first, regardless of path
+        if _role_and_objective:
+            active_prompt = _role_and_objective + "\n\n" + active_prompt
+
         active_prompt = _apply_message_catalog(active_prompt)
         enriched_prompt = active_prompt.replace("{SYSTEM_DATE}", today_date)
         extra = f"\n\nCaller ANI: {caller_number}, DNIS: {called_number}"
@@ -1085,16 +1090,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         greeting_rules = (
             "\n\n## GREETING RULES — MANDATORY, NO EXCEPTIONS\n"
-            "- NEVER generate, improvise, or invent a greeting of your own.\n"
-            "- The ONLY greeting you are allowed to speak is the one explicitly provided to you in the call-start instruction.\n"
-            "- Do NOT add any words before or after the provided greeting text.\n"
-            "- Do NOT paraphrase, translate, shorten, or extend the provided greeting in any way.\n"
-            "- This rule overrides every other instruction in this prompt.\n\n"
-            "BEHAVIOR:\n"
-            "- Always continue the conversation as if the greeting has already been completed.\n"
-            "- Respond only to the user's query or intent.\n"
-            "- Be concise and professional.\n\n"
-            "If you generate any greeting, it is considered an error."
+            "- Speak the greeting EXACTLY as written in Step 1 of the call-opening instructions above.\n"
+            "- Do NOT add any words before or after that greeting text.\n"
+            "- Do NOT paraphrase, translate, shorten, or extend it in any way.\n"
+            "- After speaking the greeting, continue as per the sub-case instructions above.\n\n"
+            "If you speak a greeting that differs in any way from the text specified in Step 1 above, it is considered an error."
         )
         final_prompt = enriched_prompt + extra + pre_fetched_context + greeting_rules
         logger.info("*********** START final_prompt ***********")

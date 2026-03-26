@@ -359,6 +359,11 @@ async def inject_message_by_phone(phone_number: str, request: Request):
 @app.websocket("/transcription/{session_id}")
 async def transcription_feed(websocket: WebSocket, session_id: str):
     """Observer connects here to receive real-time transcription for a specific session."""
+    api_key = websocket.query_params.get("x-api-key")
+    if api_key != os.getenv("GENESYS_API_KEY"):
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     if session_id not in tracker.active_sessions:
         await websocket.accept()
         await websocket.send_json({
@@ -391,8 +396,11 @@ async def bot_connect(request: Request) -> Dict[Any, Any]:
         email = ""
     # Build WebSocket URL with mobileNumber and organizationId as query parameters if provided
     ws_url = f"{proto}://{host}/ws"
+    GENESYS_API_KEY = os.getenv("GENESYS_API_KEY")
+    if GENESYS_API_KEY:
+        ws_url += f"?x-api-key={GENESYS_API_KEY}"
     if mobile_number:
-        ws_url += f"?mobileNumber={mobile_number}"
+        ws_url += f"&mobileNumber={mobile_number}"
     if organization_id:
         ws_url += f"&organizationId={organization_id}"
     if email:
@@ -405,6 +413,11 @@ async def bot_connect(request: Request) -> Dict[Any, Any]:
 # ✅ WEB UI connects here — RTVI + ProtobufSerializer (same as old working setup)
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    api_key = websocket.query_params.get("x-api-key")
+    if api_key != os.getenv("GENESYS_API_KEY"):
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     # Check capacity before accepting
     if tracker.at_capacity:
         logger.warning(f"Pod {POD_NAME} at capacity ({tracker.count}/{MAX_CONCURRENT_BOTS}). "

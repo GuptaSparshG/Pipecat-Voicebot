@@ -124,7 +124,7 @@ class TurnTracker:
         logger.info(f"🤖 Turn {turn.turn_number} assistant: '{text[:80]}'")
         return turn
 
-    def record_tool_call(self, function_name: str, arguments: Any, result: Any, start_time: Optional[datetime.datetime] = None):
+    def record_tool_call(self, function_name: str, arguments: Any, result: Any, start_time: Optional[datetime.datetime] = None, extra: Optional[Dict[str, Any]] = None):
         now = datetime.datetime.utcnow()
         info = {
             "function_name": function_name,
@@ -134,6 +134,8 @@ class TurnTracker:
         }
         if start_time is not None:
             info["duration_ms"] = round((now - start_time).total_seconds() * 1000, 2)
+        if extra:
+            info.update(extra)
         turn = self._latest()
         if turn:
             turn.tool_calls.append(info)

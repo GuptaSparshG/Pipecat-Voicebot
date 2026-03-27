@@ -6,7 +6,7 @@ import aiohttp
 from loguru import logger
 
 
-async def call_salesforce_case_update(call_data: dict, turn_tracker) -> None:
+async def call_salesforce_case_update(call_data: dict, turn_tracker, extra: dict = None) -> None:
     """POST call_data to the Salesforce case+account update endpoint after call ends."""
     base_url = os.getenv("TOOL_BASE_URL", "").rstrip("/")
     if not base_url:
@@ -86,6 +86,7 @@ async def call_salesforce_case_update(call_data: dict, turn_tracker) -> None:
                 payload,
                 result_summary,
                 start_time,
+                extra=extra,
             )
         except Exception:
             pass

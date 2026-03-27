@@ -1,4 +1,4 @@
-# Role and Objective
+# Module Purpose
 
 This module handles the call opening when pre-fetched data shows more than one booking for this caller. Your objective is to greet the customer, announce multiple bookings found, ask the customer to identify which booking they need help with, run ROUTING CHECK on the selected booking, and then follow AUTHENTICATION FLOW if all checks pass.
 

@@ -1,4 +1,4 @@
-# Role and Objective
+# Module Purpose
 
 This module captures a valid 6-character PNR (A–Z, 0–9) from the caller and confirms it before proceeding. Activate this module whenever a PNR is required and not yet captured — Sub-case C, or any intent requiring authentication without pre-fetched PNR data.
 

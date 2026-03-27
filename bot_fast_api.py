@@ -692,29 +692,23 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
 #     await runner.run(task)
 
 
-async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = "", prefetch_task=None):
+async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = ""):
     """For Genesys AudioHook
 
     Args:
         websocket_client: The WebSocket connection from Genesys
         phone_number: Optional phone number from URL path parameter or query string for tracking
         track_id: Session tracking ID used by broadcaster/Kafka (from server.py tracker)
-        prefetch_task: Optional asyncio.Task started early in server.py; created here if not provided
     """
-    # Step 1 — pre-fetch caller data before any pipeline setup
     logger.info("")
-    # Use task started in server.py (before pipeline setup) or create one now
+    # Step 1 — pre-fetch caller data before any pipeline setup
     _prefetch_start = time.monotonic()
-    if prefetch_task is None:
-        logger.info(f"[run_bot] No prefetch_task passed — creating now for phone={phone_number}")
-        prefetch_task = asyncio.create_task(pre_fetch_caller_data(phone_number))
-    else:
-        logger.info(f"[run_bot] Using prefetch_task from server.py for phone={phone_number}")
+    logger.info(f"[run_bot] pre_fetch_caller_data START — phone={phone_number}")
+    prefetch_task = await pre_fetch_caller_data(phone_number)
+    logger.info(f"[run_bot] pre_fetch_caller_data END — elapsed={time.monotonic() - _prefetch_start:.3f}s")
 
-    logger.info("*********** Method entered on_open ***********")
     # session_id = str(uuid.uuid4())[:12]
     start_time = datetime.utcnow()
-    logger.info(f"start_time: {start_time}")
     turn_tracker = TurnTracker()
 
     # ──────────────────────────────────────────────────────────────
@@ -728,6 +722,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
     system_prompt, greeting_message, redis_tools, full_config,voice = load_config_from_redis(email)
+
     # ── Load special-purpose prompts from disk ──
     _base = os.path.dirname(os.path.abspath(__file__))
     def _read_prompt(filename) -> str:
@@ -753,7 +748,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             prompt = prompt.replace(placeholder, bilingual)
         return prompt
 
-    _role_and_objective       = _read_prompt("role_and_objective.md")
     _vip_prompt               = _read_prompt("vip_prompt.md")
     # _erm_prompt               = _read_prompt("erm_prompt.md")
     _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
@@ -791,9 +785,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         required=PLAY_AUDIO_TOOL_SCHEMA["parameters"]["required"],
     ))
     tools = ToolsSchema(standard_tools=function_schemas)
-    logger.info("*********** START Tools ***********")
-    logger.info(f"Tools: {json.dumps(tools_list, indent=2)}")
-    logger.info("*********** END Tools ***********")
+
     # genesys_serializer = GenesysAudioHookSerializer()
     
     genesys_serializer = GenesysAudioHookSerializer(
@@ -900,7 +892,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     @genesys_serializer.event_handler("on_open")
     async def on_open(serializer, message):
-        logger.info("*********** Method entered on_open ***********")
         logger.info("[Genesys] Connection opened, extracting participant and input variables")
         participant = genesys_serializer.participant
         input_vars = genesys_serializer.input_variables
@@ -919,18 +910,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         vars = input_vars or {}
         today_date = datetime.now().strftime("%Y-%m-%d")
 
-        # ── Pre-fetch: try 1s timeout, inject context later if not ready ──
         prefetch_start = datetime.utcnow()
-        loyalty_data, bookings_data = {}, {}
-        prefetch_done = False
-        try:
-            loyalty_data, bookings_data = await asyncio.wait_for(
-                asyncio.shield(prefetch_task), timeout=4.0
-            )
-            prefetch_done = True
-            logger.info("[on_open] Pre-fetch completed within 4s")
-        except asyncio.TimeoutError:
-            logger.warning("[on_open] Pre-fetch taking >1s — proceeding immediately, will inject context later")
+        loyalty_data, bookings_data = prefetch_task
+        prefetch_done = True
+        logger.info("[on_open] Pre-fetch already complete")
         turn_tracker.record_tool_call(
             "pre_fetch_caller_data",
             {"phone_number": caller_number},
@@ -955,17 +938,13 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                     "PersonBirthdate": lu.get(f"{ext}dob", "") or "",
                     "Gender__c": lu.get(f"{ext}Gender", "") or "",
                 })
-                logger.info("*********** START loyalty_data ***********")
-                logger.info(f"loyalty_data: {json.dumps(ld, indent=2)}")
-                logger.info("*********** END loyalty_data ***********")
             bl = []
             if isinstance(bd, list):
                 bl = bd
             elif isinstance(bd, dict):
                 bl = bd.get("bookings", bd.get("data", []))
-                logger.info("*********** START bookings_data ***********")
-                logger.info(f"bookings_data: {json.dumps(bd, indent=2)}")
-                logger.info("*********** END bookings_data ***********")
+                bookings = bd.get("bookings", {})
+                print("Bookings data:", json.dumps(bookings, indent=2))
             rl = [b.get("recordLocator", "") for b in bl if isinstance(b, dict) and b.get("recordLocator")]
             top_name = (bd.get("name") or {}) if isinstance(bd, dict) else {}
             call_data["booking_first_name"] = top_name.get("first") or ""
@@ -1002,9 +981,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 greeting_message = f"Welcome to IndiGo, {given_name}. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
             else:
                 greeting_message = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www .goIndiGo.in for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www.goIndiGo.in"
-        logger.info("*********** START greeting_message ***********")
         logger.info(f"[on_open] greeting_message={greeting_message!r}")
-        logger.info("*********** END greeting_message ***********")
 
         # ── Pre-fetched context block (injected at bottom of prompt) ─────────
         pre_fetched_context = (
@@ -1015,29 +992,24 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             f"- Record locators (INTERNAL — DO NOT SPEAK): {json.dumps(record_locators)}\n"
             f"- Full bookings data: {json.dumps(bookings_list)}\n"
         )
-        logger.info("*********** START pre_fetched_context ***********")
-        logger.info(f"pre_fetched_context: {pre_fetched_context}")
-        logger.info("*********** END pre_fetched_context ***********")
-        def _wrap_module(name: str, content: str) -> str:
-            return f'<module name="{name}">\n\n{content}\n\n</module>'
 
         # ── Select prompt based on input_vars flags ──────────────────────────
         if str(vars.get("VIP_CIP", "")).lower() == "true" and _vip_prompt:
-            active_prompt = _wrap_module("vip", _vip_prompt)
+            active_prompt = _vip_prompt
             logger.info("[on_open] Using vip_prompt")
 
         # elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
-        #     active_prompt = _wrap_module("erm", _erm_prompt) + "\n\n" + _wrap_module("system", system_prompt or "")
+        #     active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
         #     logger.info("[on_open] Using erm_prompt + system_prompt fallback")
 
         elif str(vars.get("Flight_Disruption", "")).lower() == "true" and _flight_disruption_prompt:
-            active_prompt = _wrap_module("flight_disruption", _flight_disruption_prompt) + "\n\n" + _wrap_module("system", system_prompt or "")
+            active_prompt = _flight_disruption_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
             logger.info("[on_open] Using flight_disruption_prompt + system_prompt fallback")
-            logger.info("########### flight_disruption_prompt selected ###########")
+
         elif str(vars.get("Overage", "")).lower() == "true" and _overage_prompt:
-            active_prompt = _wrap_module("overage", _overage_prompt)
+            active_prompt = _overage_prompt
             logger.info("[on_open] Using overage_prompt")
-            logger.info("########### overage_prompt selected ###########")
+
         else:
             # ── Standard call: compose modular prompt ────────────────────────
             prompt_parts = []
@@ -1045,42 +1017,35 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             # 1. Blue Chip section (only when givenName found)
             if given_name and _blue_chip_prompt:
                 blue_chip_section = _blue_chip_prompt.replace("{GREETING_MESSAGE}", greeting_message)
-                prompt_parts.append(_wrap_module("blue_chip", blue_chip_section))
+                prompt_parts.append(blue_chip_section)
                 logger.info(f"[on_open] Blue Chip section prepended for givenName={given_name!r}")
-                logger.info("########### blue_chip_section ###########")
+
             # 2. Sub-case section based on bookings count
             if bookings_count == 1 and _sub_case_a_prompt:
                 sub_case = _sub_case_a_prompt.replace("{GREETING_MESSAGE}", greeting_message).replace("{GIVEN_NAME}", given_name)
-                prompt_parts.append(_wrap_module("sub_case_a", sub_case))
+                prompt_parts.append(sub_case)
                 logger.info("[on_open] Sub-case A: single booking")
-                logger.info("########### sub_case_a_prompt selected ###########")
             elif bookings_count > 1 and _sub_case_b_prompt:
                 sub_case = _sub_case_b_prompt.replace("{GREETING_MESSAGE}", greeting_message)
-                prompt_parts.append(_wrap_module("sub_case_b", sub_case))
+                prompt_parts.append(sub_case)
                 logger.info(f"[on_open] Sub-case B: {bookings_count} bookings")
-                logger.info("########### sub_case_b_prompt selected ###########")
             elif _sub_case_c_prompt:
-                prompt_parts.append(_wrap_module("sub_case_c", _sub_case_c_prompt.replace("{GREETING_MESSAGE}", greeting_message)))
+                prompt_parts.append(_sub_case_c_prompt.replace("{GREETING_MESSAGE}", greeting_message))
                 logger.info("[on_open] Sub-case C: no bookings found")
-                logger.info("########### sub_case_c_prompt selected ###########")
+
             # 3. Modular flow prompts — order matters: PNR capture → routing check → authentication
             if _pnr_capture_prompt:
-                prompt_parts.append(_wrap_module("pnr_capture", _pnr_capture_prompt))
-                logger.info("########### pnr_capture_prompt selected ###########")
+                prompt_parts.append(_pnr_capture_prompt)
             if _no_pnr_path_prompt:
-                prompt_parts.append(_wrap_module("no_pnr_path", _no_pnr_path_prompt))
+                prompt_parts.append(_no_pnr_path_prompt)
             if _authentication_prompt:
-                prompt_parts.append(_wrap_module("authentication", _authentication_prompt))
+                prompt_parts.append(_authentication_prompt)
 
             # 4. Main system prompt — always from local file, never from Redis
-            prompt_parts.append(_wrap_module("system", _local_system_prompt or system_prompt or ""))
+            prompt_parts.append(_local_system_prompt or system_prompt or "")
 
             active_prompt = "\n\n".join(prompt_parts)
             logger.info("[on_open] Composed modular prompt")
-
-        # Prepend the single Role and Objective block — always first, regardless of path
-        if _role_and_objective:
-            active_prompt = _wrap_module("role_and_objective", _role_and_objective) + "\n\n" + active_prompt
 
         active_prompt = _apply_message_catalog(active_prompt)
         enriched_prompt = active_prompt.replace("{SYSTEM_DATE}", today_date)
@@ -1107,16 +1072,18 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         greeting_rules = (
             "\n\n## GREETING RULES — MANDATORY, NO EXCEPTIONS\n"
-            "- Speak the greeting EXACTLY as written in Step 1 of the call-opening instructions above.\n"
-            "- Do NOT add any words before or after that greeting text.\n"
-            "- Do NOT paraphrase, translate, shorten, or extend it in any way.\n"
-            "- After speaking the greeting, continue as per the sub-case instructions above.\n\n"
-            "If you speak a greeting that differs in any way from the text specified in Step 1 above, it is considered an error."
+            "- NEVER generate, improvise, or invent a greeting of your own.\n"
+            "- The ONLY greeting you are allowed to speak is the one explicitly provided to you in the call-start instruction.\n"
+            "- Do NOT add any words before or after the provided greeting text.\n"
+            "- Do NOT paraphrase, translate, shorten, or extend the provided greeting in any way.\n"
+            "- This rule overrides every other instruction in this prompt.\n\n"
+            "BEHAVIOR:\n"
+            "- Always continue the conversation as if the greeting has already been completed.\n"
+            "- Respond only to the user's query or intent.\n"
+            "- Be concise and professional.\n\n"
+            "If you generate any greeting, it is considered an error."
         )
         final_prompt = enriched_prompt + extra + pre_fetched_context + greeting_rules
-        logger.info("*********** START final_prompt ***********")
-        # logger.info(f"final_prompt: {final_prompt}") ##### OFF Final Prompt print in the logs
-        logger.info("*********** END final_prompt ***********")
         await llm.update_instructions(final_prompt)
         logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")
 
@@ -1163,13 +1130,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                         {"loyalty_data": ld, "bookings_data": bd},
                         start_time=prefetch_start,
                     )
-                    all_turns = [t.to_dict() for t in turn_tracker.get_all_turns()]
-                    logger.info("*********** START all_turns ***********")
-                    logger.info(f"all_turns: {json.dumps(all_turns, indent=2, default=str)}")
-                    logger.info("*********** END all_turns ***********")
                 except Exception:
                     logger.exception("[on_open] Background pre-fetch injection failed")
-            
             asyncio.create_task(_inject_prefetch_when_ready())
 
     @audio_buffer.event_handler("on_audio_data")

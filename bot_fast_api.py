@@ -1115,7 +1115,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         )
         final_prompt = enriched_prompt + extra + pre_fetched_context + greeting_rules
         logger.info("*********** START final_prompt ***********")
-        logger.info(f"final_prompt: {final_prompt}")
+        # logger.info(f"final_prompt: {final_prompt}") ##### OFF Final Prompt print in the logs
         logger.info("*********** END final_prompt ***********")
         await llm.update_instructions(final_prompt)
         logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")

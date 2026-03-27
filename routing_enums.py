@@ -239,3 +239,37 @@ INTENT_SKILL_MAP: dict = {
     # ── Fallback ──
     "Default":              {"Queue": Queue.INBOUND_DESK,            "QueueName": QUEUE_DISPLAY_NAME[Queue.INBOUND_DESK],            "Skill": Skill.DEFAULT},
 }
+
+
+# ─────────────────────────────────────────────
+# INTENT → SALESFORCE DISPOSITION MAP
+# Maps intent → (Category, Sub_Category, Reasons) for Salesforce case logging.
+# Used as a fallback when the LLM omits these fields in disconnect_call / transfer_to_agent.
+# ─────────────────────────────────────────────
+
+INTENT_DISPOSITION_MAP: dict[str, tuple[str, str, str]] = {
+    "Baggage_Assistance":  ("Query", "Baggage",                          "Contents/ Carriage Restrictions"),
+    "Booking_Status":      ("Query", "Booking related",                  "PNR / Booking status"),
+    "Flight_Status":       ("Query", "Booking related",                  "Terminal/Flight information"),
+    "Refund_Status":       ("Query", "Refund",                           "Refund Status/ETA"),
+    "Cancel_Booking":      ("Query", "Booking related",                  "PNR / Booking status"),
+    "New_Bookings":        ("Query", "Booking related",                  "PNR / Booking status"),
+    "FlightDisruption":    ("Query", "Booking related",                  "Terminal/Flight information"),
+    "Name_Change":         ("Query", "Booking related",                  "PNR / Booking status"),
+    "Codeshare":           ("Query", "Booking related",                  "Terminal/Flight information"),
+    "ERM":                 ("Other", "Other",                            "Relevant disposition not available"),
+    "VIP":                 ("Other", "Other",                            "Relevant disposition not available"),
+    "Error_Handling":      ("Other", "Relevant disposition not available", "Relevant disposition not available"),
+    "Other_Query":         ("Other", "Other",                            "Relevant disposition not available"),
+    "Default":             ("Other", "Other",                            "Relevant disposition not available"),
+}
+
+
+def resolve_disposition(intent: str, category: str, sub_category: str, reasons: str) -> tuple[str, str, str]:
+    """Return (category, sub_category, reasons), filling any blanks from INTENT_DISPOSITION_MAP."""
+    if category and sub_category and reasons:
+        return category, sub_category, reasons
+    fb_cat, fb_sub, fb_reasons = INTENT_DISPOSITION_MAP.get(
+        intent, ("Other", "Other", "Relevant disposition not available")
+    )
+    return category or fb_cat, sub_category or fb_sub, reasons or fb_reasons

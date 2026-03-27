@@ -49,7 +49,7 @@ from pipecat_config import (
     sanitize_tool_name,
     pre_fetch_caller_data,
 )
-from routing_enums import INTENT_SKILL_MAP
+from routing_enums import INTENT_SKILL_MAP, resolve_disposition
 from pipeline_factory import build_pipeline_from_config
 # from worker_helper import build_retrieve_booking_handler
 
@@ -102,6 +102,8 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             logger.warning(f"[transfer_to_agent] Unknown intent '{intent}', defaulting to Default")
             intent = "Default"
 
+        category, sub_category, reasons = resolve_disposition(intent, category, sub_category, reasons)
+
         routing = INTENT_SKILL_MAP[intent]
         queue = routing["Queue"].value
         skill = routing["Skill"].value
@@ -147,15 +149,15 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             serializer.set_output_variables(output_vars)
             call_data["intents"] = [intent]
             call_data["human_transfer"] = True
+            call_data["transfer_triggered_at"] = datetime.utcnow()
             call_data["PNR"] = pnr
             call_data["FirstName"] = first_name
             call_data["LastName"] = last_name
             call_data["Language"] = language
-            # call_data["Category"] = category
-            # call_data["Sub_Category"] = sub_category
-            call_data["Category"] = queue
-            call_data["Sub_Category"] = skill
-            call_data["C"] = reasons
+            call_data["Category"] = category
+            call_data["Sub_Category"] = sub_category
+            # call_data["Category"] = queue
+            # call_data["Sub_Category"] = skill
             call_data["Reasons"] = reasons
             call_data["LOB_Queue__c"] = queue_name
 
@@ -176,7 +178,24 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         category = params.arguments.get("Category", "") or ""
         sub_category = params.arguments.get("Sub_Category", "") or ""
         reasons = params.arguments.get("Reasons", "") or ""
-        logger.info(f"[disconnect_call] reason='{reason}', intents={intents}")
+
+        primary_intent = intents[0] if intents else "Default"
+        category, sub_category, reasons = resolve_disposition(primary_intent, category, sub_category, reasons)
+
+        logger.info(f"[disconnect_call] reason='{reason}', intents={intents}, pnr='{pnr}', language='{language}', category='{category}', sub_category='{sub_category}', reasons='{reasons}'")
+        logger.info(f"[disconnect_call] {params.arguments}")
+        # Update call_data before disconnect so on_pipeline_finished sees the values
+        serializer.set_output_variables({"intents": intents, "PNR": pnr, "FirstName": first_name, "LastName": last_name})
+        call_data["intents"] = intents
+        call_data["PNR"] = pnr
+        call_data["FirstName"] = first_name
+        call_data["LastName"] = last_name
+        call_data["Language"] = language
+        call_data["Category"] = category
+        call_data["Sub_Category"] = sub_category
+        call_data["Reasons"] = reasons
+        call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
+        call_data["Status"] = "Closed"
 
         # Let the bot finish speaking before disconnecting
         await params.result_callback({"status": "disconnecting", "reason": reason})
@@ -188,21 +207,6 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             output_variables={},
             info=reason,
         )
-        queue = INTENT_SKILL_MAP[intents[0]]["Queue"].value if intents[0] in INTENT_SKILL_MAP else "Unknown"
-        skill = INTENT_SKILL_MAP[intents[0]]["Skill"].value if intents[0] in INTENT_SKILL_MAP else "Unknown"
-        
-        serializer.set_output_variables({"intents": intents, "PNR": pnr, "FirstName": first_name, "LastName": last_name})
-        call_data["intents"] = intents
-        call_data["PNR"] = pnr
-        call_data["FirstName"] = first_name
-        call_data["LastName"] = last_name
-        call_data["Language"] = language
-        # call_data["Category"] = category
-        # call_data["Sub_Category"] = sub_category
-        call_data["Category"] = queue
-        call_data["Sub_Category"] = skill
-        call_data["Reasons"] = reasons
-        call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
             logger.info("[disconnect_call] Disconnect sent")
@@ -688,19 +692,24 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
 #     await runner.run(task)
 
 
-async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = ""):
+async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = "", prefetch_task=None):
     """For Genesys AudioHook
 
     Args:
         websocket_client: The WebSocket connection from Genesys
         phone_number: Optional phone number from URL path parameter or query string for tracking
         track_id: Session tracking ID used by broadcaster/Kafka (from server.py tracker)
+        prefetch_task: Optional asyncio.Task started early in server.py; created here if not provided
     """
     # Step 1 — pre-fetch caller data before any pipeline setup
+    logger.info("")
+    # Use task started in server.py (before pipeline setup) or create one now
     _prefetch_start = time.monotonic()
-    logger.info(f"[run_bot] pre_fetch_caller_data START — phone={phone_number}")
-    prefetch_task = await pre_fetch_caller_data(phone_number)
-    logger.info(f"[run_bot] pre_fetch_caller_data END — elapsed={time.monotonic() - _prefetch_start:.3f}s")
+    if prefetch_task is None:
+        logger.info(f"[run_bot] No prefetch_task passed — creating now for phone={phone_number}")
+        prefetch_task = asyncio.create_task(pre_fetch_caller_data(phone_number))
+    else:
+        logger.info(f"[run_bot] Using prefetch_task from server.py for phone={phone_number}")
 
     logger.info("*********** Method entered on_open ***********")
     # session_id = str(uuid.uuid4())[:12]
@@ -910,10 +919,18 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         vars = input_vars or {}
         today_date = datetime.now().strftime("%Y-%m-%d")
 
+        # ── Pre-fetch: try 1s timeout, inject context later if not ready ──
         prefetch_start = datetime.utcnow()
-        loyalty_data, bookings_data = prefetch_task
-        prefetch_done = True
-        logger.info("[on_open] Pre-fetch already complete")
+        loyalty_data, bookings_data = {}, {}
+        prefetch_done = False
+        try:
+            loyalty_data, bookings_data = await asyncio.wait_for(
+                asyncio.shield(prefetch_task), timeout=4.0
+            )
+            prefetch_done = True
+            logger.info("[on_open] Pre-fetch completed within 4s")
+        except asyncio.TimeoutError:
+            logger.warning("[on_open] Pre-fetch taking >1s — proceeding immediately, will inject context later")
         turn_tracker.record_tool_call(
             "pre_fetch_caller_data",
             {"phone_number": caller_number},
@@ -1376,6 +1393,15 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         _cleanup_ran = True
         logger.info("Pipeline finished — finalizing audio upload & dumping session logs")
 
+        transfer_triggered_at = call_data.get("transfer_triggered_at")
+        sf_extra = {}
+        if transfer_triggered_at:
+            gap_ms = round((datetime.utcnow() - transfer_triggered_at).total_seconds() * 1000, 2)
+            sf_extra["transfer_to_sf_gap_ms"] = gap_ms
+            logger.info(f"[salesforce] Gap from transfer to SF API hit: {gap_ms} ms")
+
+        await call_salesforce_case_update(call_data, turn_tracker, extra=sf_extra)
+
         # Flush audio buffer and wait for on_audio_data to fire
         audio_flush_complete.clear()
         await audio_buffer.stop_recording()
@@ -1403,9 +1429,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         intents = {name: [] for name in raw_intents}
         human_transfer = call_data.get("human_transfer", False)
         logger.info(f"call_data={call_data}, intents={intents}")
-
-        await call_salesforce_case_update(call_data, turn_tracker)
-
+       
         try:
             result = dump_session_logs(
                 turn_tracker=turn_tracker,

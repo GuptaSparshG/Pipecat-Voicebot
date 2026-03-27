@@ -696,9 +696,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         phone_number: Optional phone number from URL path parameter or query string for tracking
         track_id: Session tracking ID used by broadcaster/Kafka (from server.py tracker)
     """
-    if os.getenv("RUN_ENVIORNMENT") == "local_testing_env":
-        logger.info("Local Testing Environment")
-        phone_number = "9818418298"
     # Step 1 — pre-fetch caller data before any pipeline setup
     _prefetch_start = time.monotonic()
     logger.info(f"[run_bot] pre_fetch_caller_data START — phone={phone_number}")

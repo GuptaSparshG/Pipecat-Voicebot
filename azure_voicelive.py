@@ -440,6 +440,9 @@ class AzureVoiceLiveLLMService(LLMService):
         self._session_ready = False
         self._disconnecting = False
         self._run_llm_when_session_ready = False
+        self._setup_session_done = False          # True once _setup_session() has sent config to Azure
+        self._needs_reconnect_on_session_ready = False  # Set when instructions updated after setup but before session ready
+        self._connect_gate: Optional[asyncio.Event] = None  # If set, _connect() is delayed until gate is open
 
         # Speech/response state
         self._user_is_speaking = False
@@ -505,6 +508,18 @@ class AzureVoiceLiveLLMService(LLMService):
 
     async def start(self, frame: StartFrame):
         await super().start(frame)
+        if self._connect_gate:
+            # Don't block start() — StartFrame must reach ws_transport.output() so the
+            # pipeline is fully started before the greeting audio arrives.
+            # Schedule _connect() as a background task that waits for the gate.
+            logger.info("Voice Live: deferred connect scheduled — waiting for on_open gate")
+            self.create_task(self._deferred_connect())
+        else:
+            await self._connect()
+
+    async def _deferred_connect(self):
+        await self._connect_gate.wait()
+        logger.info("Voice Live: connect gate opened — establishing Azure connection with correct instructions")
         await self._connect()
 
     async def stop(self, frame: EndFrame):
@@ -745,6 +760,7 @@ class AzureVoiceLiveLLMService(LLMService):
                 session_kwargs["tool_choice"] = ToolChoiceLiteral.AUTO
 
         await self._try_create_session(session_kwargs)
+        self._setup_session_done = True
 
     def _build_turn_detection(self):
         """Build turn detection config using proper SDK classes.
@@ -1093,7 +1109,14 @@ class AzureVoiceLiveLLMService(LLMService):
             self._session_ready = True
             logger.info(f"Voice Live session ready: {event.session.id}")
 
-            if self._run_llm_when_session_ready:
+            if self._needs_reconnect_on_session_ready:
+                # on_open updated instructions AFTER _setup_session() sent old config.
+                # Reconnect now so _setup_session() re-runs with the correct prompt.
+                # _run_llm_when_session_ready stays True → auto-fires after reconnect.
+                self._needs_reconnect_on_session_ready = False
+                logger.info("Voice Live: reconnecting to apply updated instructions before first response")
+                asyncio.create_task(self._reconnect())
+            elif self._run_llm_when_session_ready:
                 self._run_llm_when_session_ready = False
                 await self._create_initial_response()
 
@@ -1418,6 +1441,12 @@ class AzureVoiceLiveLLMService(LLMService):
         self._system_instruction = instructions
         if self._session_ready:
             await self._reconnect()
+        elif self._setup_session_done:
+            # _setup_session() already sent OLD instructions to Azure; the upcoming
+            # session.updated event would fire _create_initial_response() with the wrong
+            # session config. Mark that we need a reconnect as soon as session is ready
+            # so _setup_session() re-runs with the updated _system_instruction.
+            self._needs_reconnect_on_session_ready = True
 
     # ─── Context Aggregator ───────────────────────────────
 

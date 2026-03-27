@@ -1108,20 +1108,17 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
                 logger.info(f"[WhatsApp] WhatsApp is being sent for number {_wa_number} at {_wa_time}")
             async with httpx.AsyncClient() as client:
                 if http_method == "get":
-                    response = await client.get(base_url, headers=headers, params=payload, timeout=100)
+                    response = await client.get(base_url, headers=headers, params=payload, timeout=10)   # lookups must be fast
                 elif http_method == "patch":
                     response = await client.patch(base_url, headers=headers, json=payload, timeout=10)
                 elif http_method == "delete":
                     response = await client.delete(base_url, headers=headers, json=payload, timeout=10)
-                # else:  # post (default)
-                #     response = await client.post(base_url, headers=headers, json=payload, timeout=100)
-
-                else:  # post (default)
+                else:  # post (default) — writes/complex queries get slightly more time
                     send_as = tool_config.get("api", {}).get("send_as", "") or tool_config.get("send_as", "")
                     if send_as == "query_params":
-                        response = await client.post(base_url, headers=headers, params=payload, timeout=100)
+                        response = await client.post(base_url, headers=headers, params=payload, timeout=15)
                     else:
-                        response = await client.post(base_url, headers=headers, json=payload, timeout=100)
+                        response = await client.post(base_url, headers=headers, json=payload, timeout=15)
 
                 try:
                     data = response.json()

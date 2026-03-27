@@ -36,6 +36,7 @@ def build_pipeline_from_config(
     initial_message: str,
     after_llm_processors: Optional[List[FrameProcessor]] = None,
     after_output_processors: Optional[List[FrameProcessor]] = None,
+    connect_gate=None,
 ) -> Tuple[Pipeline, Any]:
     """
     Build the correct realtime pipeline based on the Redis config.
@@ -101,6 +102,7 @@ def build_pipeline_from_config(
         temperature=temperature,
         after_llm=after_llm,
         after_out=after_out,
+        connect_gate=connect_gate,
     )
 
 
@@ -119,6 +121,7 @@ def _build_realtime_pipeline(
     temperature: float,
     after_llm: list,
     after_out: list,
+    connect_gate=None,
 ) -> Tuple[Pipeline, Any]:
     if "gemini" in stt_provider:
         return _build_gemini_realtime(
@@ -129,6 +132,7 @@ def _build_realtime_pipeline(
         return _build_azure_voicelive(
             ws_transport, system_prompt, tools_list, tools_schema,
             initial_message, voice, temperature, after_llm, after_out,
+            connect_gate=connect_gate,
         )
     # Default → Azure Realtime Beta
     return _build_azure_realtime(
@@ -259,6 +263,7 @@ def _build_azure_voicelive(
     temperature: float,
     after_llm: list,
     after_out: list,
+    connect_gate=None,
 ) -> Tuple[Pipeline, Any]:
     from azure.core.credentials import AzureKeyCredential
     from azure_voicelive import (
@@ -323,18 +328,21 @@ def _build_azure_voicelive(
             input_audio_format="pcm16",             # ← ADD
             input_audio_sampling_rate=16000,        # ← ADD — native 16kHz for Genesys
             remove_filler_words=False,
-            eou_threshold="low",#### low, medium, default, high
-            eou_timeout=1,
+            eou_threshold="medium",  # was "low" — cut off mid-sentence PNR dictation; "medium" waits for natural pauses
+            eou_timeout=2,           # was 1s — give users 2s to complete thought before turn ends
             vad=AzureVoiceLiveVADParams(
-                threshold=0.3, ##0.5 ,0.7  0.8                   # ← lowered from 0.8 — EOU handles the smart part
-                prefix_padding_ms=600,##600
-                silence_duration_ms=600, ###500 ,600           # ← lowered from 1200 — EOU prevents premature cuts
-                speech_duration_ms=10,
+                threshold=0.5,           # was 0.3 — triggered on background noise/echo; 0.5 requires real voice energy
+                prefix_padding_ms=600,
+                silence_duration_ms=700, # was 600 — slightly longer than eou_timeout to avoid race condition
+                speech_duration_ms=100,  # was 10ms — caught single noise bursts; 100ms requires sustained speech
             ),
         ),
-        start_audio_paused=False,
+        start_audio_paused=False,  # let _create_initial_response auto-fire after session ready (or after reconnect)
         temperature=0.2,
     )
+
+    if connect_gate is not None:
+        llm._connect_gate = connect_gate  # delay _connect() until on_open has set the correct instructions
 
     context = OpenAILLMContext(
         [{"role": "user", "content": initial_message}],

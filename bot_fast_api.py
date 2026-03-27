@@ -18,7 +18,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, BotStoppedSpeakingFrame
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
 from pipecat.serializers.genesys import GenesysAudioHookSerializer
@@ -83,9 +83,21 @@ IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "60"))
 # logger.info(f"IDLE_TIMEOUT_SECS loaded: {IDLE_TIMEOUT_SECS}")
 
 
+class BotSpeakingObserver(BaseObserver):
+    """Sets bot_stopped_event when BotStoppedSpeakingFrame passes through (used by transfer/disconnect)."""
+
+    def __init__(self, bot_stopped_event: asyncio.Event):
+        super().__init__()
+        self._stopped = bot_stopped_event
+
+    async def on_push_frame(self, src, dst, frame, direction, timestamp):
+        if isinstance(frame, BotStoppedSpeakingFrame):
+            self._stopped.set()
+
+
 ############# MAKE Transfer while sending Intent ################
 
-def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict):
+def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event):
     async def transfer_to_agent(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Customer requested a human agent")
         intent = params.arguments.get("intent", "Default")
@@ -112,9 +124,15 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', Skill='{skill}'")
         print(f"[transfer_to_agent] >>> TRANSFER TRIGGERED | reason='{reason}' | intent='{intent}' | Queue='{queue}' | Skill='{skill}'", flush=True)
 
-        # Let the bot speak the farewell message first, then disconnect
+        # Clear the event before triggering the LLM so we don't catch a stale signal
+        bot_stopped_speaking.clear()
+        # Let the bot speak the farewell — wait for TTS to finish instead of fixed sleep
         await params.result_callback({"status": "transfer_initiated", "reason": reason})
-        await asyncio.sleep(4)
+        try:
+            await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
+            logger.info("[transfer_to_agent] Bot finished speaking — sending disconnect")
+        except asyncio.TimeoutError:
+            logger.warning("[transfer_to_agent] Timeout waiting for bot to stop speaking — sending disconnect anyway")
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {
@@ -164,7 +182,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
     return transfer_to_agent
 
 
-def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict):
+def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event):
     async def disconnect_call(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Query resolved")
         raw_intents = params.arguments.get("intents", [])
@@ -197,9 +215,15 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
         call_data["Status"] = "Closed"
 
-        # Let the bot finish speaking before disconnecting
+        # Clear the event before triggering the LLM so we don't catch a stale signal
+        bot_stopped_speaking.clear()
+        # Let the bot finish speaking — wait for TTS to finish instead of fixed sleep
         await params.result_callback({"status": "disconnecting", "reason": reason})
-        await asyncio.sleep(4)
+        try:
+            await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
+            logger.info("[disconnect_call] Bot finished speaking — sending disconnect")
+        except asyncio.TimeoutError:
+            logger.warning("[disconnect_call] Timeout waiting for bot to stop speaking — sending disconnect anyway")
 
         disconnect_msg = serializer.create_disconnect_message(
             reason="completed",
@@ -289,6 +313,7 @@ def make_play_audio_handler(task_ref: list, audio_file_path: str, output_sample_
                 await params.result_callback({"status": "error", "message": str(e)})
 
     return play_audio
+
 
 #######################################################################
 
@@ -692,24 +717,16 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
 #     await runner.run(task)
 
 
-async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = "", prefetch_task=None):
+async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = ""):
     """For Genesys AudioHook
 
     Args:
         websocket_client: The WebSocket connection from Genesys
         phone_number: Optional phone number from URL path parameter or query string for tracking
         track_id: Session tracking ID used by broadcaster/Kafka (from server.py tracker)
-        prefetch_task: Optional asyncio.Task started early in server.py; created here if not provided
     """
-    # Step 1 — pre-fetch caller data before any pipeline setup
     logger.info("")
-    # Use task started in server.py (before pipeline setup) or create one now
     _prefetch_start = time.monotonic()
-    if prefetch_task is None:
-        logger.info(f"[run_bot] No prefetch_task passed — creating now for phone={phone_number}")
-        prefetch_task = asyncio.create_task(pre_fetch_caller_data(phone_number))
-    else:
-        logger.info(f"[run_bot] Using prefetch_task from server.py for phone={phone_number}")
 
     logger.info("*********** Method entered on_open ***********")
     # session_id = str(uuid.uuid4())[:12]
@@ -827,7 +844,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # ── Real-time audio streaming to Kafka (admin live-listen) ──
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
-    initial_message = "Begin the call. Speak ONLY the exact greeting provided in the call-start instruction — do NOT generate or improvise any other greeting."
+    initial_message = "[standby — await call-start instruction]"  # on_open owns the greeting; this prevents dual injection
+    # Gate delays Azure VoiceLive _connect() until on_open fires with the correct final_prompt.
+    # This guarantees _setup_session() always runs AFTER update_instructions() — Path A always.
+    llm_connect_gate = asyncio.Event()
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -838,10 +858,16 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         initial_message=initial_message,
         after_llm_processors=[metrics_collector, transcript.user()],
         after_output_processors=[audio_streamer, audio_buffer, transcript.assistant()],
+        connect_gate=llm_connect_gate,
     )
 
     # Deferred task reference — allows play_audio handler to queue frames after task is created
     task_ref = [None]
+    # Shared dict written by tool handlers, read in on_pipeline_finished
+    call_data: dict = {}
+    _hold_music_path = os.path.join(_base, "Indigo FINAL Master - 201224.wav")
+    # Set by BotSpeakingObserver — used to time transfer/disconnect
+    _bot_stopped_speaking = asyncio.Event()
 
     # Register async tool handlers
     if hasattr(llm, "register_function"):
@@ -854,16 +880,13 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
 
         # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
-        # Shared dict written by tool handlers, read in on_client_disconnected
-        call_data: dict = {}
         # Register human transfer handler (file-based — sends Genesys disconnect event)
-        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data)
+        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
-        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data)
+        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking)
         llm.register_function("disconnect_call", wrap_tool(disconnect_handler, "disconnect_call", turn_tracker))
         # Register play_audio handler (streams hold music WAV to caller)
-        _hold_music_path = os.path.join(_base, "Indigo FINAL Master - 201224.wav")
         play_audio_handler = make_play_audio_handler(task_ref, _hold_music_path)
         llm.register_function("play_audio", wrap_tool(play_audio_handler, "play_audio", turn_tracker))
 
@@ -871,11 +894,13 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
     # ──────────────────────────────────────────────────────────────
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
+    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking)
 ########### Added for the nudge detection for Silence monitoring ###########
     _nudge_count = 0
     _last_user_speech = time.monotonic()
-    _greeting_spoken = False 
-    _bot_busy = False ###### Adding this for the Queue responses on tool call #######
+    _greeting_spoken = False
+    _bot_busy = False
+    _bot_busy_since = time.monotonic()  # stamped every time _bot_busy is set True; used for safety reset
     NUDGE_INTERVAL = 10
     MAX_NUDGES = 6
     HARD_TIMEOUT = 180
@@ -886,7 +911,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         params=PipelineParams(
             enable_metrics=True,
             enable_usage_metrics=True,
-            observers=[stt_observer],
+            observers=[stt_observer, bot_speaking_observer],
             allow_interruptions=True,
         ),
         # idle_timeout_secs=IDLE_TIMEOUT_SECS,
@@ -919,18 +944,17 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         vars = input_vars or {}
         today_date = datetime.now().strftime("%Y-%m-%d")
 
-        # ── Pre-fetch: try 1s timeout, inject context later if not ready ──
+        # ── Pre-fetch: await caller data before triggering LLM ──
         prefetch_start = datetime.utcnow()
         loyalty_data, bookings_data = {}, {}
-        prefetch_done = False
+
         try:
             loyalty_data, bookings_data = await asyncio.wait_for(
-                asyncio.shield(prefetch_task), timeout=4.0
+                pre_fetch_caller_data(caller_number), timeout=6.0
             )
-            prefetch_done = True
-            logger.info("[on_open] Pre-fetch completed within 4s")
+            logger.info("[on_open] Pre-fetch completed within 6s")
         except asyncio.TimeoutError:
-            logger.warning("[on_open] Pre-fetch taking >1s — proceeding immediately, will inject context later")
+            logger.warning("[on_open] Pre-fetch timeout after 6s — proceeding with empty context")
         turn_tracker.record_tool_call(
             "pre_fetch_caller_data",
             {"phone_number": caller_number},
@@ -1120,57 +1144,31 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         await llm.update_instructions(final_prompt)
         logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")
 
-        # Inject exact greeting text so the LLM cannot improvise the opening line.
-        # The sub-case instructions handle everything after the greeting.
-        first_turn_instruction = (
-            f"[call started — your ONLY allowed opening is EXACTLY: {greeting_message} — "
-            f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
-            f"then continue as per the sub-case instructions in your prompt]"
-        )
-        logger.info(f"[on_open] LLM trigger START — elapsed since run_bot entry={time.monotonic() - _prefetch_start:.3f}s")
-        await task.queue_frames([
-            LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
-            LLMRunFrame()
-        ])
+        # Open the gate — Azure VoiceLive now connects with _system_instruction = final_prompt.
+        # _setup_session() is guaranteed to run AFTER this point (Path A always).
+        llm_connect_gate.set()
+        logger.info(f"[on_open] Connect gate opened — elapsed since run_bot entry={time.monotonic() - _prefetch_start:.3f}s")
 
-        # If pre-fetch didn't finish in time, inject context when it does
-        if not prefetch_done:
-            async def _inject_prefetch_when_ready():
-                try:
-                    ld, bd = await prefetch_task
-                    gn, bl, rl, bc = _extract_prefetch(ld, bd)
-                    call_data["_input_vars"] = input_vars or {}
-                    s_info = session_registry.get(session_id)
-                    if s_info:
-                        s_info.extra["record_locators"] = rl
-                        s_info.extra["given_name"] = gn
-                        s_info.extra["bookings_count"] = bc
-                    context = (
-                        "\n\n## PRE-FETCHED CALLER DATA (now available)\n"
-                        "IMPORTANT: Record locators are for INTERNAL ROUTING USE ONLY. Never speak, read out, or mention any record locator or PNR to the customer under any circumstance.\n"
-                        f"- givenName: {gn or '(not found)'}\n"
-                        f"- Bookings found: {bc}\n"
-                        f"- Record locators (INTERNAL — DO NOT SPEAK): {json.dumps(rl)}\n"
-                        f"- Full bookings data: {json.dumps(bl)}\n"
-                    )
-                    await task.queue_frames([
-                        LLMMessagesAppendFrame(messages=[{"role": "user", "content": context}])
-                    ])
-                    logger.info(f"[on_open] Injected delayed pre-fetch: given_name={gn!r}, bookings={bc}")
-                    turn_tracker.record_tool_call(
-                        "pre_fetch_caller_data",
-                        {"phone_number": phone_number},
-                        {"loyalty_data": ld, "bookings_data": bd},
-                        start_time=prefetch_start,
-                    )
-                    all_turns = [t.to_dict() for t in turn_tracker.get_all_turns()]
-                    logger.info("*********** START all_turns ***********")
-                    logger.info(f"all_turns: {json.dumps(all_turns, indent=2, default=str)}")
-                    logger.info("*********** END all_turns ***********")
-                except Exception:
-                    logger.exception("[on_open] Background pre-fetch injection failed")
-            
-            asyncio.create_task(_inject_prefetch_when_ready())
+        # LLMContextAggregatorPair only sends context frames on user turns (not at startup),
+        # so _run_llm_when_session_ready is never set. Trigger the greeting explicitly once
+        # the Azure session is ready.
+        async def _trigger_greeting_when_ready():
+            for _ in range(200):  # poll up to 10s
+                if llm._session_ready:
+                    await llm.trigger_response()
+                    logger.info("[on_open] Greeting triggered via trigger_response()")
+                    return
+                await asyncio.sleep(0.05)
+            logger.error("[on_open] Azure session never became ready after 10s — no greeting fired")
+
+        asyncio.create_task(_trigger_greeting_when_ready())
+        # update_instructions() above either:
+        #   A) updated _system_instruction before _setup_session() ran → session initialises with correct prompt
+        #   B) triggered _reconnect() (session was already ready) → reconnect uses correct prompt
+        #   C) set _needs_reconnect_on_session_ready (session setup ran but not ready yet) →
+        #      on session.updated, azure_voicelive.py reconnects then auto-fires _create_initial_response()
+        # In all cases the greeting is driven by the system prompt — no manual trigger needed.
+
 
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
@@ -1223,14 +1221,19 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 ####################
     @task.event_handler("on_idle_timeout")
     async def on_idle_timeout(task):
-        nonlocal _nudge_count, _bot_busy  ####### Added  _bot_busy for bot response queue issue ######
+        nonlocal _nudge_count, _bot_busy, _bot_busy_since
 
         if not _greeting_spoken:
             return
-###### Adding this for the Queue responses on tool call #######
-        if _bot_busy:              # ← ADD THIS
-            return                 # ← ADD THIS
-###############################################################
+
+        # Safety reset — if _bot_busy has been True for >20s the LLM never responded
+        # (e.g. tool error swallowed silently). Reset so nudges can resume.
+        if _bot_busy and (time.monotonic() - _bot_busy_since) > 20:
+            logger.warning("[nudge] _bot_busy safety timeout — resetting after 20s with no assistant response")
+            _bot_busy = False
+
+        if _bot_busy:
+            return
 
         elapsed = time.monotonic() - _last_user_speech
         input_vars = call_data.get("_input_vars", {})
@@ -1306,7 +1309,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         # Nudge — ask if user is still there
         _nudge_count += 1
-        _bot_busy = True ####### Added this For the Queue response issue ########
+        _bot_busy = True
+        _bot_busy_since = time.monotonic()
         logger.info(f"[Genesys] Nudge #{_nudge_count} — elapsed={elapsed:.1f}s")
         if hasattr(llm, 'trigger_response'):
             try:
@@ -1354,12 +1358,13 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 ####
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
-        nonlocal _nudge_count, _last_user_speech, _greeting_spoken, _bot_busy
+        nonlocal _nudge_count, _last_user_speech, _greeting_spoken, _bot_busy, _bot_busy_since
         for msg in frame.messages:
             if msg.role == "user":
                 _nudge_count = 0
                 _last_user_speech = time.monotonic()
-                _bot_busy = True ##### Added this for the Queue response issue on tool call ######
+                _bot_busy = True
+                _bot_busy_since = time.monotonic()
                 turn_tracker.record_user_transcription(msg.content)
             elif msg.role == "assistant":
                 _bot_busy = False ##### Added this for the Queue response issue on tool call ######

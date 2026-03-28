@@ -18,7 +18,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, TTSStartedFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
 from pipecat.serializers.genesys import GenesysAudioHookSerializer
@@ -57,7 +57,7 @@ from pipeline_factory import build_pipeline_from_config
 # [CHANGE] Import WebSocket broadcaster + pipeline observer
 # ──────────────────────────────────────────────────────────────
 from transcription_broadcaster import broadcaster, TranscriptionBroadcastObserver
-from pipecat.observers.base_observer import BaseObserver, FramePushed
+from pipecat.observers.base_observer import BaseObserver
 
 
 # ──────────────────────────────────────────────────────────────
@@ -289,52 +289,6 @@ def make_play_audio_handler(task_ref: list, audio_file_path: str, output_sample_
                 await params.result_callback({"status": "error", "message": str(e)})
 
     return play_audio
-
-async def _stream_hold_music_looping(
-    task_ref: list,
-    audio_path: str,
-    sample_rate: int = 8000,
-    stop_event: asyncio.Event = None,
-):
-    """Stream hold music WAV in a loop until stop_event is set or task is cancelled."""
-    if not os.path.isfile(audio_path):
-        logger.warning(f"[hold_music] File not found: {audio_path} — skipping hold music")
-        return
-    try:
-        with wave.open(audio_path, "rb") as wf:
-            src_rate = wf.getframerate()
-            src_channels = wf.getnchannels()
-            src_width = wf.getsampwidth()
-            raw_pcm = wf.readframes(wf.getnframes())
-        if src_channels == 2:
-            raw_pcm = audioop.tomono(raw_pcm, src_width, 0.5, 0.5)
-        if src_rate != sample_rate:
-            raw_pcm, _ = audioop.ratecv(raw_pcm, src_width, 1, src_rate, sample_rate, None)
-        if src_width != 2:
-            raw_pcm = audioop.lin2lin(raw_pcm, src_width, 2)
-        chunk_bytes = sample_rate * 2 * 20 // 1000  # 20ms at 16-bit mono
-        while True:
-            if stop_event and stop_event.is_set():
-                logger.info("[hold_music] Stop event set — hold music ending")
-                return
-            pipeline_task = task_ref[0]
-            if pipeline_task is None:
-                await asyncio.sleep(0.020)
-                continue
-            for i in range(0, len(raw_pcm), chunk_bytes):
-                if stop_event and stop_event.is_set():
-                    logger.info("[hold_music] Stop event set mid-chunk — hold music ending")
-                    return
-                chunk = raw_pcm[i:i + chunk_bytes]
-                if chunk:
-                    frame = OutputAudioRawFrame(audio=chunk, sample_rate=sample_rate, num_channels=1)
-                    await pipeline_task.queue_frame(frame)
-                await asyncio.sleep(0.020)
-    except asyncio.CancelledError:
-        logger.info("[hold_music] Hold music cancelled")
-        raise
-    except Exception:
-        logger.exception("[hold_music] Error streaming hold music")
 
 #######################################################################
 
@@ -933,7 +887,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         idle_timeout_frames=(),### For Nudge Detection Change
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
-    _hold_music_task_ref = [None]  # cancellable hold music task started in on_client_connected
     ##### For Explicit Human Call transfer
     await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm})
 
@@ -1146,24 +1099,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
             LLMRunFrame()
         ])
-
-        # Start hold music AFTER queuing LLMRunFrame — audio only flows to caller after on_open returns
-        # (Genesys sends "opened" only after this handler completes)
-        # The TTSStartObserver will set stop_event when TTS begins, stopping hold music cleanly
-        _hold_music_stop = asyncio.Event()
-
-        class _TTSStartObserver(BaseObserver):
-            async def on_push_frame(self, data: FramePushed):
-                if isinstance(data.frame, TTSStartedFrame) and not _hold_music_stop.is_set():
-                    logger.info("[hold_music] TTSStartedFrame detected — stopping hold music")
-                    _hold_music_stop.set()
-
-        task.add_observer(_TTSStartObserver())
-        _hold_music_path = os.path.join(_base, "Indigo FINAL Master - 201224.wav")
-        _hold_music_task_ref[0] = asyncio.create_task(
-            _stream_hold_music_looping(task_ref, _hold_music_path, sample_rate=8000, stop_event=_hold_music_stop)
-        )
-        logger.info("[on_open] Hold music started — will stop when TTS begins")
 
         # If pre-fetch didn't finish in time, inject context when it does
         if not prefetch_done:
@@ -1379,46 +1314,23 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 ########### Added for the nudge detection for Silence monitoring ###########
 
 ####
-    # @transcript.event_handler("on_transcript_update")
-    # async def on_transcript_update(processor, frame):
-    #     nonlocal _nudge_count, _last_user_speech, _greeting_spoken, _bot_busy
-    #     for msg in frame.messages:
-    #         if msg.role == "user":
-    #             _nudge_count = 0
-    #             _last_user_speech = time.monotonic()
-    #             _bot_busy = True ##### Added this for the Queue response issue on tool call ######
-    #             turn_tracker.record_user_transcription(msg.content)
-    #         elif msg.role == "assistant":
-    #             _bot_busy = False ##### Added this for the Queue response issue on tool call ######
-    #             _last_user_speech = time.monotonic() ##### Added this for the Queue response issue on tool call ######
-    #             if not _greeting_spoken:
-    #                 _greeting_spoken = True
-    #                 _nudge_count = 0
-    #                 _last_user_speech = time.monotonic()
-    #                 logger.info("[transcript] Greeting spoken — nudge monitoring starts now")
-    #             turn_tracker.record_assistant_response(msg.content)
-    #             await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
-    #             await kafka_producer.publish(broadcast_id, "assistant", msg.content)
-
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
         nonlocal _nudge_count, _last_user_speech, _greeting_spoken, _bot_busy
-
         for msg in frame.messages:
             if msg.role == "user":
                 _nudge_count = 0
                 _last_user_speech = time.monotonic()
-                _bot_busy = True
+                _bot_busy = True ##### Added this for the Queue response issue on tool call ######
                 turn_tracker.record_user_transcription(msg.content)
-
             elif msg.role == "assistant":
-                _bot_busy = False
-                _last_user_speech = time.monotonic()
-
+                _bot_busy = False ##### Added this for the Queue response issue on tool call ######
+                _last_user_speech = time.monotonic() ##### Added this for the Queue response issue on tool call ######
                 if not _greeting_spoken:
                     _greeting_spoken = True
+                    _nudge_count = 0
+                    _last_user_speech = time.monotonic()
                     logger.info("[transcript] Greeting spoken — nudge monitoring starts now")
-
                 turn_tracker.record_assistant_response(msg.content)
                 await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
                 await kafka_producer.publish(broadcast_id, "assistant", msg.content)
@@ -1431,6 +1343,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         await kafka_producer.publish_audio_stream_event(
             broadcast_id, "stream_started", input_sample_rate=8000
         )
+        # LLMRunFrame is queued in on_open after participant data is available
 
     _cleanup_ran = False
 

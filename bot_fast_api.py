@@ -18,7 +18,8 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, BotStoppedSpeakingFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, BotStoppedSpeakingFrame, MixerEnableFrame
+from pipecat.audio.mixers.soundfile_mixer import SoundfileMixer
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
 from pipecat.serializers.genesys import GenesysAudioHookSerializer
@@ -114,20 +115,18 @@ class BotSpeakingObserver(BaseObserver):
             self._stopped.set()
 
 
-def _wrap_handler_with_hold_music(handler, task_ref: list, hold_music_path: str):
-    """Wrap a FunctionCallParams handler so hold music plays during the HTTP call."""
+def _wrap_handler_with_mixer(handler, task_ref: list):
+    """Wrap a tool handler so the SoundfileMixer plays during the HTTP call."""
     async def wrapper(params: FunctionCallParams):
-        stop_event = asyncio.Event()
-        music_task = asyncio.create_task(_stream_hold_music_loop(task_ref, hold_music_path, stop_event))
+        task = task_ref[0]
+        if task:
+            await task.queue_frame(MixerEnableFrame(True))
         try:
             await handler(params)
         finally:
-            stop_event.set()
-            music_task.cancel()
-            try:
-                await music_task
-            except asyncio.CancelledError:
-                pass
+            task = task_ref[0]
+            if task:
+                await task.queue_frame(MixerEnableFrame(False))
     return wrapper
 
 
@@ -145,6 +144,19 @@ def _load_wav_pcm(hold_music_path: str, output_sample_rate: int) -> bytes:
     if src_width != 2:
         raw_pcm = audioop.lin2lin(raw_pcm, src_width, 2)
     return raw_pcm
+
+
+def _ensure_mixer_wav(src_path: str, target_rate: int = 24000) -> str:
+    """Return path to a mono 16-bit WAV at target_rate, converting src_path once if needed."""
+    out_path = src_path.rsplit(".", 1)[0] + f"_mixer_{target_rate}.wav"
+    if not os.path.isfile(out_path):
+        pcm = _load_wav_pcm(src_path, target_rate)
+        with wave.open(out_path, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(target_rate)
+            wf.writeframes(pcm)
+    return out_path
 
 
 async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_event: asyncio.Event, output_sample_rate: int = 24000):
@@ -919,13 +931,27 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         )
     )
 
+    _hold_music_path = os.path.join(_base, "Indigo FINAL Master - 201224.wav")
+    _hold_music_mixer_wav = _ensure_mixer_wav(_hold_music_path, target_rate=24000)
+    _get_cached_wav_pcm(_hold_music_path)  # pre-warm PCM cache for manual streaming (transfer/disconnect)
+
+    mixer = SoundfileMixer(
+        sound_files={"hold": _hold_music_mixer_wav},
+        default_sound="hold",
+        volume=0.5,
+        mixing=False,  # disabled until explicitly enabled
+        loop=True,
+    )
+
     ws_transport = FastAPIWebsocketTransport(
         websocket=websocket_client,
         params=FastAPIWebsocketParams(
             audio_in_enabled=True,
             audio_out_enabled=True,
+            audio_out_sample_rate=24000,
             add_wav_header=False,
             serializer=genesys_serializer,
+            audio_out_mixer=mixer,
         ),
     )
 
@@ -965,9 +991,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     task_ref = [None]
     # Shared dict written by tool handlers, read in on_pipeline_finished
     call_data: dict = {}
-    _hold_music_path = os.path.join(_base, "Indigo FINAL Master - 201224.wav")
-    # Pre-warm the WAV cache on first session — subsequent sessions pay zero load cost
-    _get_cached_wav_pcm(_hold_music_path)
     # Set by BotSpeakingObserver — used to time transfer/disconnect
     _bot_stopped_speaking = asyncio.Event()
 
@@ -977,7 +1000,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             for tool_name, tool_config in redis_tools.items():
                 s_name = sanitize_tool_name(tool_name)
                 handler = build_redis_tool_handler(tool_name, tool_config)
-                handler = _wrap_handler_with_hold_music(handler, task_ref, _hold_music_path)
+                handler = _wrap_handler_with_mixer(handler, task_ref)
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
@@ -1499,17 +1522,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         # LLMRunFrame is queued in on_open after participant data is available
 
         async def _play_opening_hold_music():
-            stop = asyncio.Event()
-            music_task = asyncio.create_task(
-                _stream_hold_music_loop(task_ref, _hold_music_path, stop)
-            )
+            await task.queue_frame(MixerEnableFrame(True))
             await asyncio.sleep(10)
-            stop.set()
-            music_task.cancel()
-            try:
-                await music_task
-            except asyncio.CancelledError:
-                pass
+            await task.queue_frame(MixerEnableFrame(False))
             _hold_music_done.set()
 
         asyncio.create_task(_play_opening_hold_music())

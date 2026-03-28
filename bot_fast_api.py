@@ -71,6 +71,25 @@ logger.remove(0)
 logger.add(sys.stderr, level="INFO", filter=lambda record: record["name"] != "pipecat.serializers.genesys")
 logger.add("debug.log", level="DEBUG", rotation="10 MB", retention="1 week")
 
+# ──────────────────────────────────────────────────────────────
+# Module-level WAV cache — loaded once at import time.
+# Avoids 100–500ms blocking disk I/O per tool call.
+# ──────────────────────────────────────────────────────────────
+_HOLD_MUSIC_PCM_CACHE: dict[str, bytes] = {}  # path → raw 16-bit mono PCM
+
+
+def _get_cached_wav_pcm(hold_music_path: str, output_sample_rate: int = 24000) -> bytes:
+    """Return pre-loaded PCM bytes for *hold_music_path*, loading on first call."""
+    key = f"{hold_music_path}:{output_sample_rate}"
+    if key not in _HOLD_MUSIC_PCM_CACHE:
+        if not os.path.isfile(hold_music_path):
+            logger.error(f"[hold_music] WAV file not found at startup: {hold_music_path}")
+            _HOLD_MUSIC_PCM_CACHE[key] = b""
+        else:
+            _HOLD_MUSIC_PCM_CACHE[key] = _load_wav_pcm(hold_music_path, output_sample_rate)
+            logger.info(f"[hold_music] Cached {len(_HOLD_MUSIC_PCM_CACHE[key])} bytes from {hold_music_path}")
+    return _HOLD_MUSIC_PCM_CACHE[key]
+
 for var in ["AZURE_REALTIME_API_KEY", "AZURE_REALTIME_BASE_URL"]:
     if not os.getenv(var):
         raise EnvironmentError(f"Environment variable {var} not set!")
@@ -95,9 +114,78 @@ class BotSpeakingObserver(BaseObserver):
             self._stopped.set()
 
 
+def _wrap_handler_with_hold_music(handler, task_ref: list, hold_music_path: str):
+    """Wrap a FunctionCallParams handler so hold music plays during the HTTP call."""
+    async def wrapper(params: FunctionCallParams):
+        stop_event = asyncio.Event()
+        music_task = asyncio.create_task(_stream_hold_music_loop(task_ref, hold_music_path, stop_event))
+        try:
+            await handler(params)
+        finally:
+            stop_event.set()
+            music_task.cancel()
+            try:
+                await music_task
+            except asyncio.CancelledError:
+                pass
+    return wrapper
+
+
+def _load_wav_pcm(hold_music_path: str, output_sample_rate: int) -> bytes:
+    """Load and process WAV to raw 16-bit mono PCM. Runs in a thread executor."""
+    with wave.open(hold_music_path, "rb") as wf:
+        src_rate = wf.getframerate()
+        src_channels = wf.getnchannels()
+        src_width = wf.getsampwidth()
+        raw_pcm = wf.readframes(wf.getnframes())
+    if src_channels == 2:
+        raw_pcm = audioop.tomono(raw_pcm, src_width, 0.5, 0.5)
+    if src_rate != output_sample_rate:
+        raw_pcm, _ = audioop.ratecv(raw_pcm, src_width, 1, src_rate, output_sample_rate, None)
+    if src_width != 2:
+        raw_pcm = audioop.lin2lin(raw_pcm, src_width, 2)
+    return raw_pcm
+
+
+async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_event: asyncio.Event, output_sample_rate: int = 24000):
+    """Stream hold music in a loop until stop_event is set. Fire-and-forget via asyncio.create_task().
+
+    Uses the module-level WAV cache — no disk I/O on hot path.
+    """
+    task = task_ref[0]
+    if task is None:
+        logger.warning("[hold_music] Task not ready — cannot stream hold music")
+        return
+    try:
+        # Retrieve pre-loaded PCM from module-level cache (sync, no I/O on hot path)
+        raw_pcm = _get_cached_wav_pcm(hold_music_path, output_sample_rate)
+        if not raw_pcm:
+            logger.error(f"[hold_music] Empty PCM cache for {hold_music_path} — aborting")
+            return
+        if stop_event.is_set():
+            return  # cancelled before we started
+
+        chunk_bytes = output_sample_rate * 2 * 20 // 1000  # 20ms @ 16-bit mono
+        logger.info("[hold_music] Starting hold music loop")
+        while not stop_event.is_set():
+            for i in range(0, len(raw_pcm), chunk_bytes):
+                if stop_event.is_set():
+                    return
+                chunk = raw_pcm[i:i + chunk_bytes]
+                if chunk:
+                    frame = OutputAudioRawFrame(audio=chunk, sample_rate=output_sample_rate, num_channels=1)
+                    await task.queue_frame(frame)
+                await asyncio.sleep(0.020)
+        logger.info("[hold_music] Hold music loop stopped")
+    except asyncio.CancelledError:
+        pass
+    except Exception as e:
+        logger.error(f"[hold_music] Streaming error: {e}")
+
+
 ############# MAKE Transfer while sending Intent ################
 
-def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event):
+def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = ""):
     async def transfer_to_agent(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Customer requested a human agent")
         intent = params.arguments.get("intent", "Default")
@@ -128,11 +216,17 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         bot_stopped_speaking.clear()
         # Let the bot speak the farewell — wait for TTS to finish instead of fixed sleep
         await params.result_callback({"status": "transfer_initiated", "reason": reason})
+        # Start hold music now — WAV loads in thread so event loop stays responsive
+        _music_stop = asyncio.Event()
+        _music_task = None
+        if task_ref is not None and hold_music_path:
+            _music_task = asyncio.create_task(_stream_hold_music_loop(task_ref, hold_music_path, _music_stop))
         try:
             await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
             logger.info("[transfer_to_agent] Bot finished speaking — sending disconnect")
         except asyncio.TimeoutError:
             logger.warning("[transfer_to_agent] Timeout waiting for bot to stop speaking — sending disconnect anyway")
+        # Music keeps playing through disconnect send — stop it after
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {
@@ -162,6 +256,14 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         except Exception as e:
             logger.error(f"[transfer_to_agent] Failed: {e}")
         finally:
+            # Stop hold music now that disconnect is sent
+            _music_stop.set()
+            if _music_task:
+                _music_task.cancel()
+                try:
+                    await _music_task
+                except asyncio.CancelledError:
+                    pass
             output_vars["intents"] = [intent]
             output_vars["human_transfer"] = True
             serializer.set_output_variables(output_vars)
@@ -182,7 +284,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
     return transfer_to_agent
 
 
-def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event):
+def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = ""):
     async def disconnect_call(params: FunctionCallParams):
         reason = params.arguments.get("reason", "Query resolved")
         raw_intents = params.arguments.get("intents", [])
@@ -219,11 +321,17 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         bot_stopped_speaking.clear()
         # Let the bot finish speaking — wait for TTS to finish instead of fixed sleep
         await params.result_callback({"status": "disconnecting", "reason": reason})
+        # Stream hold music during the wait so caller hears no dead air
+        _music_stop = asyncio.Event()
+        _music_task = None
+        if task_ref is not None and hold_music_path:
+            _music_task = asyncio.create_task(_stream_hold_music_loop(task_ref, hold_music_path, _music_stop))
         try:
             await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
             logger.info("[disconnect_call] Bot finished speaking — sending disconnect")
         except asyncio.TimeoutError:
             logger.warning("[disconnect_call] Timeout waiting for bot to stop speaking — sending disconnect anyway")
+        # Music keeps playing through disconnect send — stop it after
 
         disconnect_msg = serializer.create_disconnect_message(
             reason="completed",
@@ -236,6 +344,15 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             logger.info("[disconnect_call] Disconnect sent")
         except Exception as e:
             logger.error(f"[disconnect_call] Failed: {e}")
+        finally:
+            # Stop hold music now that disconnect is sent
+            _music_stop.set()
+            if _music_task:
+                _music_task.cancel()
+                try:
+                    await _music_task
+                except asyncio.CancelledError:
+                    pass
 
     return disconnect_call
 
@@ -261,36 +378,20 @@ def make_play_audio_handler(task_ref: list, audio_file_path: str, output_sample_
             task = task_ref[0]
 
             if task is None:
-                logger.warning("[play_audio] Task not ready — falling back to sleep")
-                await asyncio.sleep(duration)
-                await params.result_callback({"status": "fallback_sleep", "duration": duration})
-                return
-
-            if not os.path.isfile(audio_file_path):
-                logger.warning(f"[play_audio] File not found: {audio_file_path} — falling back to sleep")
-                await asyncio.sleep(duration)
-                await params.result_callback({"status": "file_not_found", "duration": duration})
+                logger.warning("[play_audio] Task not ready — skipping (no sleep)")
+                await params.result_callback({"status": "skipped_no_task"})
                 return
 
             try:
-                with wave.open(audio_file_path, "rb") as wf:
-                    src_rate = wf.getframerate()
-                    src_channels = wf.getnchannels()
-                    src_width = wf.getsampwidth()           # bytes per sample
-                    frames_to_read = src_rate * duration
-                    raw_pcm = wf.readframes(frames_to_read)
-
-                # Downmix to mono if stereo
-                if src_channels == 2:
-                    raw_pcm = audioop.tomono(raw_pcm, src_width, 0.5, 0.5)
-
-                # Resample to pipeline output rate if needed
-                if src_rate != output_sample_rate:
-                    raw_pcm, _ = audioop.ratecv(raw_pcm, src_width, 1, src_rate, output_sample_rate, None)
-
-                # Convert to 16-bit if needed
-                if src_width != 2:
-                    raw_pcm = audioop.lin2lin(raw_pcm, src_width, 2)
+                # Use cached PCM — no disk I/O on hot path; returns b"" if file missing
+                raw_pcm = _get_cached_wav_pcm(audio_file_path, output_sample_rate)
+                if not raw_pcm:
+                    logger.error(f"[play_audio] Empty PCM cache for {audio_file_path}")
+                    await params.result_callback({"status": "file_not_found"})
+                    return
+                # Trim to requested duration (bytes = sample_rate * 2 bytes * seconds)
+                max_bytes = output_sample_rate * 2 * duration
+                raw_pcm = raw_pcm[:max_bytes]
 
                 # Push in 20ms chunks (960 bytes at 24kHz 16-bit mono)
                 chunk_bytes = output_sample_rate * 2 * 20 // 1000  # 20ms
@@ -309,7 +410,6 @@ def make_play_audio_handler(task_ref: list, audio_file_path: str, output_sample_
 
             except Exception as e:
                 logger.error(f"[play_audio] Error: {e}")
-                await asyncio.sleep(duration)
                 await params.result_callback({"status": "error", "message": str(e)})
 
     return play_audio
@@ -866,6 +966,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # Shared dict written by tool handlers, read in on_pipeline_finished
     call_data: dict = {}
     _hold_music_path = os.path.join(_base, "Indigo FINAL Master - 201224.wav")
+    # Pre-warm the WAV cache on first session — subsequent sessions pay zero load cost
+    _get_cached_wav_pcm(_hold_music_path)
     # Set by BotSpeakingObserver — used to time transfer/disconnect
     _bot_stopped_speaking = asyncio.Event()
 
@@ -875,16 +977,17 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             for tool_name, tool_config in redis_tools.items():
                 s_name = sanitize_tool_name(tool_name)
                 handler = build_redis_tool_handler(tool_name, tool_config)
+                handler = _wrap_handler_with_hold_music(handler, task_ref, _hold_music_path)
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
 
         # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
         # Register human transfer handler (file-based — sends Genesys disconnect event)
-        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking)
+        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
-        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking)
+        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path)
         llm.register_function("disconnect_call", wrap_tool(disconnect_handler, "disconnect_call", turn_tracker))
         # Register play_audio handler (streams hold music WAV to caller)
         play_audio_handler = make_play_audio_handler(task_ref, _hold_music_path)

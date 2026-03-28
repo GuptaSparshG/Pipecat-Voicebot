@@ -323,7 +323,7 @@ def _build_azure_voicelive(
             enable_input_transcription=True,
             transcription_model="gpt-4o-transcribe", #### azure-speech , whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize, azure-fast-transcription, azure-speech, mai-transcribe-1
             transcription_language="en-IN,hi-IN",  
-            transcription_prompt="The speaker will use codes like B-4-W-B-S-R or similar. Transcribe alphanumeric strings with hyphens. Do not ignore them as noise. Make sure for alphanumeric use English language only for transcription even user speak in Hindi",
+            transcription_prompt="The speaker may say a 6-character IndiGo PNR code made of letters A-Z and digits 0-9, spoken as individual letters (e.g. D L D V 9 A) or using NATO phonetic alphabet words (e.g. Delta Lima Delta Victor 9 Alpha). Transcribe each character or NATO word exactly and preserve the sequence. Important: the letters V (Victor, 'vee') and B (Bravo, 'bee') sound very similar on phone audio — transcribe carefully based on what is said. Digits are spoken one at a time (e.g. '1 1' not 'eleven'). Common NATO words: Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Use English for all alphanumeric content even when the speaker uses Hindi for other words.",
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
             input_audio_sampling_rate=16000,        # ← ADD — native 16kHz for Genesys

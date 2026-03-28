@@ -321,20 +321,20 @@ def _build_azure_voicelive(
             turn_detection_type="azure_semantic_vad_multilingual",
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
-            transcription_model="gpt-4o-transcribe", #### azure-speech , whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize, azure-fast-transcription, azure-speech, mai-transcribe-1
+            transcription_model="azure-speech", #### azure-speech , whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize, azure-fast-transcription, azure-speech, mai-transcribe-1
             transcription_language="en-IN,hi-IN",  
             transcription_prompt="The speaker may say a 6-character IndiGo PNR code made of letters A-Z and digits 0-9, spoken as individual letters (e.g. D L D V 9 A) or using NATO phonetic alphabet words (e.g. Delta Lima Delta Victor 9 Alpha). Transcribe each character or NATO word exactly and preserve the sequence. Important: the letters V (Victor, 'vee') and B (Bravo, 'bee') sound very similar on phone audio — transcribe carefully based on what is said. Digits are spoken one at a time (e.g. '1 1' not 'eleven'). Common NATO words: Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Use English for all alphanumeric content even when the speaker uses Hindi for other words.",
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
             input_audio_sampling_rate=16000,        # ← ADD — native 16kHz for Genesys
             remove_filler_words=False,
-            eou_threshold="medium",  # was "low" — cut off mid-sentence PNR dictation; "medium" waits for natural pauses
-            eou_timeout=2,           # was 1s — give users 2s to complete thought before turn ends
+            eou_threshold="low",  # was "low" — cut off mid-sentence PNR dictation; "medium" waits for natural pauses
+            eou_timeout=1,           # was 1s — give users 2s to complete thought before turn ends
             vad=AzureVoiceLiveVADParams(
-                threshold=0.5,           # was 0.3 — triggered on background noise/echo; 0.5 requires real voice energy
-                prefix_padding_ms=600,
-                silence_duration_ms=700, # was 600 — slightly longer than eou_timeout to avoid race condition
-                speech_duration_ms=100,  # was 10ms — caught single noise bursts; 100ms requires sustained speech
+                threshold=0.3,           # was 0.3 — triggered on background noise/echo; 0.5 requires real voice energy
+                prefix_padding_ms=800,
+                silence_duration_ms=800, # was 600 — slightly longer than eou_timeout to avoid race condition
+                speech_duration_ms=10,  # was 10ms — caught single noise bursts; 100ms requires sustained speech
             ),
         ),
         start_audio_paused=False,  # let _create_initial_response auto-fire after session ready (or after reconnect)

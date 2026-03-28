@@ -2,6 +2,8 @@ import asyncio
 import json
 import logging
 import os
+import time
+from datetime import datetime
 from contextlib import asynccontextmanager
 from typing import Any, Dict
 
@@ -525,6 +527,11 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
 
     logger.info(f"[{session_id}] WebSocket connection attempt.")
     await websocket.accept()
+    wss_connect_time = time.monotonic()
+    print(f"\n{'='*60}", flush=True)
+    print(f"[WSS-CONNECT] {datetime.utcnow().isoformat()}Z", flush=True)
+    print(f"  phone={phone_number}  session={session_id}", flush=True)
+    print(f"{'='*60}\n", flush=True)
     logger.info(f"Genesys connected via /intelliconverse/tel - phone_number: {phone_number} and session_id: {session_id}")
 
     # Use a composite session ID for tracking
@@ -540,7 +547,7 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
 
     try:
         # [CHANGE] Pass track_id for broadcaster/Kafka. session_id untouched for logs.
-        await run_bot(websocket, phone_number=phone_number, session_id=session_id, organization_id=organization_id, email=email, track_id=track_id)
+        await run_bot(websocket, phone_number=phone_number, session_id=session_id, organization_id=organization_id, email=email, track_id=track_id, wss_connect_time=wss_connect_time)
     except Exception as e:
         logger.error(f"Exception in run_bot: {e}", exc_info=True)
     finally:

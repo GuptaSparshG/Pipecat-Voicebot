@@ -817,7 +817,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
 #     await runner.run(task)
 
 
-async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = ""):
+async def run_bot(websocket_client, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = "", wss_connect_time: float = 0):
     """For Genesys AudioHook
 
     Args:
@@ -1023,6 +1023,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         idle_timeout_frames=(),### For Nudge Detection Change
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
+    _hold_music_done = asyncio.Event()  # set after 10s opening hold music finishes
     ##### For Explicit Human Call transfer
     await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm})
 
@@ -1256,6 +1257,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         # so _run_llm_when_session_ready is never set. Trigger the greeting explicitly once
         # the Azure session is ready.
         async def _trigger_greeting_when_ready():
+            await _hold_music_done.wait()  # wait for 10s opening hold music to finish
             for _ in range(200):  # poll up to 10s
                 if llm._session_ready:
                     await llm.trigger_response()
@@ -1477,6 +1479,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                     _nudge_count = 0
                     _last_user_speech = time.monotonic()
                     logger.info("[transcript] Greeting spoken — nudge monitoring starts now")
+                    elapsed = time.monotonic() - wss_connect_time
+                    print(f"\n{'='*60}", flush=True)
+                    print(f"[FIRST-TURN]  {datetime.utcnow().isoformat()}Z", flush=True)
+                    print(f"  session={session_id}  time_since_wss_connect={elapsed:.3f}s", flush=True)
+                    print(f"{'='*60}\n", flush=True)
                 turn_tracker.record_assistant_response(msg.content)
                 await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
                 await kafka_producer.publish(broadcast_id, "assistant", msg.content)
@@ -1490,6 +1497,22 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             broadcast_id, "stream_started", input_sample_rate=8000
         )
         # LLMRunFrame is queued in on_open after participant data is available
+
+        async def _play_opening_hold_music():
+            stop = asyncio.Event()
+            music_task = asyncio.create_task(
+                _stream_hold_music_loop(task_ref, _hold_music_path, stop)
+            )
+            await asyncio.sleep(10)
+            stop.set()
+            music_task.cancel()
+            try:
+                await music_task
+            except asyncio.CancelledError:
+                pass
+            _hold_music_done.set()
+
+        asyncio.create_task(_play_opening_hold_music())
 
     _cleanup_ran = False
 

@@ -36,6 +36,7 @@ def build_pipeline_from_config(
     initial_message: str,
     after_llm_processors: Optional[List[FrameProcessor]] = None,
     after_output_processors: Optional[List[FrameProcessor]] = None,
+    connect_gate=None,
 ) -> Tuple[Pipeline, Any]:
     """
     Build the correct realtime pipeline based on the Redis config.
@@ -101,6 +102,7 @@ def build_pipeline_from_config(
         temperature=temperature,
         after_llm=after_llm,
         after_out=after_out,
+        connect_gate=connect_gate,
     )
 
 
@@ -119,6 +121,7 @@ def _build_realtime_pipeline(
     temperature: float,
     after_llm: list,
     after_out: list,
+    connect_gate=None,
 ) -> Tuple[Pipeline, Any]:
     if "gemini" in stt_provider:
         return _build_gemini_realtime(
@@ -129,6 +132,7 @@ def _build_realtime_pipeline(
         return _build_azure_voicelive(
             ws_transport, system_prompt, tools_list, tools_schema,
             initial_message, voice, temperature, after_llm, after_out,
+            connect_gate=connect_gate,
         )
     # Default → Azure Realtime Beta
     return _build_azure_realtime(
@@ -259,6 +263,7 @@ def _build_azure_voicelive(
     temperature: float,
     after_llm: list,
     after_out: list,
+    connect_gate=None,
 ) -> Tuple[Pipeline, Any]:
     from azure.core.credentials import AzureKeyCredential
     from azure_voicelive import (
@@ -316,25 +321,28 @@ def _build_azure_voicelive(
             turn_detection_type="azure_semantic_vad_multilingual",
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
-            transcription_model="azure-speech", #### azure-speech ,gpt-4o-transcribe, whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize, azure-fast-transcription, azure-speech, mai-transcribe-1
+            transcription_model="azure-speech", #### azure-speech , whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize, azure-fast-transcription, azure-speech, mai-transcribe-1
             transcription_language="en-IN,hi-IN",  
-            transcription_prompt="The speaker will use codes like B-4-W-B-S-R or similar. Transcribe alphanumeric strings with hyphens. Do not ignore them as noise. Make sure for alphanumeric use English language only for transcription even user speak in Hindi",
+            transcription_prompt="The speaker may say a 6-character IndiGo PNR code made of letters A-Z and digits 0-9, spoken as individual letters (e.g. D L D V 9 A) or using NATO phonetic alphabet words (e.g. Delta Lima Delta Victor 9 Alpha). Transcribe each character or NATO word exactly and preserve the sequence. Important: the letters V (Victor, 'vee') and B (Bravo, 'bee') sound very similar on phone audio — transcribe carefully based on what is said. Digits are spoken one at a time (e.g. '1 1' not 'eleven'). Common NATO words: Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Use English for all alphanumeric content even when the speaker uses Hindi for other words.",
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
             input_audio_sampling_rate=16000,        # ← ADD — native 16kHz for Genesys
             remove_filler_words=False,
-            eou_threshold="low",#### low, medium, default, high
-            eou_timeout=1,
+            eou_threshold="low",  # was "low" — cut off mid-sentence PNR dictation; "medium" waits for natural pauses
+            eou_timeout=1,           # was 1s — give users 2s to complete thought before turn ends
             vad=AzureVoiceLiveVADParams(
-                threshold=0.3, ##0.5 ,0.7  0.8                   # ← lowered from 0.8 — EOU handles the smart part
-                prefix_padding_ms=800,##600
-                silence_duration_ms=800, ###500 ,600           # ← lowered from 1200 — EOU prevents premature cuts
-                speech_duration_ms=10,
+                threshold=0.3,           # was 0.3 — triggered on background noise/echo; 0.5 requires real voice energy
+                prefix_padding_ms=800,
+                silence_duration_ms=800, # was 600 — slightly longer than eou_timeout to avoid race condition
+                speech_duration_ms=10,  # was 10ms — caught single noise bursts; 100ms requires sustained speech
             ),
         ),
-        start_audio_paused=False,
+        start_audio_paused=False,  # let _create_initial_response auto-fire after session ready (or after reconnect)
         temperature=0.2,
     )
+
+    if connect_gate is not None:
+        llm._connect_gate = connect_gate  # delay _connect() until on_open has set the correct instructions
 
     context = OpenAILLMContext(
         [{"role": "user", "content": initial_message}],

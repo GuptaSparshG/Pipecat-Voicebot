@@ -2,6 +2,8 @@ import asyncio
 import json
 import logging
 import os
+import time
+from datetime import datetime
 from contextlib import asynccontextmanager
 from typing import Any, Dict
 
@@ -14,7 +16,6 @@ from prometheus_client import Gauge, Counter, Histogram, generate_latest, CONTEN
 
 # from bot_fast_api import run_bot, run_bot_rtvi, run_bot_twilio
 from bot_fast_api import run_bot, run_bot_rtvi  # run_bot_twilio disabled (Twilio not in use)
-from pipecat_config import pre_fetch_caller_data
 
 from session_registry import session_registry
 
@@ -28,21 +29,6 @@ from transcription_broadcaster import broadcaster
 # ──────────────────────────────────────────────────────────────
 from transcription_kafka_producer import kafka_producer
 
-########################################################################
-# ──────────────────────────────────────────────────────────────
-# ─── OpenTelemetry ───
-# ──────────────────────────────────────────────────────────────
-from opentelemetry import trace
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk.resources import Resource
-from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
-from opentelemetry._logs import set_logger_provider
-from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
-from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
-
 load_dotenv(override=True)
 logger = logging.getLogger(__name__)
 
@@ -50,42 +36,6 @@ HOST = os.getenv("SERVER_HOST", "0.0.0.0")
 PORT = int(os.getenv("SERVER_PORT", "7860"))
 POD_NAME = os.getenv("POD_NAME", "unknown")
 MAX_CONCURRENT_BOTS = int(os.getenv("MAX_CONCURRENT_BOTS", "10"))
-
-
-
-# ─── OpenTelemetry Setup ───
-tracer = trace.get_tracer(__name__)  # no-op tracer by default
-
-if os.getenv("OTEL_SDK_DISABLED", "false").lower() != "true":
-    _otel_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
-    _otel_resource = Resource.create({
-        "service.name": os.getenv("OTEL_SERVICE_NAME", "agent-indigo"),
-        "service.version": os.getenv("OTEL_SERVICE_VERSION", "1.0.0"),
-        "deployment.environment": os.getenv("DEPLOYMENT_ENV", "uat"),
-        "namespace.name": os.getenv("K8S_NAMESPACE", "default"),
-        "host.name": os.getenv("HOSTNAME", "localhost"),
-    })
-    # Traces
-    _tracer_provider = TracerProvider(resource=_otel_resource)
-
-    # _tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=_otel_endpoint)))
-    _tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{_otel_endpoint}/v1/traces")))
-
-    trace.set_tracer_provider(_tracer_provider)
-    tracer = trace.get_tracer(__name__)
-    # Logs
-    _logger_provider = LoggerProvider(resource=_otel_resource)
-    # _logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(endpoint=_otel_endpoint)))
-
-    _logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(endpoint=f"{_otel_endpoint}/v1/logs")))
-    set_logger_provider(_logger_provider)
-    logging.getLogger().addHandler(LoggingHandler(logger_provider=_logger_provider))
-   
-    print(f"[OTel] OpenTelemetry enabled — exporting to {_otel_endpoint}")   # ← this line
-else:
-    print("[OTel] OpenTelemetry disabled (OTEL_SDK_DISABLED=true)")          # ← and this line
-
-###############################################################
 
 
 # ─── Metrics ───
@@ -180,11 +130,6 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
-
-##########################################
-# ─── OpenTelemetry: Instrument FastAPI app ───
-FastAPIInstrumentor.instrument_app(app)
-##########################################
 
 app.add_middleware(
     CORSMiddleware,
@@ -525,10 +470,13 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
 
     logger.info(f"[{session_id}] WebSocket connection attempt.")
     await websocket.accept()
+    wss_connect_time = time.monotonic()
+    print(f"\n{'='*60}", flush=True)
+    print(f"[WSS-CONNECT] {datetime.utcnow().isoformat()}Z", flush=True)
+    print(f"  phone={phone_number}  session={session_id}", flush=True)
+    print(f"{'='*60}\n", flush=True)
     logger.info(f"Genesys connected via /intelliconverse/tel - phone_number: {phone_number} and session_id: {session_id}")
 
-    # Start pre-fetch immediately after accept — runs during pipeline setup in run_bot
-    prefetch_task = asyncio.create_task(pre_fetch_caller_data(phone_number))
     # Use a composite session ID for tracking
     track_id = f"{POD_NAME}:genesys_audiohook:{session_id}"
     await tracker.add(track_id, "genesys_audiohook", phone_number)
@@ -539,10 +487,10 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
         "type": "genesys_audiohook",
         "identifier": phone_number,
     })
-    
+
     try:
         # [CHANGE] Pass track_id for broadcaster/Kafka. session_id untouched for logs.
-        await run_bot(websocket, phone_number=phone_number, session_id=session_id, organization_id=organization_id, email=email, track_id=track_id, prefetch_task=prefetch_task)
+        await run_bot(websocket, phone_number=phone_number, session_id=session_id, organization_id=organization_id, email=email, track_id=track_id, wss_connect_time=wss_connect_time)
     except Exception as e:
         logger.error(f"Exception in run_bot: {e}", exc_info=True)
     finally:

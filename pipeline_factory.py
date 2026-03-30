@@ -18,9 +18,37 @@ from typing import Any, Dict, List, Optional, Tuple
 from loguru import logger
 
 from pipecat.adapters.schemas.tools_schema import ToolsSchema
+from pipecat.frames.frames import InputAudioRawFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.processors.aggregators.openai_llm_context import OpenAILLMContext
-from pipecat.processors.frame_processor import FrameProcessor
+from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
+
+
+class AudioInputGate(FrameProcessor):
+    """Gate that blocks InputAudioRawFrame from reaching the LLM until explicitly opened.
+
+    Sits between ws_transport.input() and ctx.user() in the pipeline.
+    audio_in_enabled stays True on the transport so Azure VoiceLive session initialises
+    normally — frames are dropped here, after the transport queue is created.
+    """
+
+    def __init__(self):
+        super().__init__()
+        self._open = False
+
+    def open(self):
+        self._open = True
+        logger.info("[AudioInputGate] opened — user audio now reaches LLM")
+
+    def close(self):
+        self._open = False
+        logger.info("[AudioInputGate] closed — user audio blocked from LLM")
+
+    async def process_frame(self, frame, direction: FrameDirection):
+        await super().process_frame(frame, direction)
+        if isinstance(frame, InputAudioRawFrame) and not self._open:
+            return  # drop silently
+        await self.push_frame(frame, direction)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # PUBLIC ENTRY POINT
@@ -37,6 +65,7 @@ def build_pipeline_from_config(
     after_llm_processors: Optional[List[FrameProcessor]] = None,
     after_output_processors: Optional[List[FrameProcessor]] = None,
     connect_gate=None,
+    audio_gate: Optional["AudioInputGate"] = None,
 ) -> Tuple[Pipeline, Any]:
     """
     Build the correct realtime pipeline based on the Redis config.
@@ -103,6 +132,7 @@ def build_pipeline_from_config(
         after_llm=after_llm,
         after_out=after_out,
         connect_gate=connect_gate,
+        audio_gate=audio_gate,
     )
 
 
@@ -122,6 +152,7 @@ def _build_realtime_pipeline(
     after_llm: list,
     after_out: list,
     connect_gate=None,
+    audio_gate=None,
 ) -> Tuple[Pipeline, Any]:
     if "gemini" in stt_provider:
         return _build_gemini_realtime(
@@ -133,6 +164,7 @@ def _build_realtime_pipeline(
             ws_transport, system_prompt, tools_list, tools_schema,
             initial_message, voice, temperature, after_llm, after_out,
             connect_gate=connect_gate,
+            audio_gate=audio_gate,
         )
     # Default → Azure Realtime Beta
     return _build_azure_realtime(
@@ -264,6 +296,7 @@ def _build_azure_voicelive(
     after_llm: list,
     after_out: list,
     connect_gate=None,
+    audio_gate=None,
 ) -> Tuple[Pipeline, Any]:
     from azure.core.credentials import AzureKeyCredential
     from azure_voicelive import (
@@ -350,8 +383,12 @@ def _build_azure_voicelive(
     )
     ctx = llm.create_context_aggregator(context)
 
+    audio_input_nodes = [ws_transport.input()]
+    if audio_gate is not None:
+        audio_input_nodes.append(audio_gate)  # gate sits before ctx.user() — blocks user audio from reaching LLM
+
     pipeline = Pipeline(
-        [ws_transport.input(), ctx.user(), llm]
+        audio_input_nodes + [ctx.user(), llm]
         + after_llm
         + [ws_transport.output()]
         + after_out

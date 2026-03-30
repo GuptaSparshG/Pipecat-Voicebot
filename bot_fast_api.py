@@ -18,7 +18,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, BotStoppedSpeakingFrame, MixerEnableFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, BotStartedSpeakingFrame, BotStoppedSpeakingFrame, MixerEnableFrame
 from pipecat.audio.mixers.soundfile_mixer import SoundfileMixer
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
@@ -104,15 +104,29 @@ IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "60"))
 
 
 class BotSpeakingObserver(BaseObserver):
-    """Sets bot_stopped_event when BotStoppedSpeakingFrame passes through (used by transfer/disconnect)."""
+    """Sets bot_stopped_event when BotStoppedSpeakingFrame passes through (used by transfer/disconnect).
+    Also opens audio_gate on the FIRST BotStartedSpeakingFrame (greeting has started — user can speak).
+    """
 
-    def __init__(self, bot_stopped_event: asyncio.Event):
+    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None):
         super().__init__()
         self._stopped = bot_stopped_event
+        self._audio_gate = audio_gate
+        self._gate_opened = False  # latch — opens only once (greeting turn)
 
     async def on_push_frame(self, src, dst, frame, direction, timestamp):
-        if isinstance(frame, BotStoppedSpeakingFrame):
+        if isinstance(frame, BotStartedSpeakingFrame):
+            if self._audio_gate and not self._gate_opened:
+                self._gate_opened = True
+                asyncio.create_task(self._open_gate_after_delay(4))
+        elif isinstance(frame, BotStoppedSpeakingFrame):
             self._stopped.set()
+
+    async def _open_gate_after_delay(self, seconds: int):
+        await asyncio.sleep(seconds)
+        if self._audio_gate:
+            self._audio_gate.open()
+            logger.info(f"[BotSpeakingObserver] Gate opened after {seconds}s delay")
 
 
 def _wrap_handler_with_mixer(handler, task_ref: list):
@@ -1036,7 +1050,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
     # ──────────────────────────────────────────────────────────────
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
-    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking)
+    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking, audio_gate=audio_gate)
 ########### Added for the nudge detection for Silence monitoring ###########
     _nudge_count = 0
     _last_user_speech = time.monotonic()
@@ -1504,10 +1518,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 _last_user_speech = time.monotonic() ##### Added this for the Queue response issue on tool call ######
                 if not _greeting_spoken:
                     _greeting_spoken = True
-                    audio_gate.open()  # unblock user audio now that greeting has started
+                    # Gate already opened by BotSpeakingObserver on BotStartedSpeakingFrame
+                    # (the moment greeting audio started, not after transcript arrives)
                     _nudge_count = 0
                     _last_user_speech = time.monotonic()
-                    logger.info("[transcript] Greeting spoken — user audio unmuted, nudge monitoring starts now")
+                    logger.info("[transcript] Greeting transcript received — nudge monitoring starts now")
                     elapsed = time.monotonic() - wss_connect_time
                     print(f"\n{'='*60}", flush=True)
                     print(f"[FIRST-TURN]  {datetime.utcnow().isoformat()}Z", flush=True)

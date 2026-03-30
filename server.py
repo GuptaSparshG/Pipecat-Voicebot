@@ -4,6 +4,8 @@ import logging
 import os
 import time
 from datetime import datetime
+
+import psutil
 from contextlib import asynccontextmanager
 from typing import Any, Dict
 
@@ -142,14 +144,19 @@ app.add_middleware(
 
 @app.get("/health")
 async def health_check() -> Dict[str, Any]:
+    proc = psutil.Process()
+    mem_rss_mb = round(proc.memory_info().rss / 1024 / 1024, 1)
+    asyncio_tasks = len(asyncio.all_tasks())
     return {
-        "status": "healthy", 
-        "host": HOST, 
+        "status": "healthy",
+        "host": HOST,
         "port": PORT,
         "pod": POD_NAME,
         "active_sessions": tracker.count,
         "max_sessions": MAX_CONCURRENT_BOTS,
         "at_capacity": tracker.at_capacity,
+        "memory_rss_mb": mem_rss_mb,
+        "asyncio_tasks": asyncio_tasks,
     }
 
 @app.get("/metrics")
@@ -495,6 +502,7 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
         logger.error(f"Exception in run_bot: {e}", exc_info=True)
     finally:
         await tracker.remove(track_id)
+        await session_registry.unregister(session_id)  # guard: covers crash before on_client_disconnected fires
         logger.info(f"Genesys audiohook session ended: {track_id}. Active: {tracker.count}/{MAX_CONCURRENT_BOTS}")
 
 

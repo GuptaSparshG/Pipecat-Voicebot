@@ -527,6 +527,7 @@ from routing_enums import INTENT_SKILL_MAP
 
 import httpx
 import redis as redis_lib
+from redis.connection import ConnectionPool
 from dotenv import load_dotenv
 from loguru import logger
 
@@ -802,6 +803,27 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
     return system_prompt, "", tools_as_redis_dict, full_config, voice
 
 
+_REDIS_POOL: Optional[ConnectionPool] = None
+_REDIS_POOL_KEY: tuple = ()
+
+
+def _get_redis_pool(host, port, password, ssl_kwargs: dict) -> ConnectionPool:
+    """Return a shared ConnectionPool; create once and reuse across sessions."""
+    global _REDIS_POOL, _REDIS_POOL_KEY
+    key = (host, port, bool(ssl_kwargs))
+    if _REDIS_POOL is None or _REDIS_POOL_KEY != key:
+        _REDIS_POOL = ConnectionPool(
+            host=host, port=port, password=password,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+            max_connections=20,
+            **ssl_kwargs,
+        )
+        _REDIS_POOL_KEY = key
+    return _REDIS_POOL
+
+
 def load_config_from_redis(email: str = os.getenv("REDIS_EMAIL_KEY", "unknown")) -> Tuple[Optional[str], Optional[str], Any, Dict[str, Any], Optional[str]]:
     """
     Load agent config from Redis or local files.
@@ -833,13 +855,8 @@ def load_config_from_redis(email: str = os.getenv("REDIS_EMAIL_KEY", "unknown"))
     ssl_kwargs = {"ssl": True, "ssl_ca_certs": certifi.where()} if use_ssl else {}
 
     try:
-        r = redis_lib.Redis(
-            host=HOST, port=PORT, password=PASSWORD,
-            decode_responses=True,
-            socket_connect_timeout=2,
-            socket_timeout=2,
-            **ssl_kwargs,
-        )
+        pool = _get_redis_pool(HOST, PORT, PASSWORD, ssl_kwargs)
+        r = redis_lib.Redis(connection_pool=pool)
         r.ping()
         logger.info("[pipecat_config] Connected to Redis")
 

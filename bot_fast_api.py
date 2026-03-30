@@ -1043,11 +1043,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
     _hold_music_done = asyncio.Event()  # set after 10s opening hold music finishes
+    _opening_music_task: Optional[asyncio.Task] = None
+    _greeting_task: Optional[asyncio.Task] = None
     ##### For Explicit Human Call transfer
     await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm})
 
     @genesys_serializer.event_handler("on_open")
     async def on_open(serializer, message):
+        nonlocal _greeting_task
         logger.info("[Genesys] Connection opened, extracting participant and input variables")
         participant = genesys_serializer.participant
         input_vars = genesys_serializer.input_variables
@@ -1271,7 +1274,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 await asyncio.sleep(0.05)
             logger.error("[on_open] Azure session never became ready after 10s — no greeting fired")
 
-        asyncio.create_task(_trigger_greeting_when_ready())
+        _greeting_task = asyncio.create_task(_trigger_greeting_when_ready())
         # update_instructions() above either:
         #   A) updated _system_instruction before _setup_session() ran → session initialises with correct prompt
         #   B) triggered _reconnect() (session was already ready) → reconnect uses correct prompt
@@ -1496,6 +1499,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     @ws_transport.event_handler("on_client_connected")
     async def on_client_connected(transport, client):
+        nonlocal _opening_music_task
         logger.info("Genesys client connected")
         await audio_buffer.start_recording()
         await kafka_producer.publish_audio_stream_event(
@@ -1509,7 +1513,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             await task.queue_frame(MixerEnableFrame(False))
             _hold_music_done.set()
 
-        asyncio.create_task(_play_opening_hold_music())
+        _opening_music_task = asyncio.create_task(_play_opening_hold_music())
 
     _cleanup_ran = False
 
@@ -1545,6 +1549,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info(f"Audio saved: {s3_path}")
         except Exception:
             logger.exception("Failed to finalize audio upload")
+        finally:
+            audio_uploader._audio_bytes = bytearray()  # release buffer immediately, don't wait for GC
 
         # Flush any buffered assistant text that hasn't been flushed yet
         # (happens when call drops while bot is still speaking — BotStoppedSpeakingFrame never fires)
@@ -1578,6 +1584,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     @ws_transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
         logger.info("Genesys client disconnected")
+        # Cancel opening music and greeting tasks if still running (abrupt disconnect)
+        for t in (_opening_music_task, _greeting_task):
+            if t and not t.done():
+                t.cancel()
+        _hold_music_done.set()  # unblock any waiter so tasks exit cleanly
         await session_registry.unregister(session_id)
         await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
         # Wait briefly so any in-flight STT frame (e.g. "thank you" just before hangup)

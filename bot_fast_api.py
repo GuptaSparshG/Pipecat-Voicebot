@@ -51,7 +51,7 @@ from pipecat_config import (
     pre_fetch_caller_data,
 )
 from routing_enums import INTENT_SKILL_MAP, resolve_disposition
-from pipeline_factory import build_pipeline_from_config
+from pipeline_factory import build_pipeline_from_config, AudioInputGate
 # from worker_helper import build_retrieve_booking_handler
 
 # ──────────────────────────────────────────────────────────────
@@ -983,6 +983,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # Gate delays Azure VoiceLive _connect() until on_open fires with the correct final_prompt.
     # This guarantees _setup_session() always runs AFTER update_instructions() — Path A always.
     llm_connect_gate = asyncio.Event()
+    # AudioInputGate blocks user audio from reaching the LLM until the first greeting is spoken.
+    audio_gate = AudioInputGate()
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -994,6 +996,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         after_llm_processors=[metrics_collector, transcript.user()],
         after_output_processors=[audio_streamer, audio_buffer, transcript.assistant()],
         connect_gate=llm_connect_gate,
+        audio_gate=audio_gate,
     )
 
     # Deferred task reference — allows play_audio handler to queue frames after task is created
@@ -1501,6 +1504,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 _last_user_speech = time.monotonic() ##### Added this for the Queue response issue on tool call ######
                 if not _greeting_spoken:
                     _greeting_spoken = True
+                    audio_gate.open()  # unblock user audio now that greeting has started
                     _nudge_count = 0
                     _last_user_speech = time.monotonic()
                     logger.info("[transcript] Greeting spoken — user audio unmuted, nudge monitoring starts now")

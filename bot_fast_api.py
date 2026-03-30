@@ -130,6 +130,31 @@ def _wrap_handler_with_mixer(handler, task_ref: list):
     return wrapper
 
 
+def _wrap_whatsapp_with_mute(handler, transport_ref: list):
+    """Wrap send_whatsapp_message: mute user audio for 10s from tool entry.
+
+    Blocks voice input to the LLM for 10 seconds so only inject_message_by_phone
+    (WhatsApp reply webhook) can feed context during the waiting window.
+    inject_message_by_phone goes through LLM directly and is unaffected by this mute.
+    """
+    async def wrapper(params: FunctionCallParams):
+        transport = transport_ref[0]
+        if transport:
+            transport.input()._params.audio_in_enabled = False
+            logger.info("[WhatsApp] User audio muted — waiting for WhatsApp reply (10s window)")
+
+        async def _unmute_after_10s():
+            await asyncio.sleep(10)
+            if transport_ref[0]:
+                transport_ref[0].input()._params.audio_in_enabled = True
+                logger.info("[WhatsApp] 10s window elapsed — user audio unmuted")
+
+        asyncio.create_task(_unmute_after_10s())
+        await handler(params)
+
+    return wrapper
+
+
 def _load_wav_pcm(hold_music_path: str, output_sample_rate: int) -> bytes:
     """Load and process WAV to raw 16-bit mono PCM. Runs in a thread executor."""
     with wave.open(hold_music_path, "rb") as wf:
@@ -996,7 +1021,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             for tool_name, tool_config in redis_tools.items():
                 s_name = sanitize_tool_name(tool_name)
                 handler = build_redis_tool_handler(tool_name, tool_config)
-                handler = _wrap_handler_with_mixer(handler, task_ref)
+                if s_name == "send_whatsapp_message":
+                    handler = _wrap_whatsapp_with_mute(handler, transport_ref)
+                else:
+                    handler = _wrap_handler_with_mixer(handler, task_ref)
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
@@ -1042,6 +1070,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         idle_timeout_frames=(),### For Nudge Detection Change
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
+    transport_ref = [ws_transport]  # shared ref for _wrap_whatsapp_with_mute
     # _hold_music_done = asyncio.Event()  # commented — hold music replaced by audio_in mute
     _opening_music_task: Optional[asyncio.Task] = None
     _greeting_task: Optional[asyncio.Task] = None

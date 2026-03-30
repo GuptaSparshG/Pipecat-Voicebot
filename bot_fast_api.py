@@ -942,7 +942,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     ws_transport = FastAPIWebsocketTransport(
         websocket=websocket_client,
         params=FastAPIWebsocketParams(
-            audio_in_enabled=True,
+            audio_in_enabled=False,  # muted until LLM speaks its greeting — see on_transcript_update
             audio_out_enabled=True,
             audio_out_sample_rate=24000,
             add_wav_header=False,
@@ -1042,7 +1042,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         idle_timeout_frames=(),### For Nudge Detection Change
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
-    _hold_music_done = asyncio.Event()  # set after 10s opening hold music finishes
+    # _hold_music_done = asyncio.Event()  # commented — hold music replaced by audio_in mute
     _opening_music_task: Optional[asyncio.Task] = None
     _greeting_task: Optional[asyncio.Task] = None
     ##### For Explicit Human Call transfer
@@ -1265,7 +1265,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         # so _run_llm_when_session_ready is never set. Trigger the greeting explicitly once
         # the Azure session is ready.
         async def _trigger_greeting_when_ready():
-            await _hold_music_done.wait()  # wait for 10s opening hold music to finish
+            # await _hold_music_done.wait()  # commented — no hold music, fire greeting as soon as LLM is ready
             for _ in range(200):  # poll up to 10s
                 if llm._session_ready:
                     await llm.trigger_response()
@@ -1484,9 +1484,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 _last_user_speech = time.monotonic() ##### Added this for the Queue response issue on tool call ######
                 if not _greeting_spoken:
                     _greeting_spoken = True
+                    ws_transport.input()._params.audio_in_enabled = True  # unmute user now that greeting has started
                     _nudge_count = 0
                     _last_user_speech = time.monotonic()
-                    logger.info("[transcript] Greeting spoken — nudge monitoring starts now")
+                    logger.info("[transcript] Greeting spoken — user audio unmuted, nudge monitoring starts now")
                     elapsed = time.monotonic() - wss_connect_time
                     print(f"\n{'='*60}", flush=True)
                     print(f"[FIRST-TURN]  {datetime.utcnow().isoformat()}Z", flush=True)
@@ -1507,13 +1508,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         )
         # LLMRunFrame is queued in on_open after participant data is available
 
-        async def _play_opening_hold_music():
-            await task.queue_frame(MixerEnableFrame(True))
-            await asyncio.sleep(10)
-            await task.queue_frame(MixerEnableFrame(False))
-            _hold_music_done.set()
-
-        _opening_music_task = asyncio.create_task(_play_opening_hold_music())
+        # Hold music commented — replaced by audio_in mute (audio_in_enabled=False until greeting fires).
+        # User hears silence; LLM cannot hear user until on_transcript_update unmutes after greeting.
+        # async def _play_opening_hold_music():
+        #     await task.queue_frame(MixerEnableFrame(True))
+        #     await asyncio.sleep(10)
+        #     await task.queue_frame(MixerEnableFrame(False))
+        #     _hold_music_done.set()
+        # _opening_music_task = asyncio.create_task(_play_opening_hold_music())
 
     _cleanup_ran = False
 
@@ -1584,11 +1586,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     @ws_transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
         logger.info("Genesys client disconnected")
-        # Cancel opening music and greeting tasks if still running (abrupt disconnect)
-        for t in (_opening_music_task, _greeting_task):
-            if t and not t.done():
-                t.cancel()
-        _hold_music_done.set()  # unblock any waiter so tasks exit cleanly
+        # Cancel greeting task if still running (abrupt disconnect before LLM became ready)
+        if _greeting_task and not _greeting_task.done():
+            _greeting_task.cancel()
+        # _opening_music_task cancel commented — hold music removed
         await session_registry.unregister(session_id)
         await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
         # Wait briefly so any in-flight STT frame (e.g. "thank you" just before hangup)

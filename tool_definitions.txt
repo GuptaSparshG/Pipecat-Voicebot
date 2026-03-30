@@ -122,13 +122,14 @@
     },    
     "send_whatsapp_message": {
         "description": "Send a WhatsApp message to the caller",
-        "url": "https://prod.iwhats6e.aionos.ai/api/sfmc/messages",
+        "url": "/api/tool-service/tool/sfmc/send-message",
         "method": "POST",
+        "send_as": "query_params",
         "headers": {
             "Content-Type": "application/json"
         },
-        "body_map": {
-            "to": "to"
+        "params_map": {
+            "mobile": "mobile"
         }
     }
 }

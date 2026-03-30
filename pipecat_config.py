@@ -557,11 +557,13 @@ def _strip_country_code(phone: str) -> str:
     phone = phone.replace("+", "")
     return phone[2:] if phone.startswith("91") else phone
 
-PAYLOAD_TRANSFORMERS = {
-    "send_whatsapp_message": lambda args: {
-        "to": args.get("to", "").replace("+", ""),
-    },
-}
+# PAYLOAD_TRANSFORMERS = {
+#     "send_whatsapp_message": lambda args: {
+#         "to": args.get("to", "").replace("+", ""),
+#     },
+# }
+
+PAYLOAD_TRANSFORMERS = {}
 
 # SFMC_CONTACT_KEY=vai-7626884738
 # SFMC_DEFINITION_KEY=WA_Msg_IndiGo_Test
@@ -1120,7 +1122,8 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
             logger.info(f"[tool:{sanitized_name}] sending to {base_url} payload: {json.dumps(payload)}")
 
             if sanitized_name == "send_whatsapp_message":
-                _wa_number = args.get("to", "unknown")
+                # _wa_number = args.get("to", "unknown") #### New schema Change
+                _wa_number = args.get("mobile", "unknown")
                 _wa_time = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
                 logger.info(f"[WhatsApp] WhatsApp is being sent for number {_wa_number} at {_wa_time}")
             async with httpx.AsyncClient() as client:

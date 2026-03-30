@@ -33,5 +33,8 @@ IndiGo Baggage Policy.docx
 debug.*.log
 accuracy.md
 restructure.md
+ISSUES_AND_SOLUTIONS.md
+hold_music_robustness_review.md
 
 indigo/
+prompts/

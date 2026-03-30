@@ -1,4 +1,4 @@
-# Role and Objective
+# Module Purpose
 
 This module handles flight status and terminal information requests when the customer does not have a PNR. Only activate this module when explicitly routed here from Flow Routing — that is, after the customer has been asked "Do you have a PNR?" and has responded NO. Do not enter this flow based on intent alone.
 

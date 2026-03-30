@@ -1037,6 +1037,10 @@ async def pre_fetch_caller_data(caller_number: str) -> Tuple[dict, dict]:
             try:
                 loyalty_data = loyalty_resp.json()
                 loyalty_user = (loyalty_data.get("value") or [{}])[0]
+                logger.info("-------------------------------- START loyalty_data & loyalty_user --------------------------------")
+                logger.info(f"loyalty_data: {json.dumps(loyalty_data, indent=2)}")
+                logger.info(f"loyalty_user: {json.dumps(loyalty_user, indent=2)}")
+                logger.info("-------------------------------- END loyalty_data & loyalty_user --------------------------------")
                 logger.info(f"[pre_fetch] loyalty_lookup OK: givenName={loyalty_user.get('givenName', '(none)')!r}")
             except Exception as e:
                 logger.warning(f"[pre_fetch] loyalty_lookup parse error: {e} | status={loyalty_resp.status_code} | raw_body={loyalty_resp.text!r}")
@@ -1104,20 +1108,17 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
                 logger.info(f"[WhatsApp] WhatsApp is being sent for number {_wa_number} at {_wa_time}")
             async with httpx.AsyncClient() as client:
                 if http_method == "get":
-                    response = await client.get(base_url, headers=headers, params=payload, timeout=100)
+                    response = await client.get(base_url, headers=headers, params=payload, timeout=10)   # lookups must be fast
                 elif http_method == "patch":
                     response = await client.patch(base_url, headers=headers, json=payload, timeout=10)
                 elif http_method == "delete":
                     response = await client.delete(base_url, headers=headers, json=payload, timeout=10)
-                # else:  # post (default)
-                #     response = await client.post(base_url, headers=headers, json=payload, timeout=100)
-
-                else:  # post (default)
+                else:  # post (default) — writes/complex queries get slightly more time
                     send_as = tool_config.get("api", {}).get("send_as", "") or tool_config.get("send_as", "")
                     if send_as == "query_params":
-                        response = await client.post(base_url, headers=headers, params=payload, timeout=100)
+                        response = await client.post(base_url, headers=headers, params=payload, timeout=15)
                     else:
-                        response = await client.post(base_url, headers=headers, json=payload, timeout=100)
+                        response = await client.post(base_url, headers=headers, json=payload, timeout=15)
 
                 try:
                     data = response.json()

@@ -1,4 +1,14 @@
 # pipecat-websocket-bot
+> nudge review line 1231
+## Top issues
+
+1. Language switching - greeting -> english/hindi (high)
+2. Filler music - tool call it take time
+3. Whatsapp tool call not get triggered (high)
+4. Last name phonetic authentication
+5. Blue chip - I am transfering, 20 sec. Normal is working fine (high)
+6. PNR identification
+7. Intent identification
 
 ## Run Locally
 
@@ -27,6 +37,10 @@ iata_codes.txt (routing_check_prompt.md hard coded - line 15)
 
 ### Test Data
 
+Prompt enruchment : bot_fast_api.py
+run_bot
+on_open
+
 Blue chip : Pankaj 9818418298 (line 832)
 
 Vip : VIP_CIP = true (line 885)
@@ -48,12 +62,36 @@ sub_case_a : Phone needed!!!
 sub_case_b : Gaurav 7719422457
 sub_case_c : Rajan 97177443932
 
+PNR identification
+
+## Intents
+ERM - intent identification
+VIP - speak and transfer
+Flight_Disruption - Yes (call transfer) - No main flow
+Overage - Call volume (NOT POSSIBLE)
+Bluechip - Identified at source (API), In case you want to transfer about blue chip account - transfer, No - normal flow
+sub_case_a (0 pnr) : Phone needed!!!
+sub_case_b (multiple PNR): Gaurav 7719422457
+sub_case_c : Rajan 97177443932
 ## Important code files
 
 1. Pipline and llm config - pipeline_factory.py line 305-350
 2. Tools - tools_schema.txt loaded in pipecat_config.py - line 581
 
-### Development Mode
+## Code flow
+
+### System Prompt loading
+
+1. bot_fast_api.py - run_bot (line 676) > load_config_from_redis (line 701) 
+2. pipecat_config.py - load_config_from_redis (line 788) > _load_file_config (line 805) > system_prompt.md load (line 670)
+3. 
+
+### Tool definition loading
+
+1. bot_fast_api.py - run_bot (line 676) > load_config_from_redis (line 701) 
+2. pipecat_config.py - load_config_from_redis (line 788) > _load_file_config (line 805) > tool_schema.txt load (line 690) > tool_definitions.txt load (line 700)
+
+## Development Mode
 ```bash
 uvicorn src.audioconnector.main:app --reload
 ```

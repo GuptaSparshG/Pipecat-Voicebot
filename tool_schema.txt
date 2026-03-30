@@ -349,12 +349,12 @@
         "parameters": {
             "type": "object",
             "properties": {
-                "to": {
+                "mobile": {
                     "type": "string",
                     "description": "Caller phone number with country code, no '+' prefix (e.g. '917626884738')"
                 }
             },
-            "required": ["to"]
+            "required": ["mobile"]
         }
     }
 ]

@@ -131,25 +131,13 @@ def _wrap_handler_with_mixer(handler, task_ref: list):
 
 
 def _wrap_whatsapp_with_mute(handler, transport_ref: list):
-    """Wrap send_whatsapp_message: mute user audio for 10s from tool entry.
+    """Wrap send_whatsapp_message: reserved for future mute logic.
 
-    Blocks voice input to the LLM for 10 seconds so only inject_message_by_phone
-    (WhatsApp reply webhook) can feed context during the waiting window.
-    inject_message_by_phone goes through LLM directly and is unaffected by this mute.
+    audio_in muting disabled — audio_in_enabled=False breaks Azure VoiceLive session
+    (no InputAudioRawFrame reaches Azure, causing incorrect greeting and _audio_in_queue crash).
+    TODO: implement pre-greeting and WhatsApp mute using a pipeline gate processor instead.
     """
     async def wrapper(params: FunctionCallParams):
-        transport = transport_ref[0]
-        if transport:
-            transport.input()._params.audio_in_enabled = False
-            logger.info("[WhatsApp] User audio muted — waiting for WhatsApp reply (10s window)")
-
-        async def _unmute_after_10s():
-            await asyncio.sleep(10)
-            if transport_ref[0]:
-                transport_ref[0].input()._params.audio_in_enabled = True
-                logger.info("[WhatsApp] 10s window elapsed — user audio unmuted")
-
-        asyncio.create_task(_unmute_after_10s())
         await handler(params)
 
     return wrapper
@@ -967,7 +955,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     ws_transport = FastAPIWebsocketTransport(
         websocket=websocket_client,
         params=FastAPIWebsocketParams(
-            audio_in_enabled=False,  # muted until LLM speaks its greeting — see on_transcript_update
+            audio_in_enabled=True,
             audio_out_enabled=True,
             audio_out_sample_rate=24000,
             add_wav_header=False,
@@ -1010,6 +998,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     # Deferred task reference — allows play_audio handler to queue frames after task is created
     task_ref = [None]
+    transport_ref = [ws_transport]  # shared ref for _wrap_whatsapp_with_mute
     # Shared dict written by tool handlers, read in on_pipeline_finished
     call_data: dict = {}
     # Set by BotSpeakingObserver — used to time transfer/disconnect
@@ -1070,7 +1059,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         idle_timeout_frames=(),### For Nudge Detection Change
     )
     task_ref[0] = task  # Resolve deferred reference for play_audio handler
-    transport_ref = [ws_transport]  # shared ref for _wrap_whatsapp_with_mute
     # _hold_music_done = asyncio.Event()  # commented — hold music replaced by audio_in mute
     _opening_music_task: Optional[asyncio.Task] = None
     _greeting_task: Optional[asyncio.Task] = None
@@ -1513,7 +1501,6 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 _last_user_speech = time.monotonic() ##### Added this for the Queue response issue on tool call ######
                 if not _greeting_spoken:
                     _greeting_spoken = True
-                    ws_transport.input()._params.audio_in_enabled = True  # unmute user now that greeting has started
                     _nudge_count = 0
                     _last_user_speech = time.monotonic()
                     logger.info("[transcript] Greeting spoken — user audio unmuted, nudge monitoring starts now")

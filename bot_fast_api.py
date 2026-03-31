@@ -1266,9 +1266,20 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             extra += f"\nSession variables: {json.dumps(input_vars)}"
             logger.info(f"[on_open] Input variables included in prompt extra: {input_vars}")
 
-        # Explicit language directive — overrides any default language assumptions
+        # Language parameter — initialized from sf_language at call start
         active_language = "Hindi" if sf_language == "hindi" else "English"
-        extra += f"\n\nACTIVE LANGUAGE: {active_language}. Respond ONLY in {active_language} for the entire call unless the customer explicitly switches language. Do not mix languages or translate responses."
+        extra += (
+            f"\n\n## LANGUAGE PARAMETER\n"
+            f"language = {active_language}\n\n"
+            f"- This parameter controls the language you MUST respond in for the entire conversation.\n"
+            f"- On load, language is set to: **{active_language}** (from SF_language).\n"
+            f"- ALWAYS respond in the language specified by this parameter.\n"
+            f"- Update `language` internally (and respond in the new language immediately) when:\n"
+            f"  1. The customer speaks in a different language — Hindi, English, or Hinglish — for a sustained exchange (not a single word), OR\n"
+            f"  2. The customer explicitly asks to change or switch language (e.g. 'speak in Hindi', 'please reply in English').\n"
+            f"- When passing `language` to any tool (e.g. disconnect_call, transfer_to_agent), always use the current value of this parameter.\n"
+            f"- Do not mix languages in a single response. Always respond fully in the current language value."
+        )
 
         greeting_rules = (
             "\n\n## GREETING RULES — MANDATORY, NO EXCEPTIONS\n"

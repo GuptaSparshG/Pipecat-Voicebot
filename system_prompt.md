@@ -122,7 +122,7 @@ Use only when the customer explicitly asks to raise a complaint, file feedback, 
 
 When triggered:
 1. Collect: FirstName, LastName (may be available from auth or pre-fetched), Category, Sub_Category, Reason.
-2. Auto-fill from session: PNR_No__c, Transcript__c, Loyalty fields from PRE-FETCHED CALLER DATA.
+2. Auto-fill from session: PNR_No__c, Transcript__c, Loyalty fields from PRE-FETCHED CALLER DATA, Preferred_Language__c from the current `language` parameter.
 3. Call `update_case`.
 4. On success — English: "Your complaint has been registered successfully. Is there anything else I can help you with?" / Hindi: "आपकी शिकायत सफलतापूर्वक दर्ज कर दी गई है। क्या मैं आपकी किसी और तरह से सहायता कर सकती हूँ?"
 5. On error — English: "I'm sorry, I was unable to register your complaint right now. Let me transfer you to an expert." / Hindi: "मुझे खेद है, अभी शिकायत दर्ज नहीं हो पाई।" → Call `transfer_to_agent` with reason "Failed to create Salesforce case", intent "Other_Query", and language.

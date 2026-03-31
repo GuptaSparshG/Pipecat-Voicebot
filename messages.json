@@ -59,6 +59,10 @@
     "en": "Thank you for contacting IndiGo. It was a pleasure assisting you. Have a pleasant journey!",
     "hi": "इंडिगो से संपर्क करने के लिए धन्यवाद। आपकी सहायता करके खुशी हुई। आपकी यात्रा शुभ हो!"
   },
+  "MSG_TIMEOUT_GOODBYE": {
+    "en": "We haven't heard from you for a while. Thank you for contacting IndiGo. Goodbye.",
+    "hi": "काफी देर से कोई जवाब नहीं आया। इंडिगो से संपर्क करने के लिए धन्यवाद। नमस्ते।"
+  },
   "MSG_AUTH_ASK_LAST_NAME": {
     "en": "Could you please confirm your last name?",
     "hi": "क्या आप अपना उपनाम बता सकते हैं?"

@@ -1418,58 +1418,56 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 "LastName": call_data.get("LastName") or call_data.get("Loyalty_Last_Name__c", ""),
             }
 
-        # Hard timeout — 3 min total silence
-        if elapsed >= HARD_TIMEOUT:
-            logger.info(f"[Genesys] Hard timeout ({HARD_TIMEOUT}s) — transferring to human agent")
+        async def _speak_timeout_goodbye_and_transfer(reason: str, info: str):
+            """Speak MSG_TIMEOUT_GOODBYE in the caller's language, wait for it to finish, then transfer."""
+            lang_key = "hi" if str(input_vars.get("SF_language", "")).strip().lower() == "hindi" else "en"
+            timeout_msg = (_messages_catalog.get("MSG_TIMEOUT_GOODBYE") or {}).get(lang_key, "")
+            if timeout_msg:
+                _bot_stopped_speaking.clear()
+                goodbye_frame = [{"role": "user", "content": f'[system: say exactly this and nothing else: "{timeout_msg}"]'}]
+                await task.queue_frames([
+                    LLMMessagesAppendFrame(messages=goodbye_frame),
+                    LLMRunFrame(),
+                ])
+                try:
+                    await asyncio.wait_for(_bot_stopped_speaking.wait(), timeout=8.0)
+                    logger.info(f"[{reason}] Timeout goodbye spoken")
+                except asyncio.TimeoutError:
+                    logger.warning(f"[{reason}] Timed out waiting for goodbye message — proceeding with transfer")
+
             output_vars = _build_transfer_vars()
             genesys_serializer.set_output_variables(output_vars)
             disconnect_msg = genesys_serializer.create_disconnect_message(
                 reason="completed",
                 action="transfer",
                 output_variables=output_vars,
-                info="No user response for 3 minutes",
+                info=info,
             )
             try:
                 await websocket_client.send_text(json.dumps(disconnect_msg))
-                logger.info("[Genesys] Hard timeout transfer sent")
+                logger.info(f"[Genesys] {reason} transfer sent")
             except Exception as e:
-                logger.error(f"[Genesys] Hard timeout transfer failed: {e}")
+                logger.error(f"[Genesys] {reason} transfer failed: {e}")
             call_data["human_transfer"] = True
             call_data["intents"] = call_data.get("intents") or ["Other_Query"]
             turn_tracker.record_tool_call(
-                "hard_timeout_transfer",
+                reason,
                 output_vars,
-                {"status": "transfer_initiated", "reason": "No user response for 3 minutes"},
+                {"status": "transfer_initiated", "reason": info},
                 start_time=datetime.utcnow(),
             )
             await task.cancel()
+
+        # Hard timeout — 3 min total silence
+        if elapsed >= HARD_TIMEOUT:
+            logger.info(f"[Genesys] Hard timeout ({HARD_TIMEOUT}s) — speaking goodbye then transferring to human agent")
+            await _speak_timeout_goodbye_and_transfer("hard_timeout_transfer", "No user response for 3 minutes")
             return
 
         # Max nudges reached
         if _nudge_count >= MAX_NUDGES:
-            logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — transferring to human agent")
-            output_vars = _build_transfer_vars()
-            genesys_serializer.set_output_variables(output_vars)
-            disconnect_msg = genesys_serializer.create_disconnect_message(
-                reason="completed",
-                action="transfer",
-                output_variables=output_vars,
-                info=f"No response after {MAX_NUDGES} attempts",
-            )
-            try:
-                await websocket_client.send_text(json.dumps(disconnect_msg))
-                logger.info("[Genesys] Max nudge transfer sent")
-            except Exception as e:
-                logger.error(f"[Genesys] Max nudge transfer failed: {e}")
-            call_data["human_transfer"] = True
-            call_data["intents"] = call_data.get("intents") or ["Other_Query"]
-            turn_tracker.record_tool_call(
-                "max_nudge_transfer",
-                output_vars,
-                {"status": "transfer_initiated", "reason": f"No response after {MAX_NUDGES} attempts"},
-                start_time=datetime.utcnow(),
-            )
-            await task.cancel()
+            logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — speaking goodbye then transferring to human agent")
+            await _speak_timeout_goodbye_and_transfer("max_nudge_transfer", f"No response after {MAX_NUDGES} attempts")
             return
 
         # Nudge — ask if user is still there

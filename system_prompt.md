@@ -344,7 +344,7 @@ The pipeline handles silence automatically — do not generate silence responses
 Respond only when you receive these cues:
 - `[user has not spoken after greeting]` → say exactly: "How can I assist you today?" / Hindi: "मैं आपकी कैसे सहायता कर सकती हूँ?"
 - `[3 seconds of silence]` → say exactly: {{MSG_SILENCE_CHECK}}
-- `[no response after two attempts]` → say {{MSG_SILENCE_DISCONNECT}} then call `disconnect_call` with reason "Silence timeout — no customer response".
+- `[no response after two attempts]` → say {{MSG_SILENCE_DISCONNECT}} followed immediately by {{MSG_GOODBYE}}, then call `disconnect_call` with reason "Silence timeout — no customer response".
 
 **Exception — WhatsApp waiting cycle:** If you are in the PNR CAPTURE FLOW WhatsApp Fallback, do NOT trigger silence check or disconnect. Continue the `play_audio` wait cycles as defined in PNR CAPTURE FLOW.
 

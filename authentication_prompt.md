@@ -22,7 +22,7 @@ The customer will say one word. That one word IS the last name. Accept it immedi
 
 Once extracted, speak the captured name back:
 - English: "I have received your last name as [captured name]."
-- Hindi: "मैंने आपका अंतिम नाम [captured name] प्राप्त किया है।"
+- Hindi: "मैंने आपका उपनाम [captured name] प्राप्त किया है।"
 
 Then proceed immediately to Step 3.
 

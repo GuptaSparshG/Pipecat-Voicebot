@@ -910,7 +910,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     _role_and_objective       = _read_prompt("role_and_objective.md")
     _vip_prompt               = _read_prompt("vip_prompt.md")
-    # _erm_prompt               = _read_prompt("erm_prompt.md")
+    _erm_prompt               = _read_prompt("erm_prompt.md")
     _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
     _overage_prompt           = _read_prompt("overage_prompt.md")
     _blue_chip_prompt         = _read_prompt("blue_chip_prompt.md")
@@ -1201,9 +1201,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             active_prompt = _wrap_module("vip", _vip_prompt)
             logger.info("[on_open] Using vip_prompt")
 
-        # elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
-        #     active_prompt = _erm_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
-        #     logger.info("[on_open] Using erm_prompt + system_prompt fallback")
+        elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
+            active_prompt = _wrap_module("erm", _erm_prompt) + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
+            logger.info("[on_open] Using erm_prompt + system_prompt fallback")
 
         elif str(vars.get("Flight_Disruption", "")).lower() == "true" and _flight_disruption_prompt:
             active_prompt = _wrap_module("flight_disruption", _flight_disruption_prompt) + "\n\n" + _wrap_module("system", system_prompt or "")

@@ -55,8 +55,40 @@ MAX_CONCURRENT_BOTS = int(os.getenv("MAX_CONCURRENT_BOTS", "10"))
 
 
 
-# ─── OpenTelemetry Setup ───
-tracer = trace.get_tracer(__name__)  # no-op tracer by default
+# # ─── OpenTelemetry Setup ───
+# tracer = trace.get_tracer(__name__)  # no-op tracer by default
+
+# if os.getenv("OTEL_SDK_DISABLED", "false").lower() != "true":
+#     _otel_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
+#     _otel_resource = Resource.create({
+#         "service.name": os.getenv("OTEL_SERVICE_NAME", "agent-indigo"),
+#         "service.version": os.getenv("OTEL_SERVICE_VERSION", "1.0.0"),
+#         "deployment.environment": os.getenv("DEPLOYMENT_ENV", "uat"),
+#         "namespace.name": os.getenv("K8S_NAMESPACE", "default"),
+#         "host.name": os.getenv("HOSTNAME", "localhost"),
+#     })
+#     # Traces
+#     _tracer_provider = TracerProvider(resource=_otel_resource)
+
+#     # _tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=_otel_endpoint)))
+#     _tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{_otel_endpoint}/v1/traces")))
+
+#     trace.set_tracer_provider(_tracer_provider)
+#     tracer = trace.get_tracer(__name__)
+#     # Logs
+#     _logger_provider = LoggerProvider(resource=_otel_resource)
+#     # _logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(endpoint=_otel_endpoint)))
+
+#     _logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(endpoint=f"{_otel_endpoint}/v1/logs")))
+#     set_logger_provider(_logger_provider)
+#     logging.getLogger().addHandler(LoggingHandler(logger_provider=_logger_provider))
+   
+#     print(f"[OTel] OpenTelemetry enabled — exporting to {_otel_endpoint}")   # ← this line
+# else:
+#     print("[OTel] OpenTelemetry disabled (OTEL_SDK_DISABLED=true)")          # ← and this line
+
+
+###############
 
 if os.getenv("OTEL_SDK_DISABLED", "false").lower() != "true":
     _otel_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
@@ -67,25 +99,39 @@ if os.getenv("OTEL_SDK_DISABLED", "false").lower() != "true":
         "namespace.name": os.getenv("K8S_NAMESPACE", "default"),
         "host.name": os.getenv("HOSTNAME", "localhost"),
     })
+
     # Traces
     _tracer_provider = TracerProvider(resource=_otel_resource)
-
-    # _tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=_otel_endpoint)))
     _tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{_otel_endpoint}/v1/traces")))
-
     trace.set_tracer_provider(_tracer_provider)
     tracer = trace.get_tracer(__name__)
-    # Logs
-    _logger_provider = LoggerProvider(resource=_otel_resource)
-    # _logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(endpoint=_otel_endpoint)))
 
+    # Logs — match working reference pattern
+    _logger_provider = LoggerProvider(resource=_otel_resource)
     _logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(endpoint=f"{_otel_endpoint}/v1/logs")))
     set_logger_provider(_logger_provider)
-    logging.getLogger().addHandler(LoggingHandler(logger_provider=_logger_provider))
-   
-    print(f"[OTel] OpenTelemetry enabled — exporting to {_otel_endpoint}")   # ← this line
+
+    _otel_handler = LoggingHandler(level=logging.INFO, logger_provider=_logger_provider)
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        handlers=[
+            logging.StreamHandler(),   # console output (keeps existing behavior)
+            _otel_handler,             # OTel export to Alloy/Grafana
+        ],
+    )
+
+    logger = logging.getLogger(__name__)
+    logger.info("OpenTelemetry enabled — exporting to %s", _otel_endpoint)
+
 else:
-    print("[OTel] OpenTelemetry disabled (OTEL_SDK_DISABLED=true)")          # ← and this line
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    )
+    logger = logging.getLogger(__name__)
+    logger.info("OpenTelemetry disabled (OTEL_SDK_DISABLED=true)")
 
 ###############################################################
 

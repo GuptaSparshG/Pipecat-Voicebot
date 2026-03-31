@@ -448,6 +448,8 @@ class AzureVoiceLiveLLMService(LLMService):
         self._user_is_speaking = False
         self._bot_is_responding = False
         self._bot_text_buffer = ""
+        self._suppress_tts = False          # True once function call syntax detected in transcript stream
+        self._transcript_buffer = ""        # Rolling buffer for function call pattern detection
 
         # Output sample rate — derived from output_audio_format
         self._output_sample_rate = OUTPUT_FORMAT_SAMPLE_RATES.get(
@@ -1202,22 +1204,32 @@ class AzureVoiceLiveLLMService(LLMService):
                     await self.push_frame(TTSStartedFrame())
                     await self.push_frame(LLMFullResponseStartFrame())
 
+                # Detect function call syntax leaking into the transcript stream.
+                # Once detected, suppress all subsequent TTS for this response turn.
+                self._transcript_buffer += text
+                if not self._suppress_tts and "functions." in self._transcript_buffer:
+                    self._suppress_tts = True
+                    logger.warning("[VoiceLive] Function call syntax detected in transcript stream — suppressing TTS for remainder of turn")
+
                 llm_frame = LLMTextFrame(text=text)
                 if hasattr(llm_frame, "append_to_context"):
                     llm_frame.append_to_context = False
                 await self.push_frame(llm_frame)
 
-                if HAS_AGGREGATION_TYPE:
-                    tts_frame = TTSTextFrame(text, aggregated_by=AggregationType.SENTENCE)
-                else:
-                    tts_frame = TTSTextFrame(text)
-                if hasattr(tts_frame, "includes_inter_frame_spaces"):
-                    tts_frame.includes_inter_frame_spaces = True
-                await self.push_frame(tts_frame)
+                if not self._suppress_tts:
+                    if HAS_AGGREGATION_TYPE:
+                        tts_frame = TTSTextFrame(text, aggregated_by=AggregationType.SENTENCE)
+                    else:
+                        tts_frame = TTSTextFrame(text)
+                    if hasattr(tts_frame, "includes_inter_frame_spaces"):
+                        tts_frame.includes_inter_frame_spaces = True
+                    await self.push_frame(tts_frame)
 
         # ── Response Done ──
         elif etype == ServerEventType.RESPONSE_DONE:
             self._bot_text_buffer = ""
+            self._suppress_tts = False
+            self._transcript_buffer = ""
 
             if self._bot_is_responding:
                 await self._set_bot_is_responding(False)

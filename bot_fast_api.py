@@ -904,7 +904,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     def _apply_message_catalog(prompt: str) -> str:
         for key, val in _messages_catalog.items():
             placeholder = "{{" + key + "}}"
-            bilingual = f'English: "{val["en"]}" / Hindi: "{val["hi"]}"'
+            bilingual = f'[EN: "{val["en"]}" | HI: "{val["hi"]}"]'
             prompt = prompt.replace(placeholder, bilingual)
         return prompt
 
@@ -1058,7 +1058,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _greeting_spoken = False
     _bot_busy = False
     _bot_busy_since = time.monotonic()  # stamped every time _bot_busy is set True; used for safety reset
-    NUDGE_INTERVAL = 10
+    NUDGE_INTERVAL = 25
     MAX_NUDGES = 6
     HARD_TIMEOUT = 180
 ##############################################################################

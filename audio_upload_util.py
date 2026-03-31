@@ -562,9 +562,6 @@ class AudioUploader:
             self._sample_rate = sample_rate
             self._num_channels = num_channels
         self._audio_bytes.extend(audio)
-        logger.debug(
-            f"Accumulated {len(audio)} bytes, total={len(self._audio_bytes)}"
-        )
 
     async def finalize_upload(self):
         """Build a complete WAV file from accumulated audio and upload to S3."""
@@ -580,12 +577,16 @@ class AudioUploader:
         )
 
         try:
+            audio_snapshot = bytes(self._audio_bytes)
+            self._audio_bytes = bytearray()  # free main buffer immediately
+
             wav_buffer = io.BytesIO()
             with wave.open(wav_buffer, "wb") as wf:
                 wf.setsampwidth(2)  # 16-bit
                 wf.setnchannels(self._num_channels)
                 wf.setframerate(self._sample_rate)
-                wf.writeframes(bytes(self._audio_bytes))
+                wf.writeframes(audio_snapshot)
+            del audio_snapshot  # free snapshot before S3 upload
 
             s3 = self._get_s3_client()
             s3.put_object(

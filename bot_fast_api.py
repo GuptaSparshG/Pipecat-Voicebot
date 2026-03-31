@@ -908,6 +908,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             prompt = prompt.replace(placeholder, bilingual)
         return prompt
 
+    _role_and_objective       = _read_prompt("role_and_objective.md")
     _vip_prompt               = _read_prompt("vip_prompt.md")
     # _erm_prompt               = _read_prompt("erm_prompt.md")
     _flight_disruption_prompt = _read_prompt("flight_disruption_prompt.md")
@@ -1192,10 +1193,12 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             f"- Record locators (INTERNAL — DO NOT SPEAK): {json.dumps(record_locators)}\n"
             f"- Full bookings data: {json.dumps(bookings_list)}\n"
         )
-
+        def _wrap_module(name: str, content: str) -> str:
+            return f'<module name="{name}">\n\n{content}\n\n</module>'
+        
         # ── Select prompt based on input_vars flags ──────────────────────────
         if str(vars.get("VIP_CIP", "")).lower() == "true" and _vip_prompt:
-            active_prompt = _vip_prompt
+            active_prompt = _wrap_module("vip", _vip_prompt)
             logger.info("[on_open] Using vip_prompt")
 
         # elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
@@ -1203,11 +1206,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         #     logger.info("[on_open] Using erm_prompt + system_prompt fallback")
 
         elif str(vars.get("Flight_Disruption", "")).lower() == "true" and _flight_disruption_prompt:
-            active_prompt = _flight_disruption_prompt + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
+            active_prompt = _wrap_module("flight_disruption", _flight_disruption_prompt) + "\n\n" + _wrap_module("system", system_prompt or "")
             logger.info("[on_open] Using flight_disruption_prompt + system_prompt fallback")
 
         elif str(vars.get("Overage", "")).lower() == "true" and _overage_prompt:
-            active_prompt = _overage_prompt
+            active_prompt = _wrap_module("overage", _overage_prompt)
             logger.info("[on_open] Using overage_prompt")
 
         else:
@@ -1217,35 +1220,39 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             # 1. Blue Chip section (only when givenName found)
             if given_name and _blue_chip_prompt:
                 blue_chip_section = _blue_chip_prompt.replace("{GREETING_MESSAGE}", greeting_message)
-                prompt_parts.append(blue_chip_section)
+                prompt_parts.append(_wrap_module("blue_chip", blue_chip_section))
                 logger.info(f"[on_open] Blue Chip section prepended for givenName={given_name!r}")
 
             # 2. Sub-case section based on bookings count
             if bookings_count == 1 and _sub_case_a_prompt:
                 sub_case = _sub_case_a_prompt.replace("{GREETING_MESSAGE}", greeting_message).replace("{GIVEN_NAME}", given_name)
-                prompt_parts.append(sub_case)
+                prompt_parts.append(_wrap_module("sub_case_a", sub_case))
                 logger.info("[on_open] Sub-case A: single booking")
             elif bookings_count > 1 and _sub_case_b_prompt:
                 sub_case = _sub_case_b_prompt.replace("{GREETING_MESSAGE}", greeting_message)
-                prompt_parts.append(sub_case)
+                prompt_parts.append(_wrap_module("sub_case_b", sub_case))
                 logger.info(f"[on_open] Sub-case B: {bookings_count} bookings")
             elif _sub_case_c_prompt:
-                prompt_parts.append(_sub_case_c_prompt.replace("{GREETING_MESSAGE}", greeting_message))
+                prompt_parts.append(_wrap_module("sub_case_c", _sub_case_c_prompt.replace("{GREETING_MESSAGE}", greeting_message)))
                 logger.info("[on_open] Sub-case C: no bookings found")
 
             # 3. Modular flow prompts — order matters: PNR capture → routing check → authentication
             if _pnr_capture_prompt:
-                prompt_parts.append(_pnr_capture_prompt)
+                prompt_parts.append(_wrap_module("pnr_capture", _pnr_capture_prompt))
             if _no_pnr_path_prompt:
-                prompt_parts.append(_no_pnr_path_prompt)
+                prompt_parts.append(_wrap_module("no_pnr_path", _no_pnr_path_prompt))
             if _authentication_prompt:
-                prompt_parts.append(_authentication_prompt)
+                prompt_parts.append(_wrap_module("authentication", _authentication_prompt))
 
             # 4. Main system prompt — always from local file, never from Redis
-            prompt_parts.append(_local_system_prompt or system_prompt or "")
+            prompt_parts.append(_wrap_module("system", _local_system_prompt or system_prompt or ""))
 
             active_prompt = "\n\n".join(prompt_parts)
             logger.info("[on_open] Composed modular prompt")
+
+        # Prepend the single Role and Objective block — always first, regardless of path
+        if _role_and_objective:
+            active_prompt = _wrap_module("role_and_objective", _role_and_objective) + "\n\n" + active_prompt            
 
         active_prompt = _apply_message_catalog(active_prompt)
         enriched_prompt = active_prompt.replace("{SYSTEM_DATE}", today_date)

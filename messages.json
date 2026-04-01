@@ -27,6 +27,14 @@
     "en": "Transferring the call to an expert for codeshare booking assistance.",
     "hi": "कोडशेयर बुकिंग सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
   },
+  "MSG_TRANSFER_STRETCH": {
+    "en": "Transferring the call to an expert for Stretch booking assistance.",
+    "hi": "Stretch बुकिंग सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
+  "MSG_PNR_TRANSFER_FAIL": {
+    "en": "Transferring the call to an expert for PNR assistance.",
+    "hi": "PNR सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
   "MSG_TRANSFER_BLUE_CHIP": {
     "en": "Transferring the call to an expert for Blue Chip account assistance.",
     "hi": "Blue Chip अकाउंट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"

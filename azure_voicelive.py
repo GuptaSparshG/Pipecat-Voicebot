@@ -1258,6 +1258,19 @@ class AzureVoiceLiveLLMService(LLMService):
                 self._pending_function_calls[call_id]["arguments"] = event.arguments
                 logger.info(f"Function arguments received for {call_id}")
 
+        # ── Function Call Item Added (pre-emptive TTS suppression) ──
+        # Suppress TTS when a function call item is detected to prevent tool JSON leaking into speech.
+        # Exception: disconnect_call and transfer_to_agent always have a preceding spoken message
+        # (goodbye / transfer reason) — suppressing those would silence the caller-facing speech.
+        elif etype_str == "response.output_item.added":
+            if hasattr(event, "item") and event.item.type == ItemType.FUNCTION_CALL:
+                fname = getattr(event.item, "name", "")
+                if fname not in ("disconnect_call", "transfer_to_agent"):
+                    self._suppress_tts = True
+                    logger.info(f"[VoiceLive] Function call item added ({fname}) — pre-emptively suppressing TTS")
+                else:
+                    logger.info(f"[VoiceLive] Function call item added ({fname}) — skipping TTS suppression to preserve goodbye/transfer speech")
+
         # ── Errors ──
         elif etype == ServerEventType.ERROR:
             msg = event.error.message if hasattr(event, "error") else str(event)
@@ -1266,7 +1279,6 @@ class AzureVoiceLiveLLMService(LLMService):
 
         else:
             _ignored = {
-                "response.output_item.added",
                 "response.output_item.done",
                 "response.content_part.added",
                 "response.content_part.done",

@@ -72,6 +72,26 @@ logger.remove(0)
 logger.add(sys.stderr, level="INFO", filter=lambda record: record["name"] != "pipecat.serializers.genesys")
 logger.add("debug.log", level="DEBUG", rotation="10 MB", retention="1 week")
 
+
+
+########################################################################
+# ──────────────────────────────────────────────────────────────
+# ─── OpenTelemetry ───
+# ──────────────────────────────────────────────────────────────
+
+import logging as _logging
+_stdlib_bridge = _logging.getLogger("bot_fast_api")
+
+def _loguru_to_otel(message):
+    record = message.record
+    level_name = record["level"].name
+    stdlib_level = getattr(_logging, level_name, _logging.INFO)
+    _stdlib_bridge.log(stdlib_level, record["message"])
+
+logger.add(_loguru_to_otel, level="INFO", format="{message}")
+
+#########################################################################
+
 # ──────────────────────────────────────────────────────────────
 # Module-level WAV cache — loaded once at import time.
 # Avoids 100–500ms blocking disk I/O per tool call.

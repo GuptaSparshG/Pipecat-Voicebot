@@ -89,6 +89,7 @@ if os.getenv("OTEL_SDK_DISABLED", "false").lower() != "true":
             logging.StreamHandler(),   # console output (keeps existing behavior)
             _otel_handler,             # OTel export to Alloy/Grafana
         ],
+        force=True,
     )
 
     logger = logging.getLogger(__name__)
@@ -98,6 +99,7 @@ else:
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        force=True,
     )
     logger = logging.getLogger(__name__)
     logger.info("OpenTelemetry disabled (OTEL_SDK_DISABLED=true)")

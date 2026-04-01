@@ -31,6 +31,22 @@ from transcription_broadcaster import broadcaster
 # ──────────────────────────────────────────────────────────────
 from transcription_kafka_producer import kafka_producer
 
+########################################################################
+# ──────────────────────────────────────────────────────────────
+# ─── OpenTelemetry ───
+# ──────────────────────────────────────────────────────────────
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.resources import Resource
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from opentelemetry._logs import set_logger_provider
+from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
+from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+
+
 load_dotenv(override=True)
 logger = logging.getLogger(__name__)
 
@@ -38,6 +54,60 @@ HOST = os.getenv("SERVER_HOST", "0.0.0.0")
 PORT = int(os.getenv("SERVER_PORT", "7860"))
 POD_NAME = os.getenv("POD_NAME", "unknown")
 MAX_CONCURRENT_BOTS = int(os.getenv("MAX_CONCURRENT_BOTS", "10"))
+
+
+
+# # ─── OpenTelemetry Setup ──
+
+###############
+
+if os.getenv("OTEL_SDK_DISABLED", "false").lower() != "true":
+    _otel_endpoint = os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")
+    _otel_resource = Resource.create({
+        "service.name": os.getenv("OTEL_SERVICE_NAME", "agent-indigo"),
+        "service.version": os.getenv("OTEL_SERVICE_VERSION", "1.0.0"),
+        "deployment.environment": os.getenv("DEPLOYMENT_ENV", "uat"),
+        "namespace.name": os.getenv("K8S_NAMESPACE", "default"),
+        "host.name": os.getenv("HOSTNAME", "localhost"),
+    })
+
+    # Traces
+    _tracer_provider = TracerProvider(resource=_otel_resource)
+    _tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{_otel_endpoint}/v1/traces")))
+    trace.set_tracer_provider(_tracer_provider)
+    tracer = trace.get_tracer(__name__)
+
+    # Logs — match working reference pattern
+    _logger_provider = LoggerProvider(resource=_otel_resource)
+    _logger_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter(endpoint=f"{_otel_endpoint}/v1/logs")))
+    set_logger_provider(_logger_provider)
+
+    _otel_handler = LoggingHandler(level=logging.INFO, logger_provider=_logger_provider)
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        handlers=[
+            logging.StreamHandler(),   # console output (keeps existing behavior)
+            _otel_handler,             # OTel export to Alloy/Grafana
+        ],
+        force=True,
+    )
+
+    logger = logging.getLogger(__name__)
+    logger.info("OpenTelemetry enabled — exporting to %s", _otel_endpoint)
+
+else:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        force=True,
+    )
+    logger = logging.getLogger(__name__)
+    logger.info("OpenTelemetry disabled (OTEL_SDK_DISABLED=true)")
+
+###############################################################
+
 
 
 # ─── Metrics ───
@@ -132,6 +202,11 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+##########################################
+# ─── OpenTelemetry: Instrument FastAPI app ───
+FastAPIInstrumentor.instrument_app(app)
+##########################################
 
 app.add_middleware(
     CORSMiddleware,

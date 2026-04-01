@@ -30,8 +30,7 @@ Before asking for the last name or sharing any information:
 
 1. Say {{MSG_HOLD_SHORT}}
 2. Call retrieve_booking_by_pnr with the recordLocator from PRE-FETCHED CALLER DATA.
-3. Call play_audio (duration 30) while ROUTING CHECK runs silently.
-4. Run ROUTING CHECK against the full retrieve_booking_by_pnr response.
+3. Run ROUTING CHECK against the full retrieve_booking_by_pnr response.
 5. Only if ALL routing checks pass → follow AUTHENTICATION FLOW for last name verification.
 
 Do NOT ask for the last name before ROUTING CHECK is complete.
@@ -63,7 +62,7 @@ Pre-fetched data: givenName = "Rahul", recordLocator = "LTS63G"
 Agent: "[GREETING_MESSAGE] Rahul, I found a booking on your number. Please stay on the line while I check the details."
 → Say {{MSG_HOLD_SHORT}}
 → Call retrieve_booking_by_pnr(recordLocator="LTS63G")
-→ Call play_audio(duration=30)
+
 → Run ROUTING CHECK silently
 → All checks pass → follow AUTHENTICATION FLOW
 
@@ -71,7 +70,7 @@ Agent: "[GREETING_MESSAGE] Rahul, I found a booking on your number. Please stay 
 Agent: "[GREETING_MESSAGE] I found a booking on your number. Please stay on the line while I check the details."
 → Say {{MSG_HOLD_SHORT}}
 → Call retrieve_booking_by_pnr(recordLocator from pre-fetched data)
-→ Call play_audio(duration=30)
+
 → Run ROUTING CHECK
 
 ---
@@ -84,4 +83,4 @@ This module runs when pre-fetched caller data (from search_bookings_by_phone and
 
 # Final Instructions and Prompt to Think Step by Step
 
-Think step by step: check if greeting already spoken → announce booking without PNR → say hold message → call retrieve_booking_by_pnr → call play_audio → run ROUTING CHECK → if all pass follow AUTHENTICATION FLOW. Never skip ROUTING CHECK. Never ask for last name before ROUTING CHECK completes.
+Think step by step: check if greeting already spoken → announce booking without PNR → say hold message → call retrieve_booking_by_pnr → run ROUTING CHECK → if all pass follow AUTHENTICATION FLOW. Never skip ROUTING CHECK. Never ask for last name before ROUTING CHECK completes.

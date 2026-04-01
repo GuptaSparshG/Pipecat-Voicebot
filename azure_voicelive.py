@@ -1258,6 +1258,12 @@ class AzureVoiceLiveLLMService(LLMService):
                 self._pending_function_calls[call_id]["arguments"] = event.arguments
                 logger.info(f"Function arguments received for {call_id}")
 
+        # ── Function Call Item Added (pre-emptive TTS suppression) ──
+        elif etype_str == "response.output_item.added":
+            if hasattr(event, "item") and event.item.type == ItemType.FUNCTION_CALL:
+                self._suppress_tts = True
+                logger.info("[VoiceLive] Function call item added — pre-emptively suppressing TTS")
+
         # ── Errors ──
         elif etype == ServerEventType.ERROR:
             msg = event.error.message if hasattr(event, "error") else str(event)
@@ -1266,7 +1272,6 @@ class AzureVoiceLiveLLMService(LLMService):
 
         else:
             _ignored = {
-                "response.output_item.added",
                 "response.output_item.done",
                 "response.content_part.added",
                 "response.content_part.done",

@@ -106,20 +106,26 @@ IDLE_TIMEOUT_SECS = int(os.getenv("IDLE_TIMEOUT_SECS", "60"))
 class BotSpeakingObserver(BaseObserver):
     """Sets bot_stopped_event when BotStoppedSpeakingFrame passes through (used by transfer/disconnect).
     Also opens audio_gate on the FIRST BotStartedSpeakingFrame (greeting has started — user can speak).
+    Sets/clears bot_speaking_event to allow hold music to pause during bot speech.
     """
 
-    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None):
+    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None, bot_speaking_event: asyncio.Event = None):
         super().__init__()
         self._stopped = bot_stopped_event
+        self._speaking = bot_speaking_event
         self._audio_gate = audio_gate
         self._gate_opened = False  # latch — opens only once (greeting turn)
 
     async def on_push_frame(self, src, dst, frame, direction, timestamp):
         if isinstance(frame, BotStartedSpeakingFrame):
+            if self._speaking:
+                self._speaking.set()
             if self._audio_gate and not self._gate_opened:
                 self._gate_opened = True
-                asyncio.create_task(self._open_gate_after_delay(4))
+                asyncio.create_task(self._open_gate_after_delay(8))
         elif isinstance(frame, BotStoppedSpeakingFrame):
+            if self._speaking:
+                self._speaking.clear()
             self._stopped.set()
 
     async def _open_gate_after_delay(self, seconds: int):
@@ -129,23 +135,47 @@ class BotSpeakingObserver(BaseObserver):
             logger.info(f"[BotSpeakingObserver] Gate opened after {seconds}s delay")
 
 
-def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = ""):
-    """Wrap a tool handler so hold music streams continuously during the HTTP call.
+def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = "", bot_speaking_event: asyncio.Event = None, whatsapp_music_stop_ref: list = None):
+    """Wrap a tool handler so hold music streams from call start until the bot begins speaking.
 
-    Uses _stream_hold_music_loop (raw PCM injection) instead of MixerEnableFrame so
-    music starts in parallel with the HTTP call — eliminating the silence gap that occurs
-    when MixerEnableFrame is queued but not yet processed before the HTTP request fires.
+    - Stops any running persistent WhatsApp hold music before starting its own.
+    - Starts music in parallel with the HTTP call (no gap).
+    - Waits for bot to start speaking before stopping (covers LLM processing time after HTTP return).
+    - Pauses automatically during bot speech via bot_speaking_event.
     """
     async def wrapper(params: FunctionCallParams):
+        # Stop any persistent WhatsApp hold music — this tool is taking over audio
+        if whatsapp_music_stop_ref and whatsapp_music_stop_ref[0]:
+            whatsapp_music_stop_ref[0].set()
+            logger.info("[hold_music] Stopped persistent WhatsApp music — new tool call starting")
+
+        # Wait for any in-flight bot speech to finish before starting music.
+        # Azure fires the function call handler while the preceding TTS (e.g. MSG_HOLD_SHORT)
+        # is still playing — starting music immediately would overlap the spoken message.
+        if bot_speaking_event and bot_speaking_event.is_set():
+            deadline = asyncio.get_event_loop().time() + 10.0
+            while bot_speaking_event.is_set():
+                if asyncio.get_event_loop().time() > deadline:
+                    logger.warning("[hold_music] Timeout waiting for in-flight speech to finish — starting music anyway")
+                    break
+                await asyncio.sleep(0.020)
+            logger.info("[hold_music] In-flight speech finished — starting hold music now")
+
         _stop = asyncio.Event()
         _music_task = None
         if task_ref[0] and hold_music_path:
             _music_task = asyncio.create_task(
-                _stream_hold_music_loop(task_ref, hold_music_path, _stop)
+                _stream_hold_music_loop(task_ref, hold_music_path, _stop, bot_speaking_event=bot_speaking_event)
             )
         try:
             await handler(params)
         finally:
+            # Wait for bot to start speaking before stopping music — covers LLM response latency gap
+            if bot_speaking_event:
+                try:
+                    await asyncio.wait_for(bot_speaking_event.wait(), timeout=5.0)
+                except asyncio.TimeoutError:
+                    logger.warning("[hold_music] Timeout waiting for bot to start speaking — stopping music anyway")
             _stop.set()
             if _music_task:
                 _music_task.cancel()
@@ -155,6 +185,27 @@ def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = "")
                     pass
     return wrapper
 
+
+
+def _make_persistent_music_handler(handler, task_ref: list, hold_music_path: str, bot_speaking_event: asyncio.Event, whatsapp_music_stop_ref: list):
+    """Wrap send_whatsapp_message so music starts with the HTTP call and persists indefinitely.
+
+    Unlike _wrap_handler_with_mixer, music is NOT stopped when the handler returns.
+    It runs until whatsapp_music_stop_ref[0] is set externally (by transfer, disconnect, or a new tool call).
+    Pauses automatically during bot speech. Resumes automatically when bot stops speaking.
+    """
+    async def wrapper(params: FunctionCallParams):
+        # Create a fresh stop event for this WhatsApp music session
+        stop_event = asyncio.Event()
+        whatsapp_music_stop_ref[0] = stop_event
+        if task_ref[0] and hold_music_path:
+            asyncio.create_task(
+                _stream_hold_music_loop(task_ref, hold_music_path, stop_event, bot_speaking_event=bot_speaking_event)
+            )
+            logger.info("[hold_music] Persistent WhatsApp hold music started")
+        await handler(params)
+        # Do NOT stop music here — it persists until whatsapp_music_stop_ref[0].set() is called
+    return wrapper
 
 
 def _load_wav_pcm(hold_music_path: str, output_sample_rate: int) -> bytes:
@@ -186,10 +237,11 @@ def _ensure_mixer_wav(src_path: str, target_rate: int = 24000) -> str:
     return out_path
 
 
-async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_event: asyncio.Event, output_sample_rate: int = 24000):
+async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_event: asyncio.Event, bot_speaking_event: asyncio.Event = None, output_sample_rate: int = 24000):
     """Stream hold music in a loop until stop_event is set. Fire-and-forget via asyncio.create_task().
 
     Uses the module-level WAV cache — no disk I/O on hot path.
+    Automatically pauses when bot_speaking_event is set (bot is speaking) and resumes when cleared.
     """
     task = task_ref[0]
     if task is None:
@@ -210,6 +262,9 @@ async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_eve
             for i in range(0, len(raw_pcm), chunk_bytes):
                 if stop_event.is_set():
                     return
+                if bot_speaking_event and bot_speaking_event.is_set():
+                    await asyncio.sleep(0.020)  # bot is speaking — pause music, do not push frames
+                    continue
                 chunk = raw_pcm[i:i + chunk_bytes]
                 if chunk:
                     frame = OutputAudioRawFrame(audio=chunk, sample_rate=output_sample_rate, num_channels=1)
@@ -224,8 +279,12 @@ async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_eve
 
 ############# MAKE Transfer while sending Intent ################
 
-def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = ""):
+def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None):
     async def transfer_to_agent(params: FunctionCallParams):
+        # Stop persistent WhatsApp hold music if running
+        if whatsapp_music_stop_ref and whatsapp_music_stop_ref[0]:
+            whatsapp_music_stop_ref[0].set()
+            logger.info("[transfer_to_agent] Stopped persistent WhatsApp music")
         reason = params.arguments.get("reason", "Customer requested a human agent")
         intent = params.arguments.get("intent", "Default")
         language = params.arguments.get("language", "English")
@@ -323,8 +382,12 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
     return transfer_to_agent
 
 
-def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = ""):
+def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None):
     async def disconnect_call(params: FunctionCallParams):
+        # Stop persistent WhatsApp hold music if running
+        if whatsapp_music_stop_ref and whatsapp_music_stop_ref[0]:
+            whatsapp_music_stop_ref[0].set()
+            logger.info("[disconnect_call] Stopped persistent WhatsApp music")
         reason = params.arguments.get("reason", "Query resolved")
         raw_intents = params.arguments.get("intents", [])
         if isinstance(raw_intents, str):
@@ -1014,12 +1077,16 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         audio_gate=audio_gate,
     )
 
-    # Deferred task reference — allows play_audio handler to queue frames after task is created
+    # Deferred task reference — allows hold music handlers to queue frames after task is created
     task_ref = [None]
 # Shared dict written by tool handlers, read in on_pipeline_finished
     call_data: dict = {}
     # Set by BotSpeakingObserver — used to time transfer/disconnect
     _bot_stopped_speaking = asyncio.Event()
+    # Set when bot is actively speaking, cleared when stopped — used to pause hold music during speech
+    _bot_speaking = asyncio.Event()
+    # One-element list holding the stop event for the current persistent WhatsApp hold music task
+    _whatsapp_music_stop_ref = [None]
 
     # Register async tool handlers
     if hasattr(llm, "register_function"):
@@ -1027,27 +1094,30 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             for tool_name, tool_config in redis_tools.items():
                 s_name = sanitize_tool_name(tool_name)
                 handler = build_redis_tool_handler(tool_name, tool_config)
-                handler = _wrap_handler_with_mixer(handler, task_ref, _hold_music_path)
+                if s_name == "send_whatsapp_message":
+                    # Persistent music — starts with HTTP call, runs until stopped externally
+                    handler = _make_persistent_music_handler(handler, task_ref, _hold_music_path, _bot_speaking, _whatsapp_music_stop_ref)
+                else:
+                    # Standard music — starts with HTTP call, stops when bot begins speaking
+                    handler = _wrap_handler_with_mixer(handler, task_ref, _hold_music_path, bot_speaking_event=_bot_speaking, whatsapp_music_stop_ref=_whatsapp_music_stop_ref)
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
 
         # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
         # Register human transfer handler (file-based — sends Genesys disconnect event)
-        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path)
+        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
-        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path)
+        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref)
         llm.register_function("disconnect_call", wrap_tool(disconnect_handler, "disconnect_call", turn_tracker))
-        # Register play_audio handler (streams hold music WAV to caller)
-        play_audio_handler = make_play_audio_handler(task_ref, _hold_music_path)
-        llm.register_function("play_audio", wrap_tool(play_audio_handler, "play_audio", turn_tracker))
+        # play_audio removed — hold music is now fully infrastructure-driven
 
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
     # ──────────────────────────────────────────────────────────────
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
-    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking, audio_gate=audio_gate)
+    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking, audio_gate=audio_gate, bot_speaking_event=_bot_speaking)
 ########### Added for the nudge detection for Silence monitoring ###########
     _nudge_count = 0
     _last_user_speech = time.monotonic()

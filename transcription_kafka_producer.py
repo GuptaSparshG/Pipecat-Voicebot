@@ -195,12 +195,14 @@ class TranscriptionKafkaProducer:
             "timestamp": datetime.utcnow().isoformat(),
         }
 
+        logger.info(f"[Kafka] Publishing transcription — session={session_id} role={role} is_interim={is_interim} text={text!r}")
         try:
             await self._producer.send(
                 KAFKA_TOPIC,
                 key=session_id,
                 value=message,
             )
+            logger.info(f"[Kafka] Transcription published — session={session_id} role={role}")
         except Exception as e:
             logger.error(f"[Kafka] Failed to publish transcription for session {session_id}: {e}")
 
@@ -236,6 +238,7 @@ class TranscriptionKafkaProducer:
             "timestamp": datetime.utcnow().isoformat(),
         }
 
+        logger.info(f"[Kafka] Publishing audio stream event — session={session_id} event={event_type} input_rate={input_sample_rate} output_rate={output_sample_rate} channels={num_channels}")
         try:
             await self._producer.send(
                 KAFKA_AUDIO_TOPIC,
@@ -282,6 +285,7 @@ class TranscriptionKafkaProducer:
             "timestamp": datetime.utcnow().isoformat(),
         }
 
+        logger.info(f"[Kafka] Publishing audio chunk — session={session_id} channel={channel} seq={sequence} rate={sample_rate} size={len(audio)}B")
         try:
             await self._producer.send(
                 KAFKA_AUDIO_TOPIC,
@@ -313,6 +317,7 @@ class TranscriptionKafkaProducer:
             **(metadata or {}),
         }
 
+        logger.info(f"[Kafka] Publishing session event — session={session_id} event={event_type} metadata={metadata}")
         try:
             await self._producer.send(
                 KAFKA_TOPIC,

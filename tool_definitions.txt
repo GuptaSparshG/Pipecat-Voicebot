@@ -1,7 +1,7 @@
 {
     "retrieve_booking_by_pnr": {
         "description": "Retrieve booking details by PNR / record locator",
-        "url": "/api/tool-service/tool/bookings/v2/checks",
+        "url": "/api/tool-service/tool/bookings/checks",
         "method": "GET",
         "headers": {
             "Content-Type": "application/json"

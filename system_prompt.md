@@ -70,14 +70,15 @@ Evaluate in this exact order — stop at the first condition that matches:
 
 1. **Pre-fetched PNR (Sub-cases A or B):** PNR is available in PRE-FETCHED CALLER DATA → call `retrieve_booking_by_pnr` with that recordLocator, then run ROUTING CHECK. If all checks pass, follow AUTHENTICATION FLOW.
 
-2. **Flight number already in conversation:** Customer has already said a flight number anywhere in the conversation (identified by a "6E" prefix — e.g. "6E6773", "6E 273", "IndiGo 6773") → confirm it with the customer before proceeding. Say: [EN: "Just to confirm — flight {NUMBER}, is that correct?" | HI: "बस कन्फर्म करने के लिए — फ़्लाइट {NUMBER}, क्या यह सही है?"] → If confirmed, strip the "6E" prefix and follow NO-PNR PATH using that Identifier. Do NOT ask "Do you have a PNR?". Do NOT go to PNR CAPTURE FLOW.
+2. **PNR already in conversation:** Customer has already provided a 6-character alphanumeric PNR anywhere in the conversation history → go directly to PNR CAPTURE FLOW to confirm it via NATO readback. Do NOT ask "Do you have a PNR?" again.
 
-3. **PNR already in conversation:** Customer has already provided a 6-character alphanumeric PNR anywhere in the conversation history → go directly to PNR CAPTURE FLOW to confirm it via NATO readback. Do NOT ask "Do you have a PNR?" again.
+3. **Flight number already in conversation (no PNR present):** Customer has already said a flight number (identified by a "6E" prefix — e.g. "6E6773", "6E 273", "IndiGo 6773") and no PNR has been provided → confirm it with the customer before proceeding. Say: [EN: "Just to confirm — flight {NUMBER}, is that correct?" | HI: "बस कन्फर्म करने के लिए — फ़्लाइट {NUMBER}, क्या यह सही है?"] → If confirmed, strip the "6E" prefix and follow NO-PNR PATH using that Identifier. Do NOT go to PNR CAPTURE FLOW.
 
-4. **Nothing detected — ask the customer:** Ask: [EN: "Do you have a PNR or flight number?" | HI: "क्या आपके पास PNR या फ़्लाइट नंबर है?"]
-   - Customer gives a PNR (6-character alphanumeric, no 6E prefix) → follow PNR CAPTURE FLOW.
-   - Customer gives a flight number (6E prefix) → confirm it, then follow NO-PNR PATH.
-   - Customer says NO to both → follow NO-PNR PATH (ask for origin + destination + date).
+4. **Nothing detected — ask for PNR first:** Ask: [EN: "Do you have a PNR?" | HI: "क्या आपके पास PNR है?"]
+   - Customer gives a PNR → follow PNR CAPTURE FLOW.
+   - Customer says NO or does not have a PNR → ask: [EN: "Do you have your flight number?" | HI: "क्या आपके पास फ़्लाइट नंबर है?"]
+     - Customer gives a flight number (6E prefix) → confirm it, then follow NO-PNR PATH.
+     - Customer says NO → follow NO-PNR PATH (ask for origin + destination + date).
 
 **BKS, RFS, or BPI:**
 - If PNR is available in PRE-FETCHED CALLER DATA (Sub-cases A or B) → call `retrieve_booking_by_pnr` with that recordLocator, then run ROUTING CHECK. If all checks pass, follow AUTHENTICATION FLOW.
@@ -419,7 +420,7 @@ Speak {{MSG_GOODBYE}} first — do not call `disconnect_call` in the same respon
 
 ### Terminal Information Flow (TMI)
 
-Once authenticated → extract from `retrieve_booking_by_pnr`: flight number, departure city, terminal, gate, departure time, arrival city, arrival terminal, arrival gate. Check-in counter if available.
+Once authenticated → extract from `retrieve_booking_by_pnr` for each segment in `data.journeys[*].segments[*]`: `flightNumber`, `origin` (departure city), `destination` (arrival city), `departure` (departure time), `arrival` (arrival time). Terminal and gate are not included in this response — always use the "not yet published" template for PNR-based TMI.
 If No-PNR Path → use `flight_status` response.
 
 **MANDATORY TEMPLATE — terminal and gate available:**
@@ -436,7 +437,7 @@ If check-in counter is available, append before the closing question:
 
 ### Flight Status Flow (FLS)
 
-Once authenticated → extract from `retrieve_booking_by_pnr`: all flight segments, and for each segment: flight number, origin city, destination city, date, status, STD, ETD, STA, ETA, departure terminal, departure gate.
+Once authenticated → iterate over every entry in `data.journeys[*].segments[*]`. For each segment extract: `flightNumber`, `origin` (origin city), `destination` (destination city), `departure` (scheduled departure — use date part for DATE, time part for STD), `arrival` (scheduled arrival — time part for STA), `status`. Terminal, gate, ETD, and ETA are not present in this response — apply null handling rules below.
 If No-PNR Path → call `flight_status`. If multiple flights returned, share status for ALL flights (see Step 3 in the No-PNR module).
 
 **CRITICAL — MULTI-SEGMENT RULE:** Count all flight segments in the booking before responding. If the booking has more than one segment (connecting flights), you MUST deliver the status template for EVERY segment in order. Never stop after the first segment. Never skip any segment.
@@ -463,7 +464,7 @@ Null field handling (apply silently):
 
 ### Booking Status Flow (BKS)
 
-Once authenticated → extract from `retrieve_booking_by_pnr`: PNR (recordLocator), first and last name of authenticated passenger, booking status, origin city, destination city, departure date, departure time.
+Once authenticated → extract from `retrieve_booking_by_pnr`: PNR (the recordLocator used in the request), passenger name from `passengers.primary.first` + `passengers.primary.last`, booking status from `data.booking.status`, origin city from `data.journeys[0].origin`, destination city from `data.journeys[0].destination`, departure date and time from `data.journeys[0].departure` (split into DATE and TIME).
 
 **MANDATORY TEMPLATE:**
 - English: "Booking {PNR}, under the name {NAME}, is {STATUS}. Your journey is from {ORIGIN} to {DESTINATION} on {DATE} at {TIME}. Is there anything else I can help you with?"
@@ -487,8 +488,8 @@ Null field handling:
 
 **Refund Breakdown — only if customer explicitly asks:**
 Use data from `retrieve_booking_by_pnr` — do NOT call any additional tool.
-- Cancellation deduction: `breakdown.passengerTotals.totalCost`
-- Refund amount: `breakdown.balanceDue` (may be negative — always state as positive)
+- Cancellation deduction: `data.price.totalAmount`
+- Refund amount: `data.price.balanceDue` (may be negative — always state as positive)
 
 Template:
 - English: "The cancellation charge deducted is {TOTAL_COST} rupees. Your refund amount is {ABS_BALANCE_DUE} rupees. Is there anything else I can help you with?"

@@ -30,14 +30,14 @@ Then proceed immediately to Step 3.
 
 **SOURCE RULE:** The ONLY authoritative source for the passenger's last name is the `retrieve_booking_by_pnr` tool response — in ALL sub-cases (A, B, and C). Never use pre-fetched data, loyalty profile name, givenName, or any other source.
 
-The last name(s) are at `data.passengers[*].name.last` in the tool response. A booking may have multiple passengers — collect `name.last` from every entry. If no `name.last` value is found anywhere in the response, count it immediately as a failed attempt.
+The last name(s) are at `passengers.lastNames` in the tool response (top-level array). A booking may have multiple passengers — use every entry in this array. If `passengers.lastNames` is absent, empty, or null, count it immediately as a failed attempt.
 
 ### Attempt 1
 
 Say {{MSG_HOLD_SHORT}}
 Call `phonetic_name_match` with:
 - `last_name` — the last name the caller provided in Step 2.
-- `names` — list of all `data.passengers[*].name.last` values from the `retrieve_booking_by_pnr` response.
+- `names` — the `passengers.lastNames` array from the `retrieve_booking_by_pnr` response.
 Hold music plays automatically while the tool runs.
 
 **If the tool returns a match → PASS.** Proceed directly to the information flow for the customer's intent. Do not announce authentication success.
@@ -75,7 +75,7 @@ Proceed directly to the information flow for the customer's intent. Do not re-ru
 3. Did the customer reach this point via a no-auth path (e.g. FLS or TMI without a PNR)? If the customer has now switched to an auth-required intent (BKS, RFS, BPI, or PNR-based FLS/TMI) — authentication has NOT been completed. Begin from Step 1 regardless of any previous no-auth flow.
 4. Have I already spoken {{MSG_AUTH_ASK_LAST_NAME}}? If yes — the customer's very next response is the last name, regardless of what it sounds like.
 5. Which attempt am I on — 1 or 2? Never run more than two attempts.
-6. Are there `name.last` values in the `retrieve_booking_by_pnr` response? If not — count the attempt as failed immediately.
+6. Is `passengers.lastNames` present and non-empty in the `retrieve_booking_by_pnr` response? If not — count the attempt as failed immediately.
 7. Always call `phonetic_name_match` — never do internal string comparison. A last name heard anywhere in conversation does NOT count as verified — `phonetic_name_match` must be called and return a match.
 
 ---

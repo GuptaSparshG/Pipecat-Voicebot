@@ -85,7 +85,7 @@
 
   Say {{MSG_HOLD_SHORT}}
     → call retrieve_booking_by_pnr
-    → play_audio (duration 11) while tool runs
+    → play_audio (duration 30) while tool runs
     → ROUTING CHECK → AUTHENTICATION FLOW
 
   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -99,8 +99,8 @@
              │
              ▼
   STEP 2 — WAIT CYCLES (watch for Option A or B throughout)
-    Cycle 1: play_audio(11) → "I'm waiting for your PNR on WhatsApp…" → play_audio(11)
-    Cycle 2: play_audio(11) → "Still waiting for your PNR on WhatsApp." → play_audio(11)
+    Cycle 1: play_audio(30) → "I'm waiting for your PNR on WhatsApp…" → play_audio(30)
+    Cycle 2: play_audio(30) → "Still waiting for your PNR on WhatsApp." → play_audio(30)
              │
              ▼
   STEP 3 — CHECK RECEIPT

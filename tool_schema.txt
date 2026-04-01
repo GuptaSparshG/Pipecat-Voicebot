@@ -187,21 +187,6 @@
     },
     {
         "type": "function",
-        "name": "play_audio",
-        "description": "Play hold music to the caller for a specified number of seconds. Use during the WhatsApp PNR waiting period between spoken messages.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "duration": {
-                    "type": "integer",
-                    "description": "Duration in seconds to play hold music (e.g. 5)"
-                }
-            },
-            "required": ["duration"]
-        }
-    },
-    {
-        "type": "function",
         "name": "transfer_to_agent",
         "description": "Transfer the caller to a human agent when they explicitly request one or when the bot cannot resolve the issue.",
         "parameters": {

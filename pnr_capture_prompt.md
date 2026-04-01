@@ -76,7 +76,7 @@ Read the 6-character PNR back to the caller using NATO codewords for every lette
 
 After NATO readback, wait for the caller's response. This is a single yes/no gate — there are no corrections within an attempt.
 
-**Confirmed (yes / correct / haan / sahi hai):**
+**Confirmed (yes / correct / haan / ha / hanji / sahi hai):**
 → PNR is confirmed. Go to PNR Confirmed block.
 
 **Anything else — correction needed, rejection, no response, or any hesitation:**
@@ -84,6 +84,7 @@ After NATO readback, wait for the caller's response. This is a single yes/no gat
 
 This includes:
 - Caller says "no" or "wrong" (with or without naming a correction)
+- Caller says "sahi nahi hai" or "nahi" or "galat hai"
 - Caller says "almost, just change one thing"
 - Caller gives a correction unprompted
 - Caller is silent or unresponsive

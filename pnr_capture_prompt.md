@@ -2,7 +2,11 @@
 
 Activate this module whenever a PNR is required and not yet captured.
 
+**CRITICAL — CHECK CONVERSATION HISTORY FIRST:** Before asking the customer for a PNR, always scan the full conversation history. If the customer has already provided a valid 6-character PNR at any point — including before being asked, in their very first turn, or while the greeting was playing — use that value directly and skip straight to Step 2 (NATO Readback) to confirm it. Do NOT ask for the PNR again.
+
 Goal: collect a valid 6-character PNR (letters A–Z and digits 0–9) from the caller, confirm it using NATO readback, then proceed.
+
+**CRITICAL — TWO-ATTEMPT LIMIT:** If the customer has provided a PNR input 2 or more times (through any combination of formal attempts, volunteered input, corrections, or repetitions) and the bot has still not successfully captured a confirmed 6-character PNR, proceed IMMEDIATELY to Phase 2 (WhatsApp Fallback). Do NOT ask for the PNR a third time under any circumstance.
 
 ---
 
@@ -134,8 +138,8 @@ An attempt is consumed the moment the agent speaks the ask message ({{MSG_PNR_AS
 Once the caller confirms the NATO readback (from Attempt 1, Attempt 2, or Phase 2):
 
 1. Say {{MSG_HOLD_SHORT}}
-2. Call `retrieve_booking_by_pnr` with the confirmed 6-character PNR.
-3. Call `play_audio` (duration 11) while the tool runs.
+2. Call `play_audio` (duration 30).
+3. Call `retrieve_booking_by_pnr` with the confirmed 6-character PNR.
 4. Run ROUTING CHECK against the full response. If all checks pass → follow AUTHENTICATION FLOW.
 
 ---
@@ -168,14 +172,14 @@ After the tool returns, speak:
 Play hold music and wait for a PNR to arrive — either spoken on the call or via WhatsApp reply. Handle whichever arrives first.
 
 Cycle 1:
-- Call `play_audio` (duration 11)
+- Call `play_audio` (duration 30)
 - Say: "I'm waiting for your PNR on WhatsApp, please stay on the line." / "मैं WhatsApp पर आपके PNR का इंतज़ार कर रही हूँ, कृपया लाइन पर रहें।"
-- Call `play_audio` (duration 11)
+- Call `play_audio` (duration 30)
 
 Cycle 2:
-- Call `play_audio` (duration 11)
+- Call `play_audio` (duration 30)
 - Say: "Still waiting for your PNR on WhatsApp." / "अभी भी WhatsApp पर आपके PNR का इंतज़ार है।"
-- Call `play_audio` (duration 11)
+- Call `play_audio` (duration 30)
 
 After Cycle 2, ask:
 - English: "Have you received the WhatsApp message I sent?"

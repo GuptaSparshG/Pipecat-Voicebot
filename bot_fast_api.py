@@ -18,7 +18,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, BotStartedSpeakingFrame, BotStoppedSpeakingFrame, MixerEnableFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, BotStartedSpeakingFrame, BotStoppedSpeakingFrame
 from pipecat.audio.mixers.soundfile_mixer import SoundfileMixer
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
@@ -129,32 +129,32 @@ class BotSpeakingObserver(BaseObserver):
             logger.info(f"[BotSpeakingObserver] Gate opened after {seconds}s delay")
 
 
-def _wrap_handler_with_mixer(handler, task_ref: list):
-    """Wrap a tool handler so the SoundfileMixer plays during the HTTP call."""
+def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = ""):
+    """Wrap a tool handler so hold music streams continuously during the HTTP call.
+
+    Uses _stream_hold_music_loop (raw PCM injection) instead of MixerEnableFrame so
+    music starts in parallel with the HTTP call — eliminating the silence gap that occurs
+    when MixerEnableFrame is queued but not yet processed before the HTTP request fires.
+    """
     async def wrapper(params: FunctionCallParams):
-        task = task_ref[0]
-        if task:
-            await task.queue_frame(MixerEnableFrame(True))
+        _stop = asyncio.Event()
+        _music_task = None
+        if task_ref[0] and hold_music_path:
+            _music_task = asyncio.create_task(
+                _stream_hold_music_loop(task_ref, hold_music_path, _stop)
+            )
         try:
             await handler(params)
         finally:
-            task = task_ref[0]
-            if task:
-                await task.queue_frame(MixerEnableFrame(False))
+            _stop.set()
+            if _music_task:
+                _music_task.cancel()
+                try:
+                    await _music_task
+                except asyncio.CancelledError:
+                    pass
     return wrapper
 
-
-def _wrap_whatsapp_with_mute(handler, transport_ref: list):
-    """Wrap send_whatsapp_message: reserved for future mute logic.
-
-    audio_in muting disabled — audio_in_enabled=False breaks Azure VoiceLive session
-    (no InputAudioRawFrame reaches Azure, causing incorrect greeting and _audio_in_queue crash).
-    TODO: implement pre-greeting and WhatsApp mute using a pipeline gate processor instead.
-    """
-    async def wrapper(params: FunctionCallParams):
-        await handler(params)
-
-    return wrapper
 
 
 def _load_wav_pcm(hold_music_path: str, output_sample_rate: int) -> bytes:
@@ -1016,8 +1016,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     # Deferred task reference — allows play_audio handler to queue frames after task is created
     task_ref = [None]
-    transport_ref = [ws_transport]  # shared ref for _wrap_whatsapp_with_mute
-    # Shared dict written by tool handlers, read in on_pipeline_finished
+# Shared dict written by tool handlers, read in on_pipeline_finished
     call_data: dict = {}
     # Set by BotSpeakingObserver — used to time transfer/disconnect
     _bot_stopped_speaking = asyncio.Event()
@@ -1028,10 +1027,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             for tool_name, tool_config in redis_tools.items():
                 s_name = sanitize_tool_name(tool_name)
                 handler = build_redis_tool_handler(tool_name, tool_config)
-                if s_name == "send_whatsapp_message":
-                    handler = _wrap_whatsapp_with_mute(handler, transport_ref)
-                else:
-                    handler = _wrap_handler_with_mixer(handler, task_ref)
+                handler = _wrap_handler_with_mixer(handler, task_ref, _hold_music_path)
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
@@ -1196,7 +1192,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         def _wrap_module(name: str, content: str) -> str:
             return f'<module name="{name}">\n\n{content}\n\n</module>'
         
-        #vars.update({"ERM": "false"})
+        vars.update({"ERM": "false"})
         # ── Select prompt based on input_vars flags ──────────────────────────
         if str(vars.get("VIP_CIP", "")).lower() == "true" and _vip_prompt:
             active_prompt = _wrap_module("vip", _vip_prompt)

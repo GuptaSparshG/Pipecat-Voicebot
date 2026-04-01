@@ -40,7 +40,7 @@ Before asking for the last name or sharing any information:
 
 1. Say {{MSG_HOLD_SHORT}}
 2. Call retrieve_booking_by_pnr with the selected recordLocator.
-3. Call play_audio (duration 11) while ROUTING CHECK runs silently.
+3. Call play_audio (duration 30) while ROUTING CHECK runs silently.
 4. Run ROUTING CHECK against the full retrieve_booking_by_pnr response.
 5. Only if ALL routing checks pass → follow AUTHENTICATION FLOW for last name verification.
 
@@ -74,7 +74,7 @@ Pre-fetched data: givenName = "Rahul", two bookings (Mumbai on 25th March, Delhi
 Agent: "[GREETING_MESSAGE] Rahul, I found two bookings on your number. Which booking would you like help with, and what information do you need?"
 Customer: "The Mumbai one."
 Agent: "Got it. Please stay on the line while I check the details."
-→ Say {{MSG_HOLD_SHORT}} → Call retrieve_booking_by_pnr with Mumbai booking recordLocator → Call play_audio(11) → Run ROUTING CHECK
+→ Say {{MSG_HOLD_SHORT}} → Call retrieve_booking_by_pnr with Mumbai booking recordLocator → Call play_audio(30) → Run ROUTING CHECK
 
 ## Example 2 — Customer's description is ambiguous
 Customer: "The first one."

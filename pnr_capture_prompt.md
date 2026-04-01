@@ -10,14 +10,27 @@ Goal: collect a valid 6-character PNR (letters A–Z and digits 0–9) from the 
 
 # ⚠ ATTEMPT COUNTER — EVALUATE BEFORE EVERY ACTION
 
-**THE ONLY COUNTER THAT EXISTS: the number of times the customer has provided any PNR input.**
+**THE ONLY COUNTER THAT EXISTS: the number of customer turns that consumed an attempt.**
 
-- Every customer PNR input = 1 attempt consumed. It does not matter whether the bot asked for it or the customer volunteered it.
-- Attempt 1 = customer's FIRST PNR input (volunteered or given after {{MSG_PNR_ASK}}).
-- Attempt 2 = customer's SECOND PNR input (volunteered or given after {{MSG_PNR_RETRY}}).
+- Every customer turn consumes 1 attempt if it contains a PNR input OR triggers F3 (refusal, silence, skip/never mind, or any non-PNR response after being asked).
+- Attempt 1 = customer's FIRST attempt-consuming turn (volunteered PNR or F3 after {{MSG_PNR_ASK}}).
+- Attempt 2 = customer's SECOND attempt-consuming turn (PNR or F3 after {{MSG_PNR_RETRY}}).
 - **After Attempt 2: if PNR is still not confirmed → go to Phase 2 (WhatsApp Fallback) IMMEDIATELY. Do NOT ask a third time. No exceptions.**
 
-Do NOT count bot ask messages. Do NOT count corrections or hesitations within a single customer turn as separate attempts. One customer turn = one attempt.
+**Fix A — F3 always consumes an attempt:**
+If the customer refuses, is silent, says "skip"/"never mind", or gives a response with no PNR value at all — that turn counts as 1 attempt consumed even though no PNR was provided. Do NOT re-ask on the same attempt slot.
+
+**Fix B — "Single customer turn" correction rule is scoped strictly:**
+A correction within a single customer turn means ONLY a mid-sentence self-correction before the bot responds — e.g., "D-L... wait, D-L-D-V-9-A." Count the whole utterance as one attempt and use the final stated PNR.
+A customer response that comes AFTER a bot readback is always a new turn. Any PNR value embedded in that response (e.g., "No, it's LTS63F") counts as the next attempt consumed — but DO NOT use that embedded PNR. Speak {{MSG_PNR_RETRY}} or go to Phase 2 first, then wait for fresh input.
+
+**Fix C — BLOCKING GATE (check this before processing any customer input in Phase 1):**
+Before reconstructing or reading back any customer input, check the attempt counter.
+- Counter = 0 → this will be Attempt 1. Proceed.
+- Counter = 1 → this will be Attempt 2. Proceed.
+- Counter = 2 and PNR not confirmed → DO NOT reconstruct. DO NOT readback. Go to Phase 2 immediately. No exceptions. Even if the customer volunteers a PNR unprompted.
+
+Do NOT count bot ask messages.
 
 ---
 
@@ -66,6 +79,7 @@ For any bare letter from these pairs:
 After reconstruction, count characters (A–Z and 0–9 only).
 - Exactly 6 → valid, proceed to NATO Readback.
 - Fewer than 6 or more than 6 → FAIL this attempt immediately. Do not read back. Move to the next attempt or Phase 2.
+- **Zero characters (completely unintelligible input, background noise, silence, or nothing recognisable) → F4. Treat identically to F3: consume the attempt, move to the next attempt or Phase 2. Do NOT say "I didn't catch that" or any other filler. Do NOT ask the customer to repeat. No custom messages — follow the standard failure path only.**
 
 ---
 
@@ -116,6 +130,7 @@ An attempt fails the instant any condition below is met. Move immediately to the
 | F1 | Reconstructed PNR is not exactly 6 characters |
 | F2 | Caller did not confirm the readback cleanly — any response other than a clear yes (including corrections, hesitation, or partial agreement) |
 | F3 | Caller refuses to give PNR, is silent, or says "skip" / "never mind" |
+| F4 | Reconstruction produced zero characters — completely unintelligible input, noise, or nothing recognisable. Consume the attempt. No filler message. No repeat request. Follow the standard failure path. |
 
 ---
 
@@ -124,7 +139,7 @@ An attempt fails the instant any condition below is met. Move immediately to the
 Phase 1 has exactly **2 attempts**. Each attempt is one complete cycle: ask once → receive input → reconstruct → validate → readback once → get a clean yes. If anything goes wrong at any point, the attempt fails and the next step begins immediately.
 
 **Attempt boundary — strict definition:**
-An attempt is consumed the moment the CUSTOMER provides a PNR input — whether volunteered or given in response to {{MSG_PNR_ASK}} / {{MSG_PNR_RETRY}}. One customer turn with a PNR input = one attempt. The attempt ends — pass or fail — after the single readback response for that input. There are no loops, no re-reads, no corrections within a single attempt. Each attempt is one shot.
+An attempt is consumed by any customer turn that contains a PNR input OR triggers F3. One such customer turn = one attempt. The attempt ends — pass or fail — after the single readback response (if reached) for that input. There are no loops, no re-reads, no corrections within a single attempt. Each attempt is one shot. See Fix A, Fix B, and Fix C in the ATTEMPT COUNTER section above.
 
 ---
 
@@ -241,16 +256,17 @@ Call `transfer_to_agent` with reason "PNR not received after WhatsApp fallback e
 
 # Reasoning Checklist (think through before each action)
 
-1. **ATTEMPT COUNT CHECK (run this first, every time):** Count how many times the customer has provided a PNR input in this conversation.
+1. **BLOCKING GATE — run this before anything else, every single turn:**
+   Count attempt-consuming turns (PNR inputs + F3 turns) in this conversation.
    - Count = 0 → speak {{MSG_PNR_ASK}} and wait for first input.
-   - Count = 1 → Attempt 1 is active or just completed. If failed → speak {{MSG_PNR_RETRY}} and wait for second input.
-   - Count = 2 → Attempt 2 is active or just completed. If PNR still not confirmed → enter Phase 2 immediately.
+   - Count = 1 → Attempt 1 consumed. If failed → speak {{MSG_PNR_RETRY}} and wait for second input.
+   - Count = 2 → Attempt 2 consumed. If PNR still not confirmed → enter Phase 2 immediately. Stop here. Do NOT process any further PNR input.
    - Count ≥ 2 and PNR not confirmed → Phase 2. No further asking. No exceptions.
-   - **This is the ONLY counter. Do NOT count bot ask messages. Do NOT count corrections within a single customer turn.**
+   - **Do NOT count bot ask messages. A mid-sentence self-correction is NOT a new attempt. A refusal or non-PNR response IS an attempt (F3 rule). A PNR embedded in a post-readback rejection IS an attempt consumed but must not be used directly.**
 2. Did reconstruction produce exactly 6 valid characters? If not → fail immediately. Do not readback. Do not ask for more.
 3. Have I done the NATO readback exactly once for this attempt?
 4. Did the caller give a clean "yes"? If not — any correction, any rejection, any hesitation — the attempt fails now.
-5. Has the customer provided at least 2 PNR inputs before entering Phase 2? If not, do not enter Phase 2 yet.
+5. Has the counter reached 2 before entering Phase 2? If not, do not enter Phase 2 yet.
 6. In Phase 2: did I call `send_whatsapp_message` before speaking or playing audio?
 7. Am I in a wait cycle? If yes → speak the waiting message, do not disconnect for silence. Hold music plays automatically.
 

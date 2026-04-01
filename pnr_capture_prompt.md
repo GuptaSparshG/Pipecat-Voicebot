@@ -46,6 +46,22 @@ Examples:
 - "oh" → the letter O (Oscar), NOT the digit zero.
 - Mixed input (some NATO words, some bare letters, some digits) is fully valid.
 
+**Phonetically confused bare letters — extra caution:**
+The following letter pairs sound nearly identical when spoken as isolated letters. If a bare letter (not a NATO word) falls into one of these pairs, treat it as low-confidence:
+
+| Often confused | Sounds like |
+|---|---|
+| B ↔ P | "bee" / "pee" |
+| M ↔ N | "em" / "en" |
+| T ↔ D | "tee" / "dee" |
+| V ↔ B | "vee" / "bee" |
+| F ↔ S | "ef" / "es" |
+
+For any bare letter from these pairs:
+- Accept the most likely character for reconstruction.
+- During NATO Readback (Step 2), be especially deliberate for that character — say the NATO codeword clearly and at a measured pace. It is the only correction gate available.
+- Never skip or rush the readback for these characters.
+
 **Validate length:**
 After reconstruction, count characters (A–Z and 0–9 only).
 - Exactly 6 → valid, proceed to NATO Readback.
@@ -202,7 +218,7 @@ If NO → resend WhatsApp message with same parameters → say "I've resent the 
 - Run Step 2 (NATO readback).
 - Run Step 3 (confirm).
 - Confirmed → go to PNR Confirmed.
-- Any failure (F1, F5, F6) → go to Option C immediately. No further retry.
+- Any failure (F1, F2, F3) → go to Option C immediately. No further retry.
 
 **Option B — WhatsApp reply arrives (tagged `[WhatsApp reply from customer]: {value}`):**
 - Run Step 1 (reconstruct silently from the reply text).

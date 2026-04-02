@@ -94,5 +94,9 @@
   "MSG_WHATSAPP_SENT": {
     "en": "I've sent the details to your WhatsApp.",
     "hi": "मैंने जानकारी आपके WhatsApp पर भेज दी है।"
+  },
+  "MSG_WHATSAPP_FALLBACK": {
+    "en": "I'm having trouble capturing your PNR. I've sent you a WhatsApp message — please reply with your PNR there. It will take up to 30 seconds to retrieve the PNR.",
+    "hi": "मुझे आपका PNR समझने में कठिनाई हो रही है। मैंने आपको WhatsApp पर एक मैसेज भेजा है — कृपया वहाँ अपना PNR रिप्लाई करें। PNR प्राप्त करने में 30 सेकंड तक का समय लग सकता है।"
   }
 }

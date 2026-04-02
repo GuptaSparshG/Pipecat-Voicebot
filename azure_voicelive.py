@@ -1429,7 +1429,7 @@ class AzureVoiceLiveLLMService(LLMService):
 
 #######  Whatsapp Not foregtting approach #############
     async def inject_text_input(self, text: str):
-        """Inject text into conversation history (silent, no trigger)."""
+        """Inject text as a user message and trigger an immediate response (NATO readback)."""
         if not self._connection or not self._session_ready:
             logger.warning(f"[VoiceLive] Cannot inject text — session not ready: {text[:80]}")
             return
@@ -1452,7 +1452,8 @@ class AzureVoiceLiveLLMService(LLMService):
                     logger.debug(f"[VoiceLive] Format 2 failed: {e2}")
 
             if item_created:
-                logger.info(f"[VoiceLive] Injected text into history (no trigger): {text[:80]}")
+                await self._connection.response.create()
+                logger.info(f"[VoiceLive] Injected text and triggered response: {text[:80]}")
             else:
                 logger.warning(f"[VoiceLive] Failed to inject text into history: {text[:80]}")
         except Exception as e:
@@ -1471,6 +1472,18 @@ class AzureVoiceLiveLLMService(LLMService):
             # session config. Mark that we need a reconnect as soon as session is ready
             # so _setup_session() re-runs with the updated _system_instruction.
             self._needs_reconnect_on_session_ready = True
+
+    async def update_voice(self, voice: str):
+        """Update the TTS voice. Call before the connect gate opens for a zero-reconnect switch;
+        call after session is ready to trigger a full reconnect with the new voice."""
+        logger.info(f"[Voice] update_voice: {self._voice!r} → {voice!r}")
+        self._voice = voice
+        if self._session_ready:
+            await self._reconnect()
+        elif self._setup_session_done:
+            self._needs_reconnect_on_session_ready = True
+        # If called before _connect() runs (gate not yet open), self._voice is
+        # picked up directly by _setup_session() — no reconnect needed.
 
     # ─── Context Aggregator ───────────────────────────────
 

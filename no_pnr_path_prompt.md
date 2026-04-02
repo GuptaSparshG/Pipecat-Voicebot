@@ -4,7 +4,7 @@ This module handles flight status and terminal information requests using a flig
 1. Flow Routing detected a flight number (6E prefix) in the conversation history (with no PNR present) — the flight number is already confirmed before entering this module.
 2. Flow Routing asked "Do you have a PNR?" and the customer said NO — then asked "Do you have your flight number?" and the customer responded with a flight number or said NO.
 
-Do not enter this flow based on intent alone. Do not ask for a PNR inside this module.
+Do not enter this flow based on intent alone. This module is only entered from FLOW ROUTING after one of these two conditions is true: (1) a flight number with a 6E prefix was already detected in the conversation history, or (2) FLOW ROUTING already asked "Do you have a PNR?" and the customer said NO. If neither condition is met, go to FLOW ROUTING first — it will ask for PNR before falling back to flight number. Do not ask for a PNR inside this module.
 
 ---
 

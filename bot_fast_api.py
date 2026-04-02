@@ -127,17 +127,22 @@ class BotSpeakingObserver(BaseObserver):
     Sets/clears bot_speaking_event to allow hold music to pause during bot speech.
     """
 
-    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None, bot_speaking_event: asyncio.Event = None):
+    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None, bot_speaking_event: asyncio.Event = None, whatsapp_music_stop_ref: list = None):
         super().__init__()
         self._stopped = bot_stopped_event
         self._speaking = bot_speaking_event
         self._audio_gate = audio_gate
         self._gate_opened = False  # latch — opens only once (greeting turn)
+        self._whatsapp_music_stop_ref = whatsapp_music_stop_ref
 
     async def on_push_frame(self, src, dst, frame, direction, timestamp):
         if isinstance(frame, BotStartedSpeakingFrame):
             if self._speaking:
                 self._speaking.set()
+            # Stop WhatsApp hold music permanently the moment bot starts speaking
+            if self._whatsapp_music_stop_ref and self._whatsapp_music_stop_ref[0] and not self._whatsapp_music_stop_ref[0].is_set():
+                self._whatsapp_music_stop_ref[0].set()
+                logger.info("[BotSpeakingObserver] WhatsApp hold music stopped — bot started speaking")
             if self._audio_gate and not self._gate_opened:
                 self._gate_opened = True
                 asyncio.create_task(self._open_gate_after_delay(8))
@@ -351,21 +356,15 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', Skill='{skill}'")
         print(f"[transfer_to_agent] >>> TRANSFER TRIGGERED | reason='{reason}' | intent='{intent}' | Queue='{queue}' | Skill='{skill}'", flush=True)
 
-        # Clear the event before triggering the LLM so we don't catch a stale signal
+        # HARD RULE: farewell message MUST be fully spoken before transfer is sent.
+        # bot_stopped_speaking fires when BotStoppedSpeakingFrame passes through the pipeline.
+        # No music. No result_callback (would trigger a second LLM message via response.create()).
         bot_stopped_speaking.clear()
-        # Let the bot speak the farewell — wait for TTS to finish instead of fixed sleep
-        await params.result_callback({"status": "transfer_initiated", "reason": reason})
-        # Start hold music now — WAV loads in thread so event loop stays responsive
-        _music_stop = asyncio.Event()
-        _music_task = None
-        if task_ref is not None and hold_music_path:
-            _music_task = asyncio.create_task(_stream_hold_music_loop(task_ref, hold_music_path, _music_stop))
         try:
             await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
-            logger.info("[transfer_to_agent] Bot finished speaking — sending disconnect")
+            logger.info("[transfer_to_agent] Bot finished speaking — sending transfer")
         except asyncio.TimeoutError:
-            logger.warning("[transfer_to_agent] Timeout waiting for bot to stop speaking — sending disconnect anyway")
-        # Music keeps playing through disconnect send — stop it after
+            logger.warning("[transfer_to_agent] Timeout waiting for bot to stop speaking — sending transfer anyway")
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {
@@ -395,14 +394,6 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         except Exception as e:
             logger.error(f"[transfer_to_agent] Failed: {e}")
         finally:
-            # Stop hold music now that disconnect is sent
-            _music_stop.set()
-            if _music_task:
-                _music_task.cancel()
-                try:
-                    await _music_task
-                except asyncio.CancelledError:
-                    pass
             output_vars["intents"] = [intent]
             output_vars["human_transfer"] = True
             serializer.set_output_variables(output_vars)
@@ -460,27 +451,14 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
         call_data["Status"] = "Closed"
 
-        # The goodbye (MSG_GOODBYE) is spoken by the LLM before calling this tool.
-        # bot_stopped_speaking is set when BotStoppedSpeakingFrame fires after that speech.
-        # Two cases:
-        #   (a) Goodbye already finished before handler runs → event is set → proceed immediately.
-        #   (b) Goodbye TTS still playing in pipeline → event not set yet → wait for it to finish.
-        # We do NOT clear the event — clearing would discard case (a) and force a 10s timeout.
-        await params.result_callback({"status": "disconnecting", "reason": reason})
-        # Stream hold music only if goodbye is still in flight (event not yet set)
-        _music_stop = asyncio.Event()
-        _music_task = None
-        if not bot_stopped_speaking.is_set():
-            if task_ref is not None and hold_music_path:
-                _music_task = asyncio.create_task(_stream_hold_music_loop(task_ref, hold_music_path, _music_stop))
-            try:
-                await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
-                logger.info("[disconnect_call] Bot finished speaking — sending disconnect")
-            except asyncio.TimeoutError:
-                logger.warning("[disconnect_call] Timeout waiting for bot to stop speaking — sending disconnect anyway")
-        else:
-            logger.info("[disconnect_call] Goodbye already spoken — sending disconnect immediately")
-        # Music keeps playing through disconnect send — stop it after
+        # HARD RULE: goodbye message MUST be fully spoken before disconnect is sent.
+        # No music. No result_callback (would trigger a second LLM message via response.create()).
+        bot_stopped_speaking.clear()
+        try:
+            await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
+            logger.info("[disconnect_call] Bot finished speaking — sending disconnect")
+        except asyncio.TimeoutError:
+            logger.warning("[disconnect_call] Timeout waiting for bot to stop speaking — sending disconnect anyway")
 
         disconnect_msg = serializer.create_disconnect_message(
             reason="completed",
@@ -493,15 +471,6 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             logger.info("[disconnect_call] Disconnect sent")
         except Exception as e:
             logger.error(f"[disconnect_call] Failed: {e}")
-        finally:
-            # Stop hold music now that disconnect is sent
-            _music_stop.set()
-            if _music_task:
-                _music_task.cancel()
-                try:
-                    await _music_task
-                except asyncio.CancelledError:
-                    pass
 
     return disconnect_call
 
@@ -1164,15 +1133,15 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
     # ──────────────────────────────────────────────────────────────
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
-    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking, audio_gate=audio_gate, bot_speaking_event=_bot_speaking)
+    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking, audio_gate=audio_gate, bot_speaking_event=_bot_speaking, whatsapp_music_stop_ref=_whatsapp_music_stop_ref)
 ########### Added for the nudge detection for Silence monitoring ###########
     _nudge_count = 0
     _last_user_speech = time.monotonic()
     _greeting_spoken = False
     _bot_busy = False
     _bot_busy_since = time.monotonic()  # stamped every time _bot_busy is set True; used for safety reset
-    NUDGE_INTERVAL = 25
-    MAX_NUDGES = 6
+    NUDGE_INTERVAL = 15
+    MAX_NUDGES = 3
     HARD_TIMEOUT = 180
 ##############################################################################
 
@@ -1194,7 +1163,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _opening_music_task: Optional[asyncio.Task] = None
     _greeting_task: Optional[asyncio.Task] = None
     ##### For Explicit Human Call transfer
-    await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm})
+    await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm, "whatsapp_music_stop_ref": _whatsapp_music_stop_ref})
 
     @genesys_serializer.event_handler("on_open")
     async def on_open(serializer, message):
@@ -1395,7 +1364,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             f"- This parameter controls the language you MUST respond in for the entire conversation.\n"
             f"- On load, language is set to: **{active_language}** (from SF_language).\n"
             f"- ALWAYS respond in the language specified by this parameter.\n"
-            f"- Update `language` internally (and respond in the new language immediately) when:\n"
+            f"- Switch language silently — NEVER say 'language=Hindi', 'switching to Hindi', or any announcement about the language change. Just respond in the new language immediately.\n"
+            f"- Switch language when:\n"
             f"  1. The customer speaks in a different language — Hindi, English, or Hinglish — for a sustained exchange (not a single word), OR\n"
             f"  2. The customer explicitly asks to change or switch language (e.g. 'speak in Hindi', 'please reply in English').\n"
             f"- When passing `language` to any tool (e.g. disconnect_call, transfer_to_agent), always use the current value of this parameter.\n"
@@ -1421,6 +1391,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         logger.info("*********** END final_prompt ***********")
         await llm.update_instructions(final_prompt)
         logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")
+
+        # Switch TTS voice to match the call's language BEFORE opening the gate.
+        # The gate ensures _connect()/_setup_session() hasn't fired yet, so this is
+        # a zero-reconnect switch — the correct voice is baked into the first session.
+        if sf_language == "hindi":
+            hindi_voice = os.getenv("AZURE_VOICELIVE_VOICE_HINDI", "hi-IN-Swara:DragonHDLatestNeural")
+            logger.info(f"[on_open] sf_language=hindi — switching voice to {hindi_voice!r}")
+            await llm.update_voice(hindi_voice)
 
         # Open the gate — Azure VoiceLive now connects with _system_instruction = final_prompt.
         # _setup_session() is guaranteed to run AFTER this point (Path A always).

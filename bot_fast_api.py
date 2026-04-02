@@ -1194,7 +1194,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _opening_music_task: Optional[asyncio.Task] = None
     _greeting_task: Optional[asyncio.Task] = None
     ##### For Explicit Human Call transfer
-    await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm})
+    await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm, "whatsapp_music_stop_ref": _whatsapp_music_stop_ref})
 
     @genesys_serializer.event_handler("on_open")
     async def on_open(serializer, message):

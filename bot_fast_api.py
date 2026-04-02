@@ -356,11 +356,10 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', Skill='{skill}'")
         print(f"[transfer_to_agent] >>> TRANSFER TRIGGERED | reason='{reason}' | intent='{intent}' | Queue='{queue}' | Skill='{skill}'", flush=True)
 
-        # Clear the event before triggering the LLM so we don't catch a stale signal
+        # Wait for the farewell TTS to finish BEFORE calling result_callback.
+        # result_callback triggers response.create() internally — if called first, the LLM
+        # starts a new response that overlaps with the still-playing farewell audio.
         bot_stopped_speaking.clear()
-        # Let the bot speak the farewell — wait for TTS to finish instead of fixed sleep
-        await params.result_callback({"status": "transfer_initiated", "reason": reason})
-        # Start hold music now — WAV loads in thread so event loop stays responsive
         _music_stop = asyncio.Event()
         _music_task = None
         if task_ref is not None and hold_music_path:
@@ -370,6 +369,8 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             logger.info("[transfer_to_agent] Bot finished speaking — sending disconnect")
         except asyncio.TimeoutError:
             logger.warning("[transfer_to_agent] Timeout waiting for bot to stop speaking — sending disconnect anyway")
+        # Farewell is fully spoken — now feed result back (disconnect follows immediately)
+        await params.result_callback({"status": "transfer_initiated", "reason": reason})
         # Music keeps playing through disconnect send — stop it after
 
         # Set output variables — Genesys Architect flow reads these
@@ -465,26 +466,22 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
         call_data["Status"] = "Closed"
 
-        # The goodbye (MSG_GOODBYE) is spoken by the LLM before calling this tool.
-        # bot_stopped_speaking is set when BotStoppedSpeakingFrame fires after that speech.
-        # Two cases:
-        #   (a) Goodbye already finished before handler runs → event is set → proceed immediately.
-        #   (b) Goodbye TTS still playing in pipeline → event not set yet → wait for it to finish.
-        # We do NOT clear the event — clearing would discard case (a) and force a 10s timeout.
-        await params.result_callback({"status": "disconnecting", "reason": reason})
-        # Stream hold music only if goodbye is still in flight (event not yet set)
+        # Wait for the goodbye TTS to finish BEFORE calling result_callback.
+        # result_callback triggers response.create() internally — if called first, the LLM
+        # starts a new response that overlaps with the still-playing goodbye audio.
+        # Always clear first — stale event from a prior turn would otherwise shortcut the wait.
+        bot_stopped_speaking.clear()
         _music_stop = asyncio.Event()
         _music_task = None
-        if not bot_stopped_speaking.is_set():
-            if task_ref is not None and hold_music_path:
-                _music_task = asyncio.create_task(_stream_hold_music_loop(task_ref, hold_music_path, _music_stop))
-            try:
-                await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
-                logger.info("[disconnect_call] Bot finished speaking — sending disconnect")
-            except asyncio.TimeoutError:
-                logger.warning("[disconnect_call] Timeout waiting for bot to stop speaking — sending disconnect anyway")
-        else:
-            logger.info("[disconnect_call] Goodbye already spoken — sending disconnect immediately")
+        if task_ref is not None and hold_music_path:
+            _music_task = asyncio.create_task(_stream_hold_music_loop(task_ref, hold_music_path, _music_stop))
+        try:
+            await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
+            logger.info("[disconnect_call] Bot finished speaking — sending disconnect")
+        except asyncio.TimeoutError:
+            logger.warning("[disconnect_call] Timeout waiting for bot to stop speaking — sending disconnect anyway")
+        # Goodbye is fully spoken — now feed result back (disconnect follows immediately)
+        await params.result_callback({"status": "disconnecting", "reason": reason})
         # Music keeps playing through disconnect send — stop it after
 
         disconnect_msg = serializer.create_disconnect_message(

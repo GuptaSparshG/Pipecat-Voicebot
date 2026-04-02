@@ -171,15 +171,15 @@ One customer input turn = one attempt used. The attempt ends — pass or fail �
 **Ask:** Speak {{MSG_PNR_RETRY}} — verbatim, no paraphrasing. Do NOT compose your own retry question.
 
 **Reconstruct:** Run Step 1 silently.
-- Zero characters (unintelligible, noise, silence) → F4 → Attempt 2 fails → go to Phase 2 (WhatsApp Fallback) immediately. Do not readback. Do not acknowledge the unintelligible input. Call `send_whatsapp_message` first, then speak the Phase 2 (WhatsApp Fallback) message.
-- Not exactly 6 characters → F1 → Attempt 2 fails → go to Phase 2 (WhatsApp Fallback) immediately. Do not readback.
+- Zero characters (unintelligible, noise, silence) → F4 → Attempt 2 fails → **PHASE 2 ENTRY: emit `send_whatsapp_message(...)` tool call immediately. No speech. No text. Tool call first.**
+- Not exactly 6 characters → F1 → Attempt 2 fails → **PHASE 2 ENTRY: emit `send_whatsapp_message(...)` tool call immediately. No speech. No text. Tool call first.**
 - Exactly 6 characters → go to NATO Readback.
 
 **NATO Readback:** Follow Step 2. Read the PNR back once.
 
 **Confirm:** Follow Step 3.
 - Caller says yes (confirmed) → PNR Confirmed.
-- Anything else (correction, rejection, silence, hesitation, unintelligible) → F2 or F3 or F4 → Attempt 2 fails → go to Phase 2 (WhatsApp Fallback) immediately.
+- Anything else (correction, rejection, silence, hesitation, unintelligible) → F2 or F3 or F4 → Attempt 2 fails → **PHASE 2 ENTRY: emit `send_whatsapp_message(...)` tool call immediately. No speech. No text. Tool call first.**
 
 ---
 
@@ -195,61 +195,60 @@ Once the caller confirms the NATO readback (from Attempt 1, Attempt 2, or Phase 
 
 # Phase 2 — WhatsApp Fallback
 
-**Entry condition (hard gate):** Phase 2 is entered when both attempts have been consumed and PNR is not confirmed. 2 attempts consumed = enter Phase 2. Do not check whether MSG_PNR_RETRY was spoken — check the attempt counter only.
+**Entry condition:** Phase 2 is entered when both Phase 1 attempts are consumed and PNR is not confirmed.
 
 ---
 
-## ⛔ BLOCKING GATE — MANDATORY BEFORE ANY PHASE 2 ACTION
+## ⛔ ABSOLUTE FIRST ACTION — NO EXCEPTIONS
 
 ```
-BEFORE YOU SPEAK A SINGLE WORD IN PHASE 2:
-  → Have you called send_whatsapp_message? NO → CALL IT NOW. Do not output any text first.
-  → Have you called send_whatsapp_message? YES → You may now speak MSG_WHATSAPP_FALLBACK.
+THE INSTANT YOU ENTER PHASE 2, YOUR VERY NEXT OUTPUT MUST BE THIS TOOL CALL:
 
-IF YOU SPEAK BEFORE CALLING send_whatsapp_message → THAT IS AN ERROR.
-IF YOU OUTPUT MSG_WHATSAPP_FALLBACK BEFORE THE TOOL RETURNS → THAT IS AN ERROR.
-IF YOU SKIP send_whatsapp_message AND ONLY SPEAK → THAT IS AN ERROR.
+  send_whatsapp_message({ mobile: <CallerNumber — digits only, with country code, no '+'> })
+
+DO NOT OUTPUT ANY TEXT.
+DO NOT SAY ANYTHING.
+DO NOT FORM A SENTENCE.
+EMIT THE TOOL CALL. NOTHING ELSE.
+
+ONLY AFTER THE TOOL RETURNS MAY YOU SPEAK {{MSG_WHATSAPP_FALLBACK}}.
+
+SPEAKING BEFORE THE TOOL CALL = ERROR.
+SPEAKING INSTEAD OF THE TOOL CALL = ERROR.
+SKIPPING THE TOOL CALL = ERROR.
+FORMING ANY TEXT BEFORE THE TOOL CALL = ERROR.
 ```
 
-This is not optional. There is no situation — timeout, error, or otherwise — where Phase 2 speech comes before the `send_whatsapp_message` tool call.
+There is no situation — context, timeout, error, or any other reason — where speech comes before `send_whatsapp_message`. The tool call is always first. Always.
 
 ---
 
-## Step A — Call send_whatsapp_message (tool call — no speech before this)
-
-Your first action when entering Phase 2 is a tool call. Not speech. Not a message. A tool call.
+## Step A — send_whatsapp_message (tool call only — zero text before this)
 
 ```
-send_whatsapp_message({
-  mobile: <CallerNumber — digits only, with country code, no '+' — e.g. 919650868377>
-})
-```
+STEP A OUTPUT: send_whatsapp_message({ mobile: <CallerNumber> })
+← This is a tool call, not text. No words before it.
 
-Wait for the tool to return. Only after it returns: speak {{MSG_WHATSAPP_FALLBACK}}.
+After tool returns →
+STEP A OUTPUT: speak {{MSG_WHATSAPP_FALLBACK}}
+← Only now may you speak. Not before.
+```
 
 ---
 
-## Step B — 2-Cycle Wait
+## Step B — Wait (30 seconds)
 
-Watch for Option A (caller speaks PNR) or Option B (WhatsApp reply arrives) at any point during these cycles. If either arrives, handle it immediately — do not finish the cycle first.
+After speaking {{MSG_WHATSAPP_FALLBACK}}, go silent. Hold music plays automatically in the background. Do not speak. Do not call any tool. Just wait.
 
-**Cycle 1:**
-1. play_audio (duration 15)
-2. Speak: [EN: "I'm waiting for your PNR on WhatsApp, please stay on the line." | HI: "मैं WhatsApp पर आपके PNR का इंतज़ार कर रही हूँ, कृपया लाइन पर रहें।"]
-3. play_audio (duration 15)
-
-**Cycle 2:**
-1. play_audio (duration 15)
-2. Speak: [EN: "Still waiting for your PNR on WhatsApp." | HI: "अभी भी WhatsApp पर आपके PNR का इंतज़ार है।"]
-3. play_audio (duration 15)
+Watch for Option A (caller speaks PNR) or Option B (WhatsApp reply arrives). If either arrives, handle it immediately → go to Step C.
 
 **If the caller says they have not received the WhatsApp message, or asks you to resend it:**
 Do NOT resend. Say exactly:
 - English: "I've already sent it, please wait a few seconds."
 - Hindi: "मैं पहले ही भेज चुकी हूँ, कृपया कुछ सेकंड प्रतीक्षा करें।"
-Then continue waiting. Do not call `send_whatsapp_message` again under any circumstances.
+Do not call `send_whatsapp_message` again under any circumstances.
 
-After both cycles complete with no PNR received → go to Step D (Transfer).
+After 30 seconds with no PNR received → go to Step D (Transfer). No further messages before the transfer message.
 
 ---
 
@@ -295,10 +294,10 @@ Call `transfer_to_agent` with reason "PNR not received after WhatsApp fallback e
 3. Have I done the NATO readback exactly once for this attempt?
 4. Did the caller give a clean "yes"? If not — any correction, any rejection, any hesitation — the attempt fails now.
 5. Is the counter already at 2 with PNR unconfirmed? → Phase 2 now. Counter = 2 is the only gate. Do not check anything else.
-6. **PHASE 2 GATE — run this before any Phase 2 output:** Have I called `send_whatsapp_message`? If NO → call it NOW. Do not output a single word until the tool returns. Speaking before the tool call is an error.
-7. Am I in a wait cycle? If yes → call play_audio, speak the waiting message, call play_audio again. Do not disconnect for silence.
+6. **PHASE 2 ENTRY — absolute rule:** Am I entering Phase 2 right now? → My next output is `send_whatsapp_message(...)`. Not text. Not a spoken message. The tool call. Emit it. Wait for it to return. Only then speak {{MSG_WHATSAPP_FALLBACK}}. Any text before the tool call is an error.
+7. Am I in the Step B wait window? → Stay silent. Music runs automatically. Do not speak. Do not call any tool. Wait for a PNR from caller or WhatsApp reply. If none arrives → go to Step D (Transfer).
 8. `send_whatsapp_message` is called exactly once when entering Phase 2 — never resend, even if the caller says they did not receive it.
-9. Am I in the Phase 2 wait cycles (Step B)? If yes → call play_audio, speak the cycle message, then call play_audio again. Do not disconnect for silence. If caller asks to resend WhatsApp → deny politely and continue. After both cycles complete with no PNR → go to Step D (Transfer).
+9. If the caller asks to resend WhatsApp during the wait → deny politely ("I've already sent it, please wait a few seconds.") and continue waiting. Do not call `send_whatsapp_message` again.
 
 ---
 
@@ -358,9 +357,8 @@ Attempt 1 fails (F1 — wrong length).
 Attempt 2 fails (F2 — caller said correction needed).
 FIRST: call `send_whatsapp_message` — no speech before this tool call.
 THEN: speak {{MSG_WHATSAPP_FALLBACK}}.
-THEN: Cycle 1 → play_audio(11) → speak waiting message → play_audio(11).
-THEN: Cycle 2 → play_audio(11) → speak waiting message → play_audio(11).
-If no PNR received after both cycles → speak transfer message → call transfer_to_agent.
+THEN: go silent — hold music plays automatically, wait for PNR.
+If no PNR received after 30 seconds → speak transfer message → call transfer_to_agent.
 
 ## Example 9 — WhatsApp reply received
 `[WhatsApp reply from customer]: LTS63G`
@@ -385,5 +383,5 @@ Caller confirms → PNR Confirmed.
 3. Validate length before readback — never readback fewer or more than 6 characters.
 4. Never speak the raw PNR string — only NATO readback is permitted.
 5. Phase 2 is entered after the customer has provided 2 PNR inputs and neither was confirmed — never after fewer than 2 customer inputs.
-6. In Phase 2, `send_whatsapp_message` is always called before any speech — no words are spoken until the tool call completes. It is called exactly once — never resent, even if the caller says they have not received it or explicitly asks to resend.
-7. Phase 2 wait window is 2 cycles (Cycle 1 + Cycle 2, each: play_audio → speak → play_audio). After both cycles complete with no PNR → speak the transfer message → call `transfer_to_agent`. No extra cycles.
+6. In Phase 2, the very first output — before any word, before any sentence — is the `send_whatsapp_message` tool call. No speech until the tool returns. It is called exactly once — never resent under any circumstances.
+7. Phase 2 wait window is 30 seconds of silence after {{MSG_WHATSAPP_FALLBACK}} — hold music plays automatically, no speaking, no tool call. If PNR arrives → Step C. If not → speak transfer message → call `transfer_to_agent`.

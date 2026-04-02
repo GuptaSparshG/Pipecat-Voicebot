@@ -1472,6 +1472,18 @@ class AzureVoiceLiveLLMService(LLMService):
             # so _setup_session() re-runs with the updated _system_instruction.
             self._needs_reconnect_on_session_ready = True
 
+    async def update_voice(self, voice: str):
+        """Update the TTS voice. Call before the connect gate opens for a zero-reconnect switch;
+        call after session is ready to trigger a full reconnect with the new voice."""
+        logger.info(f"[Voice] update_voice: {self._voice!r} → {voice!r}")
+        self._voice = voice
+        if self._session_ready:
+            await self._reconnect()
+        elif self._setup_session_done:
+            self._needs_reconnect_on_session_ready = True
+        # If called before _connect() runs (gate not yet open), self._voice is
+        # picked up directly by _setup_session() — no reconnect needed.
+
     # ─── Context Aggregator ───────────────────────────────
 
     def create_context_aggregator(

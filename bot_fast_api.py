@@ -1395,7 +1395,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             f"- This parameter controls the language you MUST respond in for the entire conversation.\n"
             f"- On load, language is set to: **{active_language}** (from SF_language).\n"
             f"- ALWAYS respond in the language specified by this parameter.\n"
-            f"- Update `language` internally (and respond in the new language immediately) when:\n"
+            f"- Switch language silently — NEVER say 'language=Hindi', 'switching to Hindi', or any announcement about the language change. Just respond in the new language immediately.\n"
+            f"- Switch language when:\n"
             f"  1. The customer speaks in a different language — Hindi, English, or Hinglish — for a sustained exchange (not a single word), OR\n"
             f"  2. The customer explicitly asks to change or switch language (e.g. 'speak in Hindi', 'please reply in English').\n"
             f"- When passing `language` to any tool (e.g. disconnect_call, transfer_to_agent), always use the current value of this parameter.\n"
@@ -1421,6 +1422,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         logger.info("*********** END final_prompt ***********")
         await llm.update_instructions(final_prompt)
         logger.info("[on_open] System prompt updated with participant/input_vars/pre-fetched data")
+
+        # Switch TTS voice to match the call's language BEFORE opening the gate.
+        # The gate ensures _connect()/_setup_session() hasn't fired yet, so this is
+        # a zero-reconnect switch — the correct voice is baked into the first session.
+        if sf_language == "hindi":
+            hindi_voice = os.getenv("AZURE_VOICELIVE_VOICE_HINDI", "hi-IN-Swara:DragonHDLatestNeural")
+            logger.info(f"[on_open] sf_language=hindi — switching voice to {hindi_voice!r}")
+            await llm.update_voice(hindi_voice)
 
         # Open the gate — Azure VoiceLive now connects with _system_instruction = final_prompt.
         # _setup_session() is guaranteed to run AFTER this point (Path A always).

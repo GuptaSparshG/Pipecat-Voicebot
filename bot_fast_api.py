@@ -206,22 +206,45 @@ def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = "",
 
 
 def _make_persistent_music_handler(handler, task_ref: list, hold_music_path: str, bot_speaking_event: asyncio.Event, whatsapp_music_stop_ref: list):
-    """Wrap send_whatsapp_message so music starts with the HTTP call and persists indefinitely.
+    """Wrap send_whatsapp_message so music starts after the bot finishes speaking the post-tool response.
 
     Unlike _wrap_handler_with_mixer, music is NOT stopped when the handler returns.
     It runs until whatsapp_music_stop_ref[0] is set externally (by transfer, disconnect, or a new tool call).
-    Pauses automatically during bot speech. Resumes automatically when bot stops speaking.
+    Pauses automatically during any future bot speech (e.g. MSG_HOLD_SHORT). Resumes when bot stops.
+
+    Music is intentionally delayed until AFTER the bot finishes speaking the Step B confirmation message
+    ("I'm waiting for your PNR on WhatsApp..."), so music begins at the true start of the silent wait window.
     """
     async def wrapper(params: FunctionCallParams):
         # Create a fresh stop event for this WhatsApp music session
         stop_event = asyncio.Event()
         whatsapp_music_stop_ref[0] = stop_event
+
+        # Run the HTTP call first
+        await handler(params)
+
+        # Wait for the LLM to start speaking its post-tool response (covers LLM processing latency)
+        if bot_speaking_event:
+            try:
+                await asyncio.wait_for(bot_speaking_event.wait(), timeout=5.0)
+                logger.info("[hold_music] WhatsApp: bot started speaking post-tool response — waiting for it to finish")
+            except asyncio.TimeoutError:
+                logger.info("[hold_music] WhatsApp: bot did not start speaking within 5s — starting music anyway")
+
+            # Now wait for the bot to finish speaking before starting music
+            deadline = asyncio.get_event_loop().time() + 15.0
+            while bot_speaking_event.is_set():
+                if asyncio.get_event_loop().time() > deadline:
+                    logger.warning("[hold_music] WhatsApp: timeout waiting for bot to stop speaking — starting music anyway")
+                    break
+                await asyncio.sleep(0.020)
+            logger.info("[hold_music] WhatsApp: bot finished speaking — starting persistent hold music now")
+
         if task_ref[0] and hold_music_path:
             asyncio.create_task(
                 _stream_hold_music_loop(task_ref, hold_music_path, stop_event, bot_speaking_event=bot_speaking_event)
             )
             logger.info("[hold_music] Persistent WhatsApp hold music started")
-        await handler(params)
         # Do NOT stop music here — it persists until whatsapp_music_stop_ref[0].set() is called
     return wrapper
 

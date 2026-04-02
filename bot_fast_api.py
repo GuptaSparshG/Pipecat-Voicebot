@@ -127,17 +127,22 @@ class BotSpeakingObserver(BaseObserver):
     Sets/clears bot_speaking_event to allow hold music to pause during bot speech.
     """
 
-    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None, bot_speaking_event: asyncio.Event = None):
+    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None, bot_speaking_event: asyncio.Event = None, whatsapp_music_stop_ref: list = None):
         super().__init__()
         self._stopped = bot_stopped_event
         self._speaking = bot_speaking_event
         self._audio_gate = audio_gate
         self._gate_opened = False  # latch — opens only once (greeting turn)
+        self._whatsapp_music_stop_ref = whatsapp_music_stop_ref
 
     async def on_push_frame(self, src, dst, frame, direction, timestamp):
         if isinstance(frame, BotStartedSpeakingFrame):
             if self._speaking:
                 self._speaking.set()
+            # Stop WhatsApp hold music permanently the moment bot starts speaking
+            if self._whatsapp_music_stop_ref and self._whatsapp_music_stop_ref[0] and not self._whatsapp_music_stop_ref[0].is_set():
+                self._whatsapp_music_stop_ref[0].set()
+                logger.info("[BotSpeakingObserver] WhatsApp hold music stopped — bot started speaking")
             if self._audio_gate and not self._gate_opened:
                 self._gate_opened = True
                 asyncio.create_task(self._open_gate_after_delay(8))
@@ -1164,7 +1169,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
     # ──────────────────────────────────────────────────────────────
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
-    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking, audio_gate=audio_gate, bot_speaking_event=_bot_speaking)
+    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking, audio_gate=audio_gate, bot_speaking_event=_bot_speaking, whatsapp_music_stop_ref=_whatsapp_music_stop_ref)
 ########### Added for the nudge detection for Silence monitoring ###########
     _nudge_count = 0
     _last_user_speech = time.monotonic()

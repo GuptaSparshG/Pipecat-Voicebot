@@ -421,12 +421,6 @@ async def inject_message_by_phone(phone_number: str, request: Request):
     try:
         llm = session.extra.get("llm")
 
-        # Stop hold music before injection so it cannot contaminate the NATO readback confirmation gate
-        music_stop_ref = session.extra.get("whatsapp_music_stop_ref")
-        if music_stop_ref and music_stop_ref[0] and not music_stop_ref[0].is_set():
-            music_stop_ref[0].set()
-            logger.info(f"[WhatsApp] /message/phone/{phone_number} — hold music stopped before PNR injection")
-
         if llm and hasattr(llm, 'inject_text_input'):
             await llm.inject_text_input(text)
             return {"status": "success", "session_id": session_id, "phone": phone_number, "text": text}

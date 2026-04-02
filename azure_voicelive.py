@@ -1429,7 +1429,7 @@ class AzureVoiceLiveLLMService(LLMService):
 
 #######  Whatsapp Not foregtting approach #############
     async def inject_text_input(self, text: str):
-        """Inject text into conversation history (silent, no trigger)."""
+        """Inject text as a user message and trigger an immediate response (NATO readback)."""
         if not self._connection or not self._session_ready:
             logger.warning(f"[VoiceLive] Cannot inject text — session not ready: {text[:80]}")
             return
@@ -1452,7 +1452,8 @@ class AzureVoiceLiveLLMService(LLMService):
                     logger.debug(f"[VoiceLive] Format 2 failed: {e2}")
 
             if item_created:
-                logger.info(f"[VoiceLive] Injected text into history (no trigger): {text[:80]}")
+                await self._connection.response.create()
+                logger.info(f"[VoiceLive] Injected text and triggered response: {text[:80]}")
             else:
                 logger.warning(f"[VoiceLive] Failed to inject text into history: {text[:80]}")
         except Exception as e:

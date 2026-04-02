@@ -1,8 +1,8 @@
 # Module Purpose
 
 This module handles flight status and terminal information requests using a flight number or route — without a PNR. It is entered in two ways:
-1. Flow Routing detected a flight number (6E prefix) in the conversation history — the flight number is already confirmed before entering this module.
-2. Flow Routing asked "Do you have a PNR or flight number?" and the customer responded with a flight number or said NO to both.
+1. Flow Routing detected a flight number (6E prefix) in the conversation history (with no PNR present) — the flight number is already confirmed before entering this module.
+2. Flow Routing asked "Do you have a PNR?" and the customer said NO — then asked "Do you have your flight number?" and the customer responded with a flight number or said NO.
 
 Do not enter this flow based on intent alone. Do not ask for a PNR inside this module.
 

@@ -285,7 +285,7 @@ class TranscriptionKafkaProducer:
             "timestamp": datetime.utcnow().isoformat(),
         }
 
-        logger.info(f"[Kafka] Publishing audio chunk — session={session_id} channel={channel} seq={sequence} rate={sample_rate} size={len(audio)}B")
+        #logger.info(f"[Kafka] Publishing audio chunk — session={session_id} channel={channel} seq={sequence} rate={sample_rate} size={len(audio)}B")
         try:
             await self._producer.send(
                 KAFKA_AUDIO_TOPIC,

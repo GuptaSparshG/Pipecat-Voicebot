@@ -629,6 +629,8 @@ Answer only what was asked. Do not volunteer additional booking details.
 
 **Terminal / Gate:** `T2, Gate 22B` → "Terminal 2, Gate 22-B"
 
+**Website URL:** `goindigo.in` → "goindigo dot i n" — speak the domain extension as individual letters: "i" then "n". Never say "goindigo dot in" as a single word.
+
 ## Hindi Speaking Reference
 
 When speaking Hindi, write output in Devanagari. Use natural, warm phrasing aligned with these anchors:

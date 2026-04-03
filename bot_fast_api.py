@@ -390,7 +390,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         )
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
-            logger.info(f"[transfer_to_agent] Disconnect sent with intent='{intent}'")
+            logger.info(f"[transfer_to_agent] Disconnect sent with intent='{json.dumps(disconnect_msg)}'")
         except Exception as e:
             logger.error(f"[transfer_to_agent] Failed: {e}")
         finally:
@@ -468,7 +468,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         )
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
-            logger.info("[disconnect_call] Disconnect sent")
+            logger.info(f"[disconnect_call] Disconnect sent, message is {json.dumps(disconnect_msg)}")
         except Exception as e:
             logger.error(f"[disconnect_call] Failed: {e}")
 
@@ -1095,7 +1095,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     # Deferred task reference — allows hold music handlers to queue frames after task is created
     task_ref = [None]
-# Shared dict written by tool handlers, read in on_pipeline_finished
+    # Shared dict written by tool handlers, read in on_pipeline_finished
     call_data: dict = {}
     # Set by BotSpeakingObserver — used to time transfer/disconnect
     _bot_stopped_speaking = asyncio.Event()
@@ -1537,7 +1537,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             )
             try:
                 await websocket_client.send_text(json.dumps(disconnect_msg))
-                logger.info(f"[Genesys] {reason} transfer sent")
+                logger.info(f"[Genesys] {reason} transfer sent after timeout goodbye {json.dumps(disconnect_msg)}")
             except Exception as e:
                 logger.error(f"[Genesys] {reason} transfer failed: {e}")
             call_data["human_transfer"] = True

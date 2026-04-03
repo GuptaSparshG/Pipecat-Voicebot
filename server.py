@@ -5,7 +5,7 @@ import os
 import time
 from datetime import datetime
 
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame
+from pipecat.frames.frames import LLMMessagesAppendFrame, LLMRunFrame
 
 import psutil
 from contextlib import asynccontextmanager
@@ -357,15 +357,29 @@ async def transfer_to_human(session_id: str, request: Request):
         # Speak goodbye message before transferring (mirrors _speak_timeout_goodbye_and_transfer)
         lang_key = "hi" if str(output_vars["Language"]).strip().lower() == "hindi" else "en"
         goodbye_msg = (messages_catalog.get("MSG_TIMEOUT_GOODBYE") or {}).get(lang_key, "")
-        if goodbye_msg and task and bot_stopped_speaking:
+        llm = extra.get("llm")
+        if goodbye_msg and bot_stopped_speaking:
             bot_stopped_speaking.clear()
-            goodbye_frame = [{"role": "user", "content": f'[system: say exactly this and nothing else: "{goodbye_msg}"]'}]
-            await task.queue_frames([
-                LLMMessagesAppendFrame(messages=goodbye_frame),
-                LLMRunFrame(),
-            ])
+            if llm and hasattr(llm, "inject_text_input"):
+                # Barge-in: cancel whatever the bot is currently saying
+                if hasattr(llm, "cancel_current_response"):
+                    await llm.cancel_current_response()
+                # Azure Voice Live: inject text then trigger response
+                await llm.inject_text_input(f'[system: say exactly this and nothing else: "{goodbye_msg}"]')
+                if hasattr(llm, "trigger_response"):
+                    try:
+                        await llm.trigger_response()
+                    except Exception as e:
+                        logger.warning(f"[Transfer] trigger_response failed: {e}")
+            elif task:
+                # Standard LLMs: queue frames atomically
+                goodbye_frame = [{"role": "user", "content": f'[system: say exactly this and nothing else: "{goodbye_msg}"]'}]
+                await task.queue_frames([
+                    LLMMessagesAppendFrame(messages=goodbye_frame),
+                    LLMRunFrame(),
+                ])
             try:
-                await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=8.0)
+                await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=12.0)
                 logger.info(f"[Transfer] Goodbye spoken for session {session.session_id}")
             except asyncio.TimeoutError:
                 logger.warning(f"[Transfer] Timed out waiting for goodbye — proceeding with transfer")

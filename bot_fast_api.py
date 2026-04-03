@@ -396,7 +396,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         finally:
             output_vars["intents"] = [intent]
             output_vars["human_transfer"] = True
-            # serializer.set_output_variables(output_vars)
+            serializer.set_output_variables(output_vars)
             call_data["intents"] = [intent]
             call_data["human_transfer"] = True
             call_data["transfer_triggered_at"] = datetime.utcnow()
@@ -439,7 +439,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         logger.info(f"[disconnect_call] reason='{reason}', intents={intents}, pnr='{pnr}', language='{language}', category='{category}', sub_category='{sub_category}', reasons='{reasons}'")
         logger.info(f"[disconnect_call] {params.arguments}")
         # Update call_data before disconnect so on_pipeline_finished sees the values
-        # serializer.set_output_variables({"intents": intents, "PNR": pnr, "FirstName": first_name, "LastName": last_name})
+        serializer.set_output_variables({"intents": intents, "PNR": pnr, "FirstName": first_name, "LastName": last_name})
         call_data["intents"] = intents
         call_data["PNR"] = pnr
         call_data["FirstName"] = first_name

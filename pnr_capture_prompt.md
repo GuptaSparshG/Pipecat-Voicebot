@@ -87,8 +87,14 @@ The following letter pairs sound nearly identical when spoken as isolated letter
 | T ↔ D | "tee" / "dee" |
 | V ↔ B | "vee" / "bee" |
 | F ↔ S | "ef" / "es" |
+| 0 (zero) ↔ O (Oscar) | "zero" / "oh" / "o" |
 
-For any bare letter from these pairs:
+**Special rule for 0 vs O:** This pair is digit vs letter — not just phonetically similar but visually identical in many fonts and commonly confused by callers.
+- If caller says "zero" or "0" → digit 0.
+- If caller says "oh" or "o" → letter O (Oscar). See also: the "oh → Oscar" rule in Reconstruct section above.
+- If ambiguous (caller says just "o" with no NATO context) → treat as letter O (Oscar) by default, and be especially deliberate on this character during NATO readback so the caller can correct if needed.
+
+For any bare letter or digit from these pairs:
 - Accept the most likely character for reconstruction.
 - During NATO Readback (Step 2), be especially deliberate for that character — say the NATO codeword clearly and at a measured pace. It is the only correction gate available.
 - Never skip or rush the readback for these characters.

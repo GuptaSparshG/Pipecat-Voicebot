@@ -455,7 +455,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         # No music. No result_callback (would trigger a second LLM message via response.create()).
         bot_stopped_speaking.clear()
         try:
-            await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=12.0)
+            await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
             logger.info("[disconnect_call] Bot finished speaking — sending disconnect")
         except asyncio.TimeoutError:
             logger.warning("[disconnect_call] Timeout waiting for bot to stop speaking — sending disconnect anyway")

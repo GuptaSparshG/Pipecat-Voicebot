@@ -1384,6 +1384,16 @@ class AzureVoiceLiveLLMService(LLMService):
         if self._connection and self._session_ready:
             await self._connection.response.create()
 
+    async def cancel_current_response(self):
+        """Barge-in: cancel any active bot response so a new one can be triggered cleanly."""
+        if self._connection and self._bot_is_responding:
+            self._bot_is_responding = False
+            try:
+                await self._connection.response.cancel()
+                logger.info("[VoiceLive] Active response cancelled (barge-in)")
+            except Exception as e:
+                logger.debug(f"[VoiceLive] response.cancel() failed: {e}")
+
 ####### Added for Whatsapp Text input Support ############# This is working facing issue of forgeeting message but it is working #######
     # async def inject_text_input(self, text: str):
     #         """Inject text as user input and trigger a response."""

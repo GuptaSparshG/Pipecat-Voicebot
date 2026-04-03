@@ -5,6 +5,8 @@ import os
 import time
 from datetime import datetime
 
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame
+
 import psutil
 from contextlib import asynccontextmanager
 from typing import Any, Dict
@@ -18,6 +20,7 @@ from prometheus_client import Gauge, Counter, Histogram, generate_latest, CONTEN
 
 # from bot_fast_api import run_bot, run_bot_rtvi, run_bot_twilio
 from bot_fast_api import run_bot, run_bot_rtvi  # run_bot_twilio disabled (Twilio not in use)
+from routing_enums import INTENT_SKILL_MAP
 
 from session_registry import session_registry
 
@@ -311,7 +314,7 @@ async def transfer_to_human(session_id: str, request: Request):
     except Exception:
         body = {}
     reason = body.get("reason", "Supervisor initiated transfer to human agent")
-    intent = body.get("intent", "FlightStatus")
+    intent = body.get("intent", "Other_Query")
 
     session = session_registry.get(session_id)
     if not session:
@@ -322,17 +325,58 @@ async def transfer_to_human(session_id: str, request: Request):
 
     logger.info(f"[Transfer] Initiating transfer for session: {session.session_id}, reason: {reason}")
 
+    if intent not in INTENT_SKILL_MAP:
+        intent = "Other_Query"
+    routing = INTENT_SKILL_MAP[intent]
+    queue = routing["Queue"].value
+    skill = routing["Skill"].value
+    queue_name = routing["QueueName"]
+
     try:
         serializer = session.serializer
         ws = session.websocket
-        output_vars = {"convIntent": intent, "transferReason": reason}
+        task = session.task
+        extra = session.extra or {}
+        call_data = extra.get("call_data", {})
+        messages_catalog = extra.get("messages_catalog", {})
+        bot_stopped_speaking = extra.get("bot_stopped_speaking")
+        input_vars = call_data.get("_input_vars", {})
+
+        output_vars = {
+            "Agent_Transfer": "true",
+            "Queue": queue,
+            "Skill": skill,
+            "Language": input_vars.get("SF_language") or call_data.get("Language", "English"),
+            "PNR": call_data.get("PNR", ""),
+            "FirstName": call_data.get("FirstName") or call_data.get("Loyalty_First_Name__c", ""),
+            "LastName": call_data.get("LastName") or call_data.get("Loyalty_Last_Name__c", ""),
+        }
+
+        logger.info(f"[Transfer] Prepared output variables for transfer: {output_vars}")
+
+        # Speak goodbye message before transferring (mirrors _speak_timeout_goodbye_and_transfer)
+        lang_key = "hi" if str(output_vars["Language"]).strip().lower() == "hindi" else "en"
+        goodbye_msg = (messages_catalog.get("MSG_TIMEOUT_GOODBYE") or {}).get(lang_key, "")
+        if goodbye_msg and task and bot_stopped_speaking:
+            bot_stopped_speaking.clear()
+            goodbye_frame = [{"role": "user", "content": f'[system: say exactly this and nothing else: "{goodbye_msg}"]'}]
+            await task.queue_frames([
+                LLMMessagesAppendFrame(messages=goodbye_frame),
+                LLMRunFrame(),
+            ])
+            try:
+                await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=8.0)
+                logger.info(f"[Transfer] Goodbye spoken for session {session.session_id}")
+            except asyncio.TimeoutError:
+                logger.warning(f"[Transfer] Timed out waiting for goodbye — proceeding with transfer")
+
         serializer.set_output_variables(output_vars)
         disconnect_msg = serializer.create_disconnect_message(
             reason="completed", action="transfer", output_variables=output_vars, info=reason,
         )
         await ws.send_text(json.dumps(disconnect_msg))
 
-        logger.info(f"[Transfer] Successfully transferred session: {session.session_id}, intent='{intent}'")
+        logger.info(f"[Transfer] Successfully transferred session: {session.session_id}, intent='{intent}', output_vars={output_vars}")
         return {"status": "success", "session_id": session.session_id, "reason": reason, "intent": intent}
     except Exception as e:
         logger.error(f"[Transfer] Failed for session {session.session_id}: {e}")

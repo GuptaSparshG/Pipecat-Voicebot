@@ -332,7 +332,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             whatsapp_music_stop_ref[0].set()
             logger.info("[transfer_to_agent] Stopped persistent WhatsApp music")
         reason = params.arguments.get("reason", "Customer requested a human agent")
-        intent = params.arguments.get("intent", "Default")
+        intent = params.arguments.get("intent", "Other_Query")
         language = params.arguments.get("language", "English")
         pnr = params.arguments.get("pnr", "") or ""
         first_name = params.arguments.get("FirstName", "") or ""
@@ -344,7 +344,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         # Validate intent against INTENT_SKILL_MAP; fall back to Default if unknown
         if intent not in INTENT_SKILL_MAP:
             logger.warning(f"[transfer_to_agent] Unknown intent '{intent}', defaulting to Default")
-            intent = "Default"
+            intent = "Other_Query"
 
         category, sub_category, reasons = resolve_disposition(intent, category, sub_category, reasons)
 
@@ -424,7 +424,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         raw_intents = params.arguments.get("intents", [])
         if isinstance(raw_intents, str):
             raw_intents = [raw_intents]
-        intents = [i for i in raw_intents if i in INTENT_SKILL_MAP] or ["Default"]
+        intents = [i for i in raw_intents if i in INTENT_SKILL_MAP] or ["Other_Query"]
         pnr = params.arguments.get("pnr", "") or ""
         first_name = params.arguments.get("FirstName", "") or ""
         last_name = params.arguments.get("LastName", "") or ""
@@ -433,7 +433,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         sub_category = params.arguments.get("Sub_Category", "") or ""
         reasons = params.arguments.get("Reasons", "") or ""
 
-        primary_intent = intents[0] if intents else "Default"
+        primary_intent = intents[0] if intents else "Other_Query"
         category, sub_category, reasons = resolve_disposition(primary_intent, category, sub_category, reasons)
 
         logger.info(f"[disconnect_call] reason='{reason}', intents={intents}, pnr='{pnr}', language='{language}', category='{category}', sub_category='{sub_category}', reasons='{reasons}'")
@@ -1163,7 +1163,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _opening_music_task: Optional[asyncio.Task] = None
     _greeting_task: Optional[asyncio.Task] = None
     ##### For Explicit Human Call transfer
-    await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm, "whatsapp_music_stop_ref": _whatsapp_music_stop_ref})
+    await session_registry.register(session_id, "genesys", websocket=websocket_client, serializer=genesys_serializer, task=task, extra={"llm": llm, "whatsapp_music_stop_ref": _whatsapp_music_stop_ref, "call_data": call_data, "messages_catalog": _messages_catalog, "bot_stopped_speaking": _bot_stopped_speaking})
 
     @genesys_serializer.event_handler("on_open")
     async def on_open(serializer, message):

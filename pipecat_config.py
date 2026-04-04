@@ -527,6 +527,7 @@ from routing_enums import INTENT_SKILL_MAP
 
 import httpx
 import redis as redis_lib
+from redis.connection import ConnectionPool
 from dotenv import load_dotenv
 from loguru import logger
 
@@ -556,11 +557,13 @@ def _strip_country_code(phone: str) -> str:
     phone = phone.replace("+", "")
     return phone[2:] if phone.startswith("91") else phone
 
-PAYLOAD_TRANSFORMERS = {
-    "send_whatsapp_message": lambda args: {
-        "to": args.get("to", "").replace("+", ""),
-    },
-}
+# PAYLOAD_TRANSFORMERS = {
+#     "send_whatsapp_message": lambda args: {
+#         "to": args.get("to", "").replace("+", ""),
+#     },
+# }
+
+PAYLOAD_TRANSFORMERS = {}
 
 # SFMC_CONTACT_KEY=vai-7626884738
 # SFMC_DEFINITION_KEY=WA_Msg_IndiGo_Test
@@ -802,6 +805,27 @@ def _load_file_config() -> Tuple[Optional[str], Optional[str], Any, Dict[str, An
     return system_prompt, "", tools_as_redis_dict, full_config, voice
 
 
+_REDIS_POOL: Optional[ConnectionPool] = None
+_REDIS_POOL_KEY: tuple = ()
+
+
+def _get_redis_pool(host, port, password, ssl_kwargs: dict) -> ConnectionPool:
+    """Return a shared ConnectionPool; create once and reuse across sessions."""
+    global _REDIS_POOL, _REDIS_POOL_KEY
+    key = (host, port, bool(ssl_kwargs))
+    if _REDIS_POOL is None or _REDIS_POOL_KEY != key:
+        _REDIS_POOL = ConnectionPool(
+            host=host, port=port, password=password,
+            decode_responses=True,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+            max_connections=20,
+            **ssl_kwargs,
+        )
+        _REDIS_POOL_KEY = key
+    return _REDIS_POOL
+
+
 def load_config_from_redis(email: str = os.getenv("REDIS_EMAIL_KEY", "unknown")) -> Tuple[Optional[str], Optional[str], Any, Dict[str, Any], Optional[str]]:
     """
     Load agent config from Redis or local files.
@@ -833,13 +857,8 @@ def load_config_from_redis(email: str = os.getenv("REDIS_EMAIL_KEY", "unknown"))
     ssl_kwargs = {"ssl": True, "ssl_ca_certs": certifi.where()} if use_ssl else {}
 
     try:
-        r = redis_lib.Redis(
-            host=HOST, port=PORT, password=PASSWORD,
-            decode_responses=True,
-            socket_connect_timeout=2,
-            socket_timeout=2,
-            **ssl_kwargs,
-        )
+        pool = _get_redis_pool(HOST, PORT, PASSWORD, ssl_kwargs)
+        r = redis_lib.Redis(connection_pool=pool)
         r.ping()
         logger.info("[pipecat_config] Connected to Redis")
 
@@ -1103,31 +1122,75 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
             logger.info(f"[tool:{sanitized_name}] sending to {base_url} payload: {json.dumps(payload)}")
 
             if sanitized_name == "send_whatsapp_message":
-                _wa_number = args.get("to", "unknown")
+                # _wa_number = args.get("to", "unknown") #### New schema Change
+                _wa_number = args.get("mobile", "unknown")
                 _wa_time = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
                 logger.info(f"[WhatsApp] WhatsApp is being sent for number {_wa_number} at {_wa_time}")
-            async with httpx.AsyncClient() as client:
-                if http_method == "get":
-                    response = await client.get(base_url, headers=headers, params=payload, timeout=10)   # lookups must be fast
-                elif http_method == "patch":
-                    response = await client.patch(base_url, headers=headers, json=payload, timeout=10)
-                elif http_method == "delete":
-                    response = await client.delete(base_url, headers=headers, json=payload, timeout=10)
-                else:  # post (default) — writes/complex queries get slightly more time
-                    send_as = tool_config.get("api", {}).get("send_as", "") or tool_config.get("send_as", "")
-                    if send_as == "query_params":
-                        response = await client.post(base_url, headers=headers, params=payload, timeout=15)
+
+                _wa_max_attempts = 3
+                _wa_attempt = 0
+                response = None
+                data = None
+                while _wa_attempt < _wa_max_attempts:
+                    _wa_attempt += 1
+                    if _wa_attempt > 1:
+                        logger.warning(f"[WhatsApp] 🔁 RETRY attempt {_wa_attempt}/{_wa_max_attempts} for number {_wa_number}")
                     else:
-                        response = await client.post(base_url, headers=headers, json=payload, timeout=15)
+                        logger.info(f"[WhatsApp] attempt {_wa_attempt}/{_wa_max_attempts} — sending to {base_url}")
+                    try:
+                        async with httpx.AsyncClient() as client:
+                            send_as = tool_config.get("api", {}).get("send_as", "") or tool_config.get("send_as", "")
+                            if send_as == "query_params":
+                                response = await client.post(base_url, headers=headers, params=payload, timeout=15)
+                            else:
+                                response = await client.post(base_url, headers=headers, json=payload, timeout=15)
+                        try:
+                            data = response.json()
+                        except Exception:
+                            data = {"error": "Invalid response", "status_code": response.status_code}
+                        logger.info(f"[WhatsApp] attempt {_wa_attempt}/{_wa_max_attempts} status={response.status_code} response={data}")
+                        if response.status_code < 500:
+                            if _wa_attempt > 1:
+                                logger.info(f"[WhatsApp] ✅ Succeeded on retry attempt {_wa_attempt}/{_wa_max_attempts} for number {_wa_number}")
+                            break  # success or a 4xx that retrying won't fix
+                        if _wa_attempt < _wa_max_attempts:
+                            logger.warning(f"[WhatsApp] 5xx (status={response.status_code}) on attempt {_wa_attempt}/{_wa_max_attempts} — sleeping 1s before retry")
+                            await asyncio.sleep(1)
+                        else:
+                            logger.error(f"[WhatsApp] ❌ All {_wa_max_attempts} attempts exhausted for number {_wa_number} — final status={response.status_code}")
+                    except Exception as _wa_exc:
+                        logger.warning(f"[WhatsApp] network error on attempt {_wa_attempt}/{_wa_max_attempts}: {_wa_exc}")
+                        data = {"error": str(_wa_exc)}
+                        if _wa_attempt < _wa_max_attempts:
+                            logger.warning(f"[WhatsApp] sleeping 1s before retry")
+                            await asyncio.sleep(1)
+                        else:
+                            logger.error(f"[WhatsApp] ❌ All {_wa_max_attempts} attempts exhausted for number {_wa_number} — last error: {_wa_exc}")
+
+                _wa_sent_time = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+                _final_status = response.status_code if response is not None else "no_response"
+                logger.info(f"[WhatsApp] WhatsApp send finished for number {_wa_number} at {_wa_sent_time} — final_status={_final_status} attempts={_wa_attempt}")
+            else:
+                async with httpx.AsyncClient() as client:
+                    if http_method == "get":
+                        response = await client.get(base_url, headers=headers, params=payload, timeout=10)   # lookups must be fast
+                    elif http_method == "patch":
+                        response = await client.patch(base_url, headers=headers, json=payload, timeout=10)
+                    elif http_method == "delete":
+                        response = await client.delete(base_url, headers=headers, json=payload, timeout=10)
+                    else:  # post (default) — writes/complex queries get slightly more time
+                        send_as = tool_config.get("api", {}).get("send_as", "") or tool_config.get("send_as", "")
+                        if send_as == "query_params":
+                            response = await client.post(base_url, headers=headers, params=payload, timeout=15)
+                        else:
+                            response = await client.post(base_url, headers=headers, json=payload, timeout=15)
 
                 try:
                     data = response.json()
                 except Exception:
                     data = {"error": "Invalid response", "status_code": response.status_code}
                 logger.info(f"[tool:{sanitized_name}] status={response.status_code} response={data}")
-                if sanitized_name == "send_whatsapp_message":
-                    _wa_sent_time = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
-                    logger.info(f"[WhatsApp] WhatsApp sent for number {_wa_number} at {_wa_sent_time} — status={response.status_code}")
+
             await params.result_callback({
                 "operation": sanitized_name,
                 "request": payload,

@@ -4,6 +4,10 @@ import logging
 import os
 import time
 from datetime import datetime
+
+from pipecat.frames.frames import LLMMessagesAppendFrame, LLMRunFrame
+
+import psutil
 from contextlib import asynccontextmanager
 from typing import Any, Dict
 
@@ -16,6 +20,7 @@ from prometheus_client import Gauge, Counter, Histogram, generate_latest, CONTEN
 
 # from bot_fast_api import run_bot, run_bot_rtvi, run_bot_twilio
 from bot_fast_api import run_bot, run_bot_rtvi  # run_bot_twilio disabled (Twilio not in use)
+from routing_enums import INTENT_SKILL_MAP
 
 from session_registry import session_registry
 
@@ -218,14 +223,19 @@ app.add_middleware(
 
 @app.get("/health")
 async def health_check() -> Dict[str, Any]:
+    proc = psutil.Process()
+    mem_rss_mb = round(proc.memory_info().rss / 1024 / 1024, 1)
+    asyncio_tasks = len(asyncio.all_tasks())
     return {
-        "status": "healthy", 
-        "host": HOST, 
+        "status": "healthy",
+        "host": HOST,
         "port": PORT,
         "pod": POD_NAME,
         "active_sessions": tracker.count,
         "max_sessions": MAX_CONCURRENT_BOTS,
         "at_capacity": tracker.at_capacity,
+        "memory_rss_mb": mem_rss_mb,
+        "asyncio_tasks": asyncio_tasks,
     }
 
 @app.get("/metrics")
@@ -305,7 +315,7 @@ async def transfer_to_human(session_id: str, request: Request):
     except Exception:
         body = {}
     reason = body.get("reason", "Supervisor initiated transfer to human agent")
-    intent = body.get("intent", "FlightStatus")
+    intent = body.get("intent", "Other_Query")
 
     session = session_registry.get(session_id)
     if not session:
@@ -316,17 +326,72 @@ async def transfer_to_human(session_id: str, request: Request):
 
     logger.info(f"[Transfer] Initiating transfer for session: {session.session_id}, reason: {reason}")
 
+    if intent not in INTENT_SKILL_MAP:
+        intent = "Other_Query"
+    routing = INTENT_SKILL_MAP[intent]
+    queue = routing["Queue"].value
+    skill = routing["Skill"].value
+    queue_name = routing["QueueName"]
+
     try:
         serializer = session.serializer
         ws = session.websocket
-        output_vars = {"convIntent": intent, "transferReason": reason}
+        task = session.task
+        extra = session.extra or {}
+        call_data = extra.get("call_data", {})
+        messages_catalog = extra.get("messages_catalog", {})
+        bot_stopped_speaking = extra.get("bot_stopped_speaking")
+        input_vars = call_data.get("_input_vars", {})
+
+        output_vars = {
+            "Agent_Transfer": "true",
+            "Queue": queue,
+            "Skill": skill,
+            "Language": input_vars.get("SF_language") or call_data.get("Language", "English"),
+            "PNR": call_data.get("PNR", ""),
+            "FirstName": call_data.get("FirstName") or call_data.get("Loyalty_First_Name__c", ""),
+            "LastName": call_data.get("LastName") or call_data.get("Loyalty_Last_Name__c", ""),
+        }
+
+        logger.info(f"[Transfer] Prepared output variables for transfer: {output_vars}")
+
+        # Speak goodbye message before transferring (mirrors _speak_timeout_goodbye_and_transfer)
+        lang_key = "hi" if str(output_vars["Language"]).strip().lower() == "hindi" else "en"
+        goodbye_msg = (messages_catalog.get("MSG_TIMEOUT_GOODBYE") or {}).get(lang_key, "")
+        llm = extra.get("llm")
+        if goodbye_msg and bot_stopped_speaking:
+            bot_stopped_speaking.clear()
+            if llm and hasattr(llm, "inject_text_input"):
+                # Barge-in: cancel whatever the bot is currently saying
+                if hasattr(llm, "cancel_current_response"):
+                    await llm.cancel_current_response()
+                # Azure Voice Live: inject text then trigger response
+                await llm.inject_text_input(f'[system: say exactly this and nothing else: "{goodbye_msg}"]')
+                if hasattr(llm, "trigger_response"):
+                    try:
+                        await llm.trigger_response()
+                    except Exception as e:
+                        logger.warning(f"[Transfer] trigger_response failed: {e}")
+            elif task:
+                # Standard LLMs: queue frames atomically
+                goodbye_frame = [{"role": "user", "content": f'[system: say exactly this and nothing else: "{goodbye_msg}"]'}]
+                await task.queue_frames([
+                    LLMMessagesAppendFrame(messages=goodbye_frame),
+                    LLMRunFrame(),
+                ])
+            try:
+                await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=12.0)
+                logger.info(f"[Transfer] Goodbye spoken for session {session.session_id}")
+            except asyncio.TimeoutError:
+                logger.warning(f"[Transfer] Timed out waiting for goodbye — proceeding with transfer")
+
         serializer.set_output_variables(output_vars)
         disconnect_msg = serializer.create_disconnect_message(
             reason="completed", action="transfer", output_variables=output_vars, info=reason,
         )
         await ws.send_text(json.dumps(disconnect_msg))
 
-        logger.info(f"[Transfer] Successfully transferred session: {session.session_id}, intent='{intent}'")
+        logger.info(f"[Transfer] Successfully transferred session: {session.session_id}, intent='{intent}', output_vars={output_vars}")
         return {"status": "success", "session_id": session.session_id, "reason": reason, "intent": intent}
     except Exception as e:
         logger.error(f"[Transfer] Failed for session {session.session_id}: {e}")
@@ -599,6 +664,7 @@ async def genesys_audiohook_endpoint(websocket: WebSocket, phone_number: str):
         logger.error(f"Exception in run_bot: {e}", exc_info=True)
     finally:
         await tracker.remove(track_id)
+        await session_registry.unregister(session_id)  # guard: covers crash before on_client_disconnected fires
         logger.info(f"Genesys audiohook session ended: {track_id}. Active: {tracker.count}/{MAX_CONCURRENT_BOTS}")
 
 

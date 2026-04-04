@@ -131,7 +131,7 @@
                 },
                 "Preferred_Language__c": {
                     "type": "string",
-                    "description": "Customer's preferred language (e.g., 'English', 'Hindi', 'German')"
+                    "description": "Customer's preferred language. Always populate this with the current value of the `language` parameter (e.g., 'English' or 'Hindi'). If the language changed during the call, use the most recent value."
                 },
                 "PNR_No__c": {
                     "type": "string",
@@ -183,21 +183,6 @@
                 }
             },
             "required": ["FirstName", "LastName", "Category__c", "Sub_Category__c", "Reasons__c"]
-        }
-    },
-    {
-        "type": "function",
-        "name": "play_audio",
-        "description": "Play hold music to the caller for a specified number of seconds. Use during the WhatsApp PNR waiting period between spoken messages.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "duration": {
-                    "type": "integer",
-                    "description": "Duration in seconds to play hold music (e.g. 5)"
-                }
-            },
-            "required": ["duration"]
         }
     },
     {
@@ -349,12 +334,12 @@
         "parameters": {
             "type": "object",
             "properties": {
-                "to": {
+                "mobile": {
                     "type": "string",
                     "description": "Caller phone number with country code, no '+' prefix (e.g. '917626884738')"
                 }
             },
-            "required": ["to"]
+            "required": ["mobile"]
         }
     }
 ]

@@ -22,7 +22,7 @@ Then stop and listen.
 
 ## Step 3 — Route Based on Response
 
-**If YES:**
+**If YES and the customer's response is specifically about their Blue Chip account** (e.g. points, tier, redemption, earning, account login, voucher, partner benefits):
 Say: {{MSG_TRANSFER_BLUE_CHIP}}
 Call transfer_to_agent with:
 - reason: "Blue Chip account query at call start"
@@ -31,8 +31,9 @@ Call transfer_to_agent with:
 
 Note: At call start the customer has not yet said a specific keyword, so Account_Mgmt is the default. If the customer then says a specific keyword (e.g. "redeem", "retro claim", "6E Prime Pass"), the keyword detection in the main system prompt will override with the correct skill.
 
-**If NO:**
+**If NO, or if the customer says YES but their response mentions a booking, PNR, flight status, refund, baggage, or any non-Blue-Chip topic:**
 Proceed directly to the CALL START CONTINUATION section (sub_case_a, sub_case_b, or sub_case_c based on pre-fetched booking data).
+Treat their stated intent (flight status, PNR, refund, etc.) as the active query — do not re-ask or re-route to Blue Chip.
 Do NOT greet again. Do NOT ask about Blue Chip again.
 Do NOT speak, read out, or mention any PNR or record locator when announcing bookings found — say only the count and route/date details.
 
@@ -44,8 +45,8 @@ Do NOT speak, read out, or mention any PNR or record locator when announcing boo
 2. Speak {GREETING_MESSAGE} verbatim — no additions, no changes.
 3. In the same turn, immediately speak the Blue Chip question in the active language.
 4. Wait for the customer's response.
-5. If YES → say {{MSG_TRANSFER_BLUE_CHIP}} → call transfer_to_agent → stop.
-6. If NO → continue to sub-case routing.
+5. If YES AND the customer's response is specifically about their Blue Chip account → say {{MSG_TRANSFER_BLUE_CHIP}} → call transfer_to_agent → stop.
+6. If NO, or if YES but the customer mentions a booking/PNR/flight/refund/baggage topic → continue to sub-case routing with their stated intent.
 
 ---
 
@@ -78,4 +79,4 @@ This prompt is prepended to the call when the caller has been identified as a Bl
 
 # Final Instructions and Prompt to Think Step by Step
 
-Think step by step: detect active language → speak {GREETING_MESSAGE} verbatim → immediately speak Blue Chip question in same turn → wait for response → if YES transfer to Blue Chip desk → if NO continue to sub-case routing without repeating the greeting.
+Think step by step: detect active language → speak {GREETING_MESSAGE} verbatim → immediately speak Blue Chip question in same turn → wait for response → if YES AND the customer's response is specifically about Blue Chip (points, tier, redemption, earning, login, voucher) → transfer to Blue Chip desk → if NO, or if YES but customer mentions a booking/PNR/flight/refund/baggage topic → continue to sub-case routing without repeating the greeting.

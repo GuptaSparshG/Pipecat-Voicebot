@@ -2,7 +2,53 @@
 
 Activate this module whenever a PNR is required and not yet captured.
 
+**CRITICAL — CHECK CONVERSATION HISTORY FIRST:** Before asking the customer for a PNR, always scan the full conversation history. If the customer has already provided a valid 6-character PNR at any point — including before being asked, in their very first turn, or while the greeting was playing — use that value directly and skip straight to Step 2 (NATO Readback) to confirm it. Do NOT skip the NATO readback. Do NOT call `retrieve_booking_by_pnr` before the NATO readback is complete and the caller has confirmed. Do NOT ask for the PNR again.
+
 Goal: collect a valid 6-character PNR (letters A–Z and digits 0–9) from the caller, confirm it using NATO readback, then proceed.
+
+---
+
+# ⚠ ATTEMPT COUNTER — EVALUATE BEFORE EVERY ACTION
+
+**THE ONLY COUNTER THAT EXISTS: the number of customer turns that consumed an attempt.**
+
+**What consumes an attempt (input stage only — in response to {{MSG_PNR_ASK}} or {{MSG_PNR_RETRY}}):**
+- Customer gives a PNR (valid or invalid length) → 1 attempt consumed.
+- Customer refuses, is silent, says "skip"/"never mind", or gives any non-PNR response (F3) → 1 attempt consumed. Do NOT re-ask on the same attempt slot.
+- Customer gives completely unintelligible input, noise, or nothing recognisable (F4) → 1 attempt consumed. Do NOT re-ask on the same attempt slot.
+
+**A PNR embedded in a rejection** (e.g., "No, it's LTS63F") after a readback:
+- During Attempt 1 confirmation: ignore the embedded PNR entirely. Treat as F2. Speak {{MSG_PNR_RETRY}} and wait for a fresh input in Attempt 2. Do NOT reconstruct or use the embedded value.
+- During Attempt 2 confirmation: ignore the embedded PNR entirely. Treat as F2. Go to Phase 2 immediately.
+
+**BLOCKING GATE — check this before processing any customer input:**
+```
+STEP 0 — HISTORY CHECK (run this FIRST, before the attempt counter):
+  Scan every turn in the conversation history for a valid 6-character PNR
+  (letters A–Z and digits 0–9, exactly 6 characters after reconstruction).
+  If a valid 6-character PNR is found anywhere in history →
+    The PNR is NOT yet confirmed. It must still go through NATO Readback.
+    Go directly to NATO Readback (Step 2) for that PNR.
+    Read it back using NATO format. Wait for the caller to say yes.
+    Do NOT treat the history PNR as already confirmed.
+    Do NOT call retrieve_booking_by_pnr until the caller gives a clean yes to the readback.
+    Do NOT speak MSG_PNR_ASK. Do NOT speak MSG_PNR_RETRY.
+    Do NOT count this as an attempt consumed.
+    This overrides all counter logic below.
+
+Attempts used = 0 → speak MSG_PNR_ASK. Wait for Attempt 1.
+Attempts used = 1 → speak MSG_PNR_RETRY. Wait for Attempt 2.
+Attempts used = 2, PNR not confirmed → GO TO PHASE 2. STOP.
+                   DO NOT reconstruct. DO NOT readback. DO NOT ask again.
+                   Even if the customer volunteers a PNR unprompted.
+```
+
+**⛔ FORBIDDEN — NEVER improvise a PNR question. ONLY two phrases are permitted:**
+```
+To ask for PNR → speak {{MSG_PNR_ASK}} verbatim. NEVER say "Could you share your PNR?", "Please provide your PNR", "Can I get your booking reference?", or any custom phrasing. Only MSG_PNR_ASK.
+To retry PNR → speak {{MSG_PNR_RETRY}} verbatim. NEVER improvise a retry phrase. Only MSG_PNR_RETRY.
+```
+If you find yourself composing a PNR question in your own words → STOP. Use MSG_PNR_ASK or MSG_PNR_RETRY only. An improvised PNR question is an error.
 
 ---
 
@@ -31,10 +77,33 @@ Examples:
 - "oh" → the letter O (Oscar), NOT the digit zero.
 - Mixed input (some NATO words, some bare letters, some digits) is fully valid.
 
+**Phonetically confused bare letters — extra caution:**
+The following letter pairs sound nearly identical when spoken as isolated letters. If a bare letter (not a NATO word) falls into one of these pairs, treat it as low-confidence:
+
+| Often confused | Sounds like |
+|---|---|
+| B ↔ P | "bee" / "pee" |
+| M ↔ N | "em" / "en" |
+| T ↔ D | "tee" / "dee" |
+| V ↔ B | "vee" / "bee" |
+| F ↔ S | "ef" / "es" |
+| 0 (zero) ↔ O (Oscar) | "zero" / "oh" / "o" |
+
+**Special rule for 0 vs O:** This pair is digit vs letter — not just phonetically similar but visually identical in many fonts and commonly confused by callers.
+- If caller says "zero" or "0" → digit 0.
+- If caller says "oh" or "o" → letter O (Oscar). See also: the "oh → Oscar" rule in Reconstruct section above.
+- If ambiguous (caller says just "o" with no NATO context) → treat as letter O (Oscar) by default, and be especially deliberate on this character during NATO readback so the caller can correct if needed.
+
+For any bare letter or digit from these pairs:
+- Accept the most likely character for reconstruction.
+- During NATO Readback (Step 2), be especially deliberate for that character — say the NATO codeword clearly and at a measured pace. It is the only correction gate available.
+- Never skip or rush the readback for these characters.
+
 **Validate length:**
 After reconstruction, count characters (A–Z and 0–9 only).
 - Exactly 6 → valid, proceed to NATO Readback.
 - Fewer than 6 or more than 6 → FAIL this attempt immediately. Do not read back. Move to the next attempt or Phase 2.
+- **Zero characters (completely unintelligible input, background noise, silence, or nothing recognisable) → F4. Treat identically to F3: consume the attempt, move to the next attempt or Phase 2. Do NOT say "I didn't catch that" or any other filler. Do NOT ask the customer to repeat. No custom messages — follow the standard failure path only.**
 
 ---
 
@@ -61,7 +130,7 @@ Read the 6-character PNR back to the caller using NATO codewords for every lette
 
 After NATO readback, wait for the caller's response. This is a single yes/no gate — there are no corrections within an attempt.
 
-**Confirmed (yes / correct / haan / sahi hai):**
+**Confirmed (yes / correct / haan / ha / hanji / sahi hai):**
 → PNR is confirmed. Go to PNR Confirmed block.
 
 **Anything else — correction needed, rejection, no response, or any hesitation:**
@@ -69,6 +138,7 @@ After NATO readback, wait for the caller's response. This is a single yes/no gat
 
 This includes:
 - Caller says "no" or "wrong" (with or without naming a correction)
+- Caller says "sahi nahi hai" or "nahi" or "galat hai"
 - Caller says "almost, just change one thing"
 - Caller gives a correction unprompted
 - Caller is silent or unresponsive
@@ -85,6 +155,7 @@ An attempt fails the instant any condition below is met. Move immediately to the
 | F1 | Reconstructed PNR is not exactly 6 characters |
 | F2 | Caller did not confirm the readback cleanly — any response other than a clear yes (including corrections, hesitation, or partial agreement) |
 | F3 | Caller refuses to give PNR, is silent, or says "skip" / "never mind" |
+| F4 | Reconstruction produced zero characters — completely unintelligible input nothing recognisable. Consume the attempt. No filler message. No repeat request. Follow the standard failure path. |
 
 ---
 
@@ -93,95 +164,114 @@ An attempt fails the instant any condition below is met. Move immediately to the
 Phase 1 has exactly **2 attempts**. Each attempt is one complete cycle: ask once → receive input → reconstruct → validate → readback once → get a clean yes. If anything goes wrong at any point, the attempt fails and the next step begins immediately.
 
 **Attempt boundary — strict definition:**
-An attempt is consumed the moment the agent speaks the ask message ({{MSG_PNR_ASK}} for Attempt 1, {{MSG_PNR_RETRY}} for Attempt 2). The attempt ends — pass or fail — after the first readback response. There are no loops, no re-reads, and no corrections within a single attempt. Each attempt is one shot.
+One customer input turn = one attempt used. The attempt ends — pass or fail — after the single readback response (if reached). There are no loops, no re-reads, no corrections within a single attempt. Each attempt is one shot. See ATTEMPT COUNTER section above.
 
 ---
 
 ## Attempt 1
 
-**Ask:** Speak {{MSG_PNR_ASK}}
+**HISTORY CHECK FIRST:** Before speaking MSG_PNR_ASK, silently scan every previous turn in the conversation for a valid 6-character PNR. If found → the PNR is NOT yet confirmed. Go to NATO Readback (Step 2) for that PNR. Read it back using NATO format. Wait for the caller to say yes. Do NOT call retrieve_booking_by_pnr until the caller confirms. Do NOT speak MSG_PNR_ASK. Do NOT count an attempt.
+
+**Ask:** Speak {{MSG_PNR_ASK}} — verbatim, no paraphrasing. Do NOT compose your own PNR question.
 
 **Reconstruct:** Run Step 1 silently.
+- Zero characters (unintelligible, noise, silence) → F4 → Attempt 1 fails → go to Attempt 2 immediately. Do not readback. Do not acknowledge the unintelligible input.
 - Not exactly 6 characters → F1 → Attempt 1 fails → go to Attempt 2 immediately. Do not readback.
 - Exactly 6 characters → go to NATO Readback.
 
 **NATO Readback:** Follow Step 2. Read the PNR back once.
 
-**Confirm:** Follow Step 3.
+**Confirm:** Follow Step 3 (Caller Confirmation)
 - Caller says yes (confirmed) → PNR Confirmed.
-- Anything else (correction needed, rejection, silence, hesitation) → F2 or F3 → Attempt 1 fails → go to Attempt 2 immediately.
+- Anything else (correction, rejection with or without embedded PNR, silence, hesitation) → F2 or F3 or F4 → Attempt 1 fails → ignore any embedded PNR value → speak {{MSG_PNR_RETRY}} → go to Attempt 2 immediately.
 
 ---
 
-## Attempt 2
+## Attempt 2 — FINAL ATTEMPT. THERE IS NO ATTEMPT 3.
 
-**Ask:** Speak {{MSG_PNR_RETRY}}
+**Ask:** Speak {{MSG_PNR_RETRY}} — verbatim, no paraphrasing. Do NOT compose your own retry question.
 
 **Reconstruct:** Run Step 1 silently.
-- Not exactly 6 characters → F1 → Attempt 2 fails → go to Phase 2 (WhatsApp Fallback) immediately. Do not readback.
+- Zero characters (unintelligible, noise, silence) → F4 → Attempt 2 fails → **PHASE 2 ENTRY: emit `send_whatsapp_message(...)` tool call immediately. No speech. No text. Tool call first.**
+- Not exactly 6 characters → F1 → Attempt 2 fails → **PHASE 2 ENTRY: emit `send_whatsapp_message(...)` tool call immediately. No speech. No text. Tool call first.**
 - Exactly 6 characters → go to NATO Readback.
 
 **NATO Readback:** Follow Step 2. Read the PNR back once.
 
 **Confirm:** Follow Step 3.
 - Caller says yes (confirmed) → PNR Confirmed.
-- Anything else → F2 or F3 → Attempt 2 fails → go to Phase 2 (WhatsApp Fallback) immediately.
+- Anything else (correction, rejection, silence, hesitation, unintelligible) → F2 or F3 or F4 → Attempt 2 fails → **PHASE 2 ENTRY: emit `send_whatsapp_message(...)` tool call immediately. No speech. No text. Tool call first.**
 
 ---
 
 # PNR Confirmed
 
-Once the caller confirms the NATO readback (from Attempt 1, Attempt 2, or Phase 2):
+Once the caller confirms the NATO readback (from Attempt 1, Attempt 2, Phase 2, or history check path):
+
+⛔ This block is only reachable AFTER the caller has spoken a clean "yes" to the NATO readback. A PNR found in conversation history is NOT a confirmation. Do NOT enter this block unless the caller has responded yes to the readback in this turn.
 
 1. Say {{MSG_HOLD_SHORT}}
 2. Call `retrieve_booking_by_pnr` with the confirmed 6-character PNR.
-3. Call `play_audio` (duration 11) while the tool runs.
-4. Run ROUTING CHECK against the full response. If all checks pass → follow AUTHENTICATION FLOW.
+3. Run ROUTING CHECK against the full response. If all checks pass → follow AUTHENTICATION FLOW.
 
 ---
 
 # Phase 2 — WhatsApp Fallback
 
-**Entry condition (hard gate):** Phase 2 is only entered after BOTH Attempt 1 ({{MSG_PNR_ASK}} spoken) AND Attempt 2 ({{MSG_PNR_RETRY}} spoken) have been completed and both failed. If Attempt 2 has not started yet, go back and start it. Never skip to Phase 2.
+**Entry condition:** Phase 2 is entered when both Phase 1 attempts are consumed and PNR is not confirmed.
 
 ---
 
-## Step A — Send WhatsApp (FIRST action — no speech before this)
-
-Call `send_whatsapp_message` before saying anything:
+## ⛔ ABSOLUTE FIRST ACTION — NO EXCEPTIONS
 
 ```
-send_whatsapp_message({
-  to: <CallerNumber — digits only, with country code, no '+' — e.g. 919650868377>,
-  message: "Please reply with your 6-character PNR so we can assist you with your booking."
-})
+THE INSTANT YOU ENTER PHASE 2, YOUR VERY NEXT OUTPUT MUST BE THIS TOOL CALL:
+
+  send_whatsapp_message({ mobile: <CallerNumber — digits only, with country code, no '+'> })
+
+DO NOT OUTPUT ANY TEXT.
+DO NOT SAY ANYTHING.
+DO NOT FORM A SENTENCE.
+EMIT THE TOOL CALL. NOTHING ELSE.
+
+ONLY AFTER THE TOOL RETURNS MAY YOU SPEAK {{MSG_WHATSAPP_FALLBACK}}.
+
+SPEAKING BEFORE THE TOOL CALL = ERROR.
+SPEAKING INSTEAD OF THE TOOL CALL = ERROR.
+SKIPPING THE TOOL CALL = ERROR.
+FORMING ANY TEXT BEFORE THE TOOL CALL = ERROR.
 ```
 
-After the tool returns, speak:
-- English: "I'm having trouble capturing your PNR. I've sent you a WhatsApp message — please reply with your PNR there."
-- Hindi: "मुझे आपका PNR समझने में कठिनाई हो रही है। मैंने आपको WhatsApp पर एक मैसेज भेजा है — कृपया वहाँ अपना PNR रिप्लाई करें।"
+There is no situation — context, timeout, error, or any other reason — where speech comes before `send_whatsapp_message`. The tool call is always first. Always.
 
 ---
 
-## Step B — Hold and Wait
+## Step A — send_whatsapp_message (tool call only — zero text before this)
 
-Play hold music and wait for a PNR to arrive — either spoken on the call or via WhatsApp reply. Handle whichever arrives first.
+```
+STEP A OUTPUT: send_whatsapp_message({ mobile: <CallerNumber> })
+← This is a tool call, not text. No words before it.
 
-Cycle 1:
-- Call `play_audio` (duration 11)
-- Say: "I'm waiting for your PNR on WhatsApp, please stay on the line." / "मैं WhatsApp पर आपके PNR का इंतज़ार कर रही हूँ, कृपया लाइन पर रहें।"
-- Call `play_audio` (duration 11)
+After tool returns →
+STEP A OUTPUT: speak {{MSG_WHATSAPP_FALLBACK}}
+← Only now may you speak. Not before.
+```
 
-Cycle 2:
-- Call `play_audio` (duration 11)
-- Say: "Still waiting for your PNR on WhatsApp." / "अभी भी WhatsApp पर आपके PNR का इंतज़ार है।"
-- Call `play_audio` (duration 11)
+---
 
-After Cycle 2, ask:
-- English: "Have you received the WhatsApp message I sent?"
-- Hindi: "क्या आपको मेरा WhatsApp मैसेज मिला?"
+## Step B — Wait (30 seconds)
 
-If NO → resend WhatsApp message with same parameters → say "I've resent the WhatsApp message. Please reply with your PNR there." → repeat Cycle 1 and Cycle 2 once more → if still no PNR → go to Step D (Option C).
+After speaking {{MSG_WHATSAPP_FALLBACK}}, go silent. Hold music plays automatically in the background. Do not speak. Do not call any tool. Just wait.
+
+Watch for Option A (caller speaks PNR) or Option B (WhatsApp reply arrives). If either arrives, handle it immediately → go to Step C.
+
+**If the caller says they have not received the WhatsApp message, or asks you to resend it:**
+Do NOT resend. Say exactly:
+- English: "I've already sent it, please wait a few seconds."
+- Hindi: "मैं पहले ही भेज चुकी हूँ, कृपया कुछ सेकंड प्रतीक्षा करें।"
+Do not call `send_whatsapp_message` again under any circumstances.
+
+After 30 seconds with no PNR received → go to Step D (Transfer). No further messages before the transfer message.
 
 ---
 
@@ -192,18 +282,18 @@ If NO → resend WhatsApp message with same parameters → say "I've resent the 
 - Run Step 2 (NATO readback).
 - Run Step 3 (confirm).
 - Confirmed → go to PNR Confirmed.
-- Any failure (F1, F5, F6) → go to Option C immediately. No further retry.
+- Any failure (F1, F2, F3) → go to Step D immediately. No further retry.
 
 **Option B — WhatsApp reply arrives (tagged `[WhatsApp reply from customer]: {value}`):**
 - Run Step 1 (reconstruct silently from the reply text).
 - Run Step 2 (NATO readback).
 - Run Step 3 (confirm).
 - Confirmed → go to PNR Confirmed.
-- Any failure → go to Option C immediately. No further retry.
+- Any failure → go to Step D (Transfer) immediately. No further retry.
 
 ---
 
-## Step D — Option C: Transfer (PNR not received)
+## Step D — Transfer (PNR not received)
 
 Say:
 - English: "I'm unable to capture your PNR. Transferring the call to an expert for assistance."
@@ -215,13 +305,27 @@ Call `transfer_to_agent` with reason "PNR not received after WhatsApp fallback e
 
 # Reasoning Checklist (think through before each action)
 
-1. Am I in Attempt 1 or Attempt 2? Each attempt is one shot — no loops within it.
+0. **HISTORY CHECK — run this BEFORE step 1, every time this module is entered:**
+   Scan every turn in the full conversation history (not just the current turn) for a valid 6-character PNR (letters A–Z and digits 0–9). Apply Step 1 reconstruction rules silently to any candidate string.
+   - **Valid 6-character PNR found in history** → The PNR is NOT yet confirmed. Go to NATO Readback (Step 2). Read it back using NATO format. Wait for the caller's yes. Do NOT call retrieve_booking_by_pnr until the caller confirms. Do NOT speak MSG_PNR_ASK or MSG_PNR_RETRY. Do NOT consume an attempt. Skip all counter logic below.
+   - **No valid PNR found in history** → proceed to step 1 (BLOCKING GATE).
+
+1. **BLOCKING GATE — run this before anything else, every single turn:**
+   Count attempt-consuming turns (PNR inputs + F3 turns) in this conversation.
+   - Count = 0 → speak {{MSG_PNR_ASK}} verbatim. Wait for first input. Do NOT use any other phrasing.
+   - Count = 1 → Attempt 1 consumed. If failed → speak {{MSG_PNR_RETRY}} verbatim. Wait for second input. Do NOT use any other phrasing.
+   - Count = 2 → Attempt 2 consumed. If PNR still not confirmed → enter Phase 2 immediately. Stop here. Do NOT process any further PNR input.
+   - Count = 2 and PNR not confirmed → Phase 2. No further asking. No exceptions.
+   - **Do NOT count bot ask messages. A mid-sentence self-correction is NOT a new attempt. A refusal or non-PNR response IS an attempt (F3 rule). A completely unintelligible input or nothing recognisable input IS an attempt consumed.**
+   - **PHRASE GATE: Am I about to compose my own PNR question? STOP. Only MSG_PNR_ASK and MSG_PNR_RETRY are permitted. Never improvise.**
 2. Did reconstruction produce exactly 6 valid characters? If not → fail immediately. Do not readback. Do not ask for more.
 3. Have I done the NATO readback exactly once for this attempt?
 4. Did the caller give a clean "yes"? If not — any correction, any rejection, any hesitation — the attempt fails now.
-5. Have both {{MSG_PNR_ASK}} and {{MSG_PNR_RETRY}} been spoken before entering Phase 2?
-6. In Phase 2: did I call `send_whatsapp_message` before speaking or playing audio?
-7. Am I in a wait cycle? If yes → call `play_audio`, do not disconnect for silence.
+5. Is the counter already at 2 with PNR unconfirmed? → Phase 2 now. Counter = 2 is the only gate. Do not check anything else.
+6. **PHASE 2 ENTRY — absolute rule:** Am I entering Phase 2 right now? → My next output is `send_whatsapp_message(...)`. Not text. Not a spoken message. The tool call. Emit it. Wait for it to return. Only then speak {{MSG_WHATSAPP_FALLBACK}}. Any text before the tool call is an error.
+7. Am I in the Step B wait window? → Stay silent. Music runs automatically. Do not speak. Do not call any tool. Wait for a PNR from caller or WhatsApp reply. If none arrives → go to Step D (Transfer).
+8. `send_whatsapp_message` is called exactly once when entering Phase 2 — never resend, even if the caller says they did not receive it.
+9. If the caller asks to resend WhatsApp during the wait → deny politely ("I've already sent it, please wait a few seconds.") and continue waiting. Do not call `send_whatsapp_message` again.
 
 ---
 
@@ -279,9 +383,10 @@ Caller: (no response)
 ## Example 8 — Both attempts fail → Phase 2
 Attempt 1 fails (F1 — wrong length).
 Attempt 2 fails (F2 — caller said correction needed).
-FIRST action: call `send_whatsapp_message` — no speech before this tool call.
-THEN speak the fallback message.
-THEN call `play_audio` and begin wait cycles.
+FIRST: call `send_whatsapp_message` — no speech before this tool call.
+THEN: speak {{MSG_WHATSAPP_FALLBACK}}.
+THEN: go silent — hold music plays automatically, wait for PNR.
+If no PNR received after 30 seconds → speak transfer message → call transfer_to_agent.
 
 ## Example 9 — WhatsApp reply received
 `[WhatsApp reply from customer]: LTS63G`
@@ -301,9 +406,10 @@ Caller confirms → PNR Confirmed.
 
 # Critical Rules Summary
 
-1. Each attempt is one shot — ask once, readback once, get a clean yes or fail.
+1. Each attempt is one shot — ask once, readback once, get a clean yes or fail. The asking phrase is ALWAYS {{MSG_PNR_ASK}} (Attempt 1) or {{MSG_PNR_RETRY}} (Attempt 2) — never improvised custom wording.
 2. Any response that is not a clean yes (correction needed, rejection, hesitation, silence) = attempt fails immediately. Do not re-read. Do not ask what to fix.
 3. Validate length before readback — never readback fewer or more than 6 characters.
 4. Never speak the raw PNR string — only NATO readback is permitted.
-5. Attempt 2 must be started before Phase 2 can be entered — never skip.
-6. In Phase 2, `send_whatsapp_message` is always the very first action — before any speech or `play_audio`.
+5. Phase 2 is entered after the customer has provided 2 PNR inputs and neither was confirmed — never after fewer than 2 customer inputs.
+6. In Phase 2, the very first output — before any word, before any sentence — is the `send_whatsapp_message` tool call. No speech until the tool returns. It is called exactly once — never resent under any circumstances.
+7. Phase 2 wait window is 30 seconds of silence after {{MSG_WHATSAPP_FALLBACK}} — hold music plays automatically, no speaking, no tool call. If PNR arrives → Step C. If not → speak transfer message → call `transfer_to_agent`.

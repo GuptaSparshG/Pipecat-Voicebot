@@ -206,6 +206,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
 ##########################################
 # ─── OpenTelemetry: Instrument FastAPI app ───
 FastAPIInstrumentor.instrument_app(app)

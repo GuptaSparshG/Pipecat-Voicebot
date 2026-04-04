@@ -72,6 +72,8 @@ logger.remove(0)
 logger.add(sys.stderr, level="INFO", filter=lambda record: record["name"] != "pipecat.serializers.genesys")
 logger.add("debug.log", level="DEBUG", rotation="10 MB", retention="1 week")
 
+
+
 ########################################################################
 # ──────────────────────────────────────────────────────────────
 # ─── OpenTelemetry ───

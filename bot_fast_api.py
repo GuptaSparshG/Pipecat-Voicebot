@@ -1679,7 +1679,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             sf_extra["transfer_to_sf_gap_ms"] = gap_ms
             logger.info(f"[salesforce] Gap from transfer to SF API hit: {gap_ms} ms")
 
-        #await call_salesforce_case_update(call_data, turn_tracker, extra=sf_extra)
+        await call_salesforce_case_update(call_data, turn_tracker, extra=sf_extra)
 
         # Flush audio buffer and wait for on_audio_data to fire
         audio_flush_complete.clear()

@@ -35,6 +35,8 @@ accuracy.md
 restructure.md
 ISSUES_AND_SOLUTIONS.md
 hold_music_robustness_review.md
+audit_*.md
+token_*.md
 
 indigo/
 prompts/

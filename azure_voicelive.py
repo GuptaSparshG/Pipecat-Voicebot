@@ -1259,10 +1259,17 @@ class AzureVoiceLiveLLMService(LLMService):
                 logger.info(f"Function arguments received for {call_id}")
 
         # ── Function Call Item Added (pre-emptive TTS suppression) ──
+        # Suppress TTS when a function call item is detected to prevent tool JSON leaking into speech.
+        # Exception: disconnect_call and transfer_to_agent always have a preceding spoken message
+        # (goodbye / transfer reason) — suppressing those would silence the caller-facing speech.
         elif etype_str == "response.output_item.added":
             if hasattr(event, "item") and event.item.type == ItemType.FUNCTION_CALL:
-                self._suppress_tts = True
-                logger.info("[VoiceLive] Function call item added — pre-emptively suppressing TTS")
+                fname = getattr(event.item, "name", "")
+                if fname not in ("disconnect_call", "transfer_to_agent"):
+                    self._suppress_tts = True
+                    logger.info(f"[VoiceLive] Function call item added ({fname}) — pre-emptively suppressing TTS")
+                else:
+                    logger.info(f"[VoiceLive] Function call item added ({fname}) — skipping TTS suppression to preserve goodbye/transfer speech")
 
         # ── Errors ──
         elif etype == ServerEventType.ERROR:
@@ -1377,6 +1384,16 @@ class AzureVoiceLiveLLMService(LLMService):
         if self._connection and self._session_ready:
             await self._connection.response.create()
 
+    async def cancel_current_response(self):
+        """Barge-in: cancel any active bot response so a new one can be triggered cleanly."""
+        if self._connection and self._bot_is_responding:
+            self._bot_is_responding = False
+            try:
+                await self._connection.response.cancel()
+                logger.info("[VoiceLive] Active response cancelled (barge-in)")
+            except Exception as e:
+                logger.debug(f"[VoiceLive] response.cancel() failed: {e}")
+
 ####### Added for Whatsapp Text input Support ############# This is working facing issue of forgeeting message but it is working #######
     # async def inject_text_input(self, text: str):
     #         """Inject text as user input and trigger a response."""
@@ -1422,7 +1439,7 @@ class AzureVoiceLiveLLMService(LLMService):
 
 #######  Whatsapp Not foregtting approach #############
     async def inject_text_input(self, text: str):
-        """Inject text into conversation history (silent, no trigger)."""
+        """Inject text as a user message and trigger an immediate response (NATO readback)."""
         if not self._connection or not self._session_ready:
             logger.warning(f"[VoiceLive] Cannot inject text — session not ready: {text[:80]}")
             return
@@ -1445,7 +1462,8 @@ class AzureVoiceLiveLLMService(LLMService):
                     logger.debug(f"[VoiceLive] Format 2 failed: {e2}")
 
             if item_created:
-                logger.info(f"[VoiceLive] Injected text into history (no trigger): {text[:80]}")
+                await self._connection.response.create()
+                logger.info(f"[VoiceLive] Injected text and triggered response: {text[:80]}")
             else:
                 logger.warning(f"[VoiceLive] Failed to inject text into history: {text[:80]}")
         except Exception as e:
@@ -1464,6 +1482,18 @@ class AzureVoiceLiveLLMService(LLMService):
             # session config. Mark that we need a reconnect as soon as session is ready
             # so _setup_session() re-runs with the updated _system_instruction.
             self._needs_reconnect_on_session_ready = True
+
+    async def update_voice(self, voice: str):
+        """Update the TTS voice. Call before the connect gate opens for a zero-reconnect switch;
+        call after session is ready to trigger a full reconnect with the new voice."""
+        logger.info(f"[Voice] update_voice: {self._voice!r} → {voice!r}")
+        self._voice = voice
+        if self._session_ready:
+            await self._reconnect()
+        elif self._setup_session_done:
+            self._needs_reconnect_on_session_ready = True
+        # If called before _connect() runs (gate not yet open), self._voice is
+        # picked up directly by _setup_session() — no reconnect needed.
 
     # ─── Context Aggregator ───────────────────────────────
 

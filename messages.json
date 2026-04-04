@@ -27,6 +27,14 @@
     "en": "Transferring the call to an expert for codeshare booking assistance.",
     "hi": "कोडशेयर बुकिंग सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
   },
+  "MSG_TRANSFER_STRETCH": {
+    "en": "Transferring the call to an expert for Stretch booking assistance.",
+    "hi": "Stretch बुकिंग सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
+  "MSG_PNR_TRANSFER_FAIL": {
+    "en": "Transferring the call to an expert for PNR assistance.",
+    "hi": "PNR सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
+  },
   "MSG_TRANSFER_BLUE_CHIP": {
     "en": "Transferring the call to an expert for Blue Chip account assistance.",
     "hi": "Blue Chip अकाउंट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
@@ -86,5 +94,9 @@
   "MSG_WHATSAPP_SENT": {
     "en": "I've sent the details to your WhatsApp.",
     "hi": "मैंने जानकारी आपके WhatsApp पर भेज दी है।"
+  },
+  "MSG_WHATSAPP_FALLBACK": {
+    "en": "I'm having trouble capturing your PNR. I've sent you a WhatsApp message — please reply with your PNR there. It will take up to 30 seconds to retrieve the PNR.",
+    "hi": "मुझे आपका PNR समझने में कठिनाई हो रही है। मैंने आपको WhatsApp पर एक मैसेज भेजा है — कृपया वहाँ अपना PNR रिप्लाई करें। PNR प्राप्त करने में 30 सेकंड तक का समय लग सकता है।"
   }
 }

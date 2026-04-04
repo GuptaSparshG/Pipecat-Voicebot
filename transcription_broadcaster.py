@@ -209,6 +209,7 @@ class TranscriptionBroadcastObserver(BaseObserver):
                     frame.text,
                     is_interim=True,
                 )
+                logger.info(f"[Broadcaster][Observer] Broadcast interim frame for session {self._broadcast_id}: {frame.text}")
                 # [Kafka] Publish to MSK topic
                 await kafka_producer.publish(
                     self._broadcast_id,
@@ -226,6 +227,7 @@ class TranscriptionBroadcastObserver(BaseObserver):
                     frame.text,
                     is_interim=False,
                 )
+                logger.info(f"[Broadcaster][Observer] Broadcast final frame for session {self._broadcast_id}: {frame.text}")
                 # [Kafka] Publish to MSK topic
                 await kafka_producer.publish(
                     self._broadcast_id,

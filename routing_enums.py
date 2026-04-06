@@ -214,7 +214,7 @@ INTENT_SKILL_MAP: dict = {
     "VIP":                  {"Queue": Queue.STRECH_DESK,             "QueueName": QUEUE_DISPLAY_NAME[Queue.STRECH_DESK],             "Skill": Skill.VIP},
 
     # ── Flight disruption ──
-    "FlightDisruption":     {"Queue": Queue.STRECH_DESK,             "QueueName": QUEUE_DISPLAY_NAME[Queue.STRECH_DESK],             "Skill": Skill.STRETCH_DISRUPTION},
+    "FlightDisruption":     {"Queue": Queue.IROP_DESK,             "QueueName": QUEUE_DISPLAY_NAME[Queue.IROP_DESK],             "Skill": Skill.FLIGHT_CANCELLED},
 
     # ── Codeshare queries ──
     "Codeshare":            {"Queue": Queue.STRECH_DESK,             "QueueName": QUEUE_DISPLAY_NAME[Queue.STRECH_DESK],             "Skill": Skill.STRECH},

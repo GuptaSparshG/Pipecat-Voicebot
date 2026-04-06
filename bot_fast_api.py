@@ -1032,7 +1032,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     
     genesys_serializer = GenesysAudioHookSerializer(
         params=GenesysAudioHookSerializer.InputParams(
-            sample_rate=8000
+            sample_rate=8000,
+            num_channels=1,
         )
     )
 

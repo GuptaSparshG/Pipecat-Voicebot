@@ -359,7 +359,7 @@ def _build_azure_voicelive(
             transcription_prompt="The speaker may say a 6-character IndiGo PNR code made of letters A-Z and digits 0-9, spoken as individual letters (e.g. D L D V 9 A) or using NATO phonetic alphabet words (e.g. Delta Lima Delta Victor 9 Alpha). Transcribe each character or NATO word exactly and preserve the sequence. Important: the letters V (Victor, 'vee') and B (Bravo, 'bee') sound very similar on phone audio — transcribe carefully based on what is said. Digits are spoken one at a time (e.g. '1 1' not 'eleven'). Common NATO words: Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Use English for all alphanumeric content even when the speaker uses Hindi for other words.",
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
-            input_audio_sampling_rate=16000,        # ← ADD — native 16kHz for Genesys
+            input_audio_sampling_rate=8000,        # ← ADD — native 16kHz for Genesys
             remove_filler_words=False,
             eou_threshold="low",  # was "low" — cut off mid-sentence PNR dictation; "medium" waits for natural pauses
             eou_timeout=1,           # was 1s — give users 2s to complete thought before turn ends

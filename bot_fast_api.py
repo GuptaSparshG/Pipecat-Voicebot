@@ -465,7 +465,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         disconnect_msg = serializer.create_disconnect_message(
             reason="completed",
             action="disconnect",
-            output_variables={},
+            output_variables={"Agent_Transfer": "false"},
             info=reason,
         )
         try:
@@ -1032,7 +1032,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     
     genesys_serializer = GenesysAudioHookSerializer(
         params=GenesysAudioHookSerializer.InputParams(
-            sample_rate=8000
+            sample_rate=8000,
+            num_channels=1,
         )
     )
 
@@ -1280,7 +1281,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         def _wrap_module(name: str, content: str) -> str:
             return f'<module name="{name}">\n\n{content}\n\n</module>'
         
-        vars.update({"ERM": "false"})
+        #vars.update({"ERM": "false"})
         # ── Select prompt based on input_vars flags ──────────────────────────
         if str(vars.get("VIP_CIP", "")).lower() == "true" and _vip_prompt:
             active_prompt = _wrap_module("vip", _vip_prompt)

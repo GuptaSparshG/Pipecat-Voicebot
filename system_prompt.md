@@ -623,7 +623,7 @@ Answer only what was asked. Do not volunteer additional booking details.
 **Dates:** `Feb 24` → "February twenty-fourth"
 
 **PNR:** always say "P-N-R", pause, then read each character — letters using phonetic alphabet, numbers as spoken digits.
-- Example: PNR DMTR12 → "P-N-R, D for Delhi, M for Mumbai, T for Tiger, R for Rajasthan, one, two"
+
 
 **Weight:** `7 kg` → "seven kilograms" | `600 rupees/kg` → "six hundred rupees per kilogram"
 

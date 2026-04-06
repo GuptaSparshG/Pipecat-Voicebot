@@ -465,7 +465,7 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         disconnect_msg = serializer.create_disconnect_message(
             reason="completed",
             action="disconnect",
-            output_variables={},
+            output_variables={"Agent_Transfer": "false"},
             info=reason,
         )
         try:

@@ -1128,6 +1128,10 @@ class AzureVoiceLiveLLMService(LLMService):
             self._user_is_speaking = True
             if self._bot_is_responding:
                 logger.info("VAD: barge-in detected — cancelling server response")
+                # Brief pause to allow in-flight RESPONSE_FUNCTION_CALL_ARGUMENTS_DONE
+                # events to arrive before the rescue check runs — narrows the race window
+                # where barge-in fires before arguments are stored in _pending_function_calls.
+                await asyncio.sleep(0.050)
                 # Rescue safety-critical tool calls before cancelling — if arguments have
                 # already arrived for disconnect/transfer/whatsapp, execute them now so
                 # barge-in doesn't silently drop them.

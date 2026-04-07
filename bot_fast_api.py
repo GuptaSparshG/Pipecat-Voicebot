@@ -1288,7 +1288,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             active_prompt = _wrap_module("vip", _vip_prompt)
             logger.info("[on_open] Using vip_prompt")
 
-        elif str(vars.get("ERM", "")).lower() == "false" and _erm_prompt:
+        elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
             active_prompt = _wrap_module("erm", _erm_prompt) + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
             logger.info("[on_open] Using erm_prompt + system_prompt fallback")
 

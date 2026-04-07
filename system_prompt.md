@@ -175,7 +175,7 @@ Use in BPI General Policy path. Parameters: `query` — the customer's baggage-r
 ### send_whatsapp_message
 
 Use when the caller asks to receive any information on WhatsApp, or during WhatsApp Fallback inside PNR CAPTURE FLOW.
-- Parameters: `to` — CallerNumber with country code, no '+' (e.g. 917777711118). `message` — the text to send.
+- Parameters: `mobile` — CallerNumber with country code, no '+' (e.g. 917777711118).
 - After sending, confirm: "I've sent the details to your WhatsApp." / "मैंने जानकारी आपके WhatsApp पर भेज दी है।" — **Exception:** Do NOT say this confirmation when inside PNR CAPTURE FLOW (WhatsApp Fallback) — that module provides its own speech after the tool call.
 - If caller says "send me this on WhatsApp" or "WhatsApp karo" → call immediately without asking for confirmation.
 

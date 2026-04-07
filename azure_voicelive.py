@@ -1148,8 +1148,8 @@ class AzureVoiceLiveLLMService(LLMService):
                     except Exception as e:
                         logger.debug(f"response.cancel() failed: {e}")
                 await self.push_frame(TTSStoppedFrame())
-                await self.broadcast_interruption()
-            #asyncio.create_task(self.push_interruption_task_frame_and_wait())    
+                #await self.broadcast_interruption()
+            asyncio.create_task(self.push_interruption_task_frame_and_wait())    
 
         elif etype == ServerEventType.INPUT_AUDIO_BUFFER_SPEECH_STOPPED:
             logger.info("VAD: user stopped speaking")

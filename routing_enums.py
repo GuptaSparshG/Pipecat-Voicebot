@@ -265,16 +265,6 @@ INTENT_DISPOSITION_MAP: dict[str, tuple[str, str, str]] = {
 }
 
 
-# ─────────────────────────────────────────────
-# CALL OUTCOME ENUMS
-# ─────────────────────────────────────────────
-
-class CallOutcome(str, Enum):
-    CONTAINED            = "CONTAINED"             # Agent resolved the call — disconnect_call fired
-    HUMAN_TRANSFER       = "HUMAN_TRANSFER"         # Agent escalated to a human agent
-    ERROR                = "ERROR"                  # Neither disconnect_call nor transfer_to_agent fired
-
-
 class TransferReasonCategory(str, Enum):
     """Top-level grouping — was the transfer natural or a bot failure?"""
     OUT_OF_SCOPE          = "OUT_OF_SCOPE"           # Task is structurally outside the agent's capability

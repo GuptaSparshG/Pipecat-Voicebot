@@ -141,10 +141,11 @@ class BotSpeakingObserver(BaseObserver):
         if isinstance(frame, BotStartedSpeakingFrame):
             if self._speaking:
                 self._speaking.set()
-            # Stop WhatsApp hold music permanently the moment bot starts speaking
-            if self._whatsapp_music_stop_ref and self._whatsapp_music_stop_ref[0] and not self._whatsapp_music_stop_ref[0].is_set():
-                self._whatsapp_music_stop_ref[0].set()
-                logger.info("[BotSpeakingObserver] WhatsApp hold music stopped — bot started speaking")
+            # NOTE: do NOT set whatsapp_music_stop_ref here.
+            # The music loop pauses automatically via bot_speaking_event.is_set() — it does
+            # not need to be permanently stopped on every bot speech. Permanent stop is
+            # handled exclusively by transfer_to_agent / disconnect_call handlers, and by
+            # _wrap_handler_with_mixer when a new tool call takes over audio.
             if self._audio_gate and not self._gate_opened:
                 self._gate_opened = True
                 asyncio.create_task(self._open_gate_after_delay(8))

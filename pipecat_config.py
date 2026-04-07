@@ -591,51 +591,6 @@ def _load_schema_by_name(schema_name: str) -> dict:
 HUMAN_TRANSFER_TOOL_SCHEMA = _load_schema_by_name("transfer_to_agent")
 DISCONNECT_TOOL_SCHEMA = _load_schema_by_name("disconnect_call")
 
-# =====================================================================
-# UPDATE CALL DATA TOOL SCHEMA  (lightweight — no async, pure call_data write)
-# =====================================================================
-
-UPDATE_CALL_DATA_TOOL_SCHEMA = {
-    "type": "function",
-    "name": "update_call_data",
-    "description": (
-        "Record known details about the customer's query as soon as they become clear during the conversation. "
-        "Call this immediately once you identify the intent, PNR, or customer details — do NOT wait until the end of the call. "
-        "This ensures data is captured even if the call drops unexpectedly. "
-        "You can call it multiple times to update fields as you learn more."
-    ),
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "intents": {
-                "type": "array",
-                "items": {"type": "string"},
-                "description": (
-                    "List of intent(s) identified. Use the same values accepted by disconnect_call/transfer_to_agent "
-                    "(e.g. 'Booking_Status', 'Cancel_Booking', 'Refund_Status', 'Other_Query', etc.)."
-                ),
-            },
-            "pnr": {
-                "type": "string",
-                "description": "Customer's PNR/booking reference if known, otherwise omit.",
-            },
-            "FirstName": {
-                "type": "string",
-                "description": "Customer's first name if known, otherwise omit.",
-            },
-            "LastName": {
-                "type": "string",
-                "description": "Customer's last name if known, otherwise omit.",
-            },
-            "language": {
-                "type": "string",
-                "description": "Language the customer is speaking in (e.g. 'English', 'Hindi'), otherwise omit.",
-            },
-        },
-        "required": ["intents"],
-    },
-}
-
 
 # =====================================================================
 # PLAY AUDIO TOOL SCHEMA  (file-based — not from Redis)

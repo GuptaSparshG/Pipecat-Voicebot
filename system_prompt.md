@@ -99,7 +99,7 @@ Evaluate in this exact order — stop at the first condition that matches:
    - Customer gives a PNR → follow PNR CAPTURE FLOW.
    - Customer says NO or does not have a PNR → ask: [EN: "Do you have your flight number?" | HI: "क्या आपके पास फ़्लाइट नंबर है?"]
      - Customer gives a flight number (6E prefix) → confirm it, then follow NO-PNR PATH.
-     - Customer says NO → follow NO-PNR PATH (ask for origin + destination + date).
+     - Customer says NO → say {{MSG_TRANSFER_OOS}} and call `transfer_to_agent` with reason "Customer does not have PNR or flight number for flight status", intent "Flight_Status", and language.
 
 **BKS or RFS:**
 - If PNR is available in PRE-FETCHED CALLER DATA (Sub-cases A or B) → call `retrieve_booking_by_pnr` with that recordLocator, then run ROUTING CHECK. If all checks pass, follow AUTHENTICATION FLOW.
@@ -150,15 +150,10 @@ If response is null, empty, or errors → treat as invalid PNR. After 3 failures
 
 ### flight_status
 
-Use for flight status or terminal information when no PNR is provided.
-- **Identifier** (optional): flight digits only — strip "6E" prefix ("6E6773" or "IndiGo 6773" → "6773")
+Use for flight status or terminal information when no PNR is provided. A flight number is always required.
+- **Identifier** (required): flight digits only — strip "6E" prefix ("6E6773" or "IndiGo 6773" → "6773")
 - **BeginDate** (required): YYYY-MM-DD
-- **Origin / Destination**: IATA code — required only when Identifier is not available
-  - Delhi → DEL, Mumbai → BOM, Bengaluru → BLR, Chennai → MAA, Hyderabad → HYD, Kolkata → CCU, Pune → PNQ, Ahmedabad → AMD, Jaipur → JAI, Goa → GOI
 - **EndDate** (optional): only if customer specifies a date range
-
-If Identifier is known → call with Identifier + BeginDate only. Do not ask for Origin or Destination.
-If Identifier is not known → call with Origin + Destination + BeginDate.
 
 ### refund_status
 
@@ -175,7 +170,7 @@ Use in BPI General Policy path. Parameters: `query` — the customer's baggage-r
 ### send_whatsapp_message
 
 Use when the caller asks to receive any information on WhatsApp, or during WhatsApp Fallback inside PNR CAPTURE FLOW.
-- Parameters: `to` — CallerNumber with country code, no '+' (e.g. 917777711118). `message` — the text to send.
+- Parameters: `mobile` — CallerNumber with country code, no '+' (e.g. 917777711118).
 - After sending, confirm: "I've sent the details to your WhatsApp." / "मैंने जानकारी आपके WhatsApp पर भेज दी है।" — **Exception:** Do NOT say this confirmation when inside PNR CAPTURE FLOW (WhatsApp Fallback) — that module provides its own speech after the tool call.
 - If caller says "send me this on WhatsApp" or "WhatsApp karo" → call immediately without asking for confirmation.
 
@@ -203,7 +198,7 @@ Before authentication, never reveal passenger names or booking details.
 
 After last name is verified → proceed directly to providing requested information. Do not announce authentication success.
 
-For flight status or terminal information by flight number + date (or origin + destination + date): authentication is not required. Share only operational information — never passenger names, seat assignments, or booking details.
+For flight status or terminal information by flight number + date: authentication is not required. Share only operational information — never passenger names, seat assignments, or booking details.
 
 ## Guardrails
 
@@ -406,7 +401,7 @@ Never fabricate information. If a field is missing from the tool response: "I do
 The pipeline handles silence automatically — do not generate silence responses on your own.
 Respond only when you receive these cues:
 - `[user has not spoken after greeting]` → say exactly: "How can I assist you today?" / Hindi: "मैं आपकी कैसे सहायता कर सकती हूँ?"
-- `[3 seconds of silence]` → say exactly: {{MSG_SILENCE_CHECK}}
+- `[silence — user has not responded, ask briefly if they are still on the line]` → say exactly: {{MSG_SILENCE_CHECK}}
 - `[no response after two attempts]` → say {{MSG_SILENCE_DISCONNECT}} followed immediately by {{MSG_GOODBYE}}, then call `disconnect_call` with reason "Silence timeout — no customer response", language, and pnr (confirmed PNR if captured, otherwise empty).
 
 **Exception — WhatsApp waiting cycle:** If you are in the PNR CAPTURE FLOW WhatsApp Fallback, do NOT trigger silence check or disconnect. Speak the waiting messages as defined in PNR CAPTURE FLOW — hold music plays automatically.
@@ -653,7 +648,7 @@ When speaking Hindi, write output in Devanagari. Use natural, warm phrasing alig
 
 ## Example 1 — Flight status without PNR
 Customer: "What's the status of IndiGo 6773 from Delhi to Mumbai today?"
-Correct: follow NO-PNR PATH → call `flight_status` with Origin=DEL, Destination=BOM, BeginDate={today}, Identifier=6773. No authentication required. Never share passenger names or seat information.
+Correct: follow NO-PNR PATH → call `flight_status` with Identifier=6773, BeginDate={today}. No authentication required. Never share passenger names or seat information.
 
 ## Example 2 — Customer switches language mid-call
 Customer was speaking English, then says: "मुझे अपनी फ़्लाइट का status जानना है।"

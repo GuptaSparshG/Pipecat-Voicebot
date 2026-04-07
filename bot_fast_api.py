@@ -141,10 +141,11 @@ class BotSpeakingObserver(BaseObserver):
         if isinstance(frame, BotStartedSpeakingFrame):
             if self._speaking:
                 self._speaking.set()
-            # Stop WhatsApp hold music permanently the moment bot starts speaking
-            if self._whatsapp_music_stop_ref and self._whatsapp_music_stop_ref[0] and not self._whatsapp_music_stop_ref[0].is_set():
-                self._whatsapp_music_stop_ref[0].set()
-                logger.info("[BotSpeakingObserver] WhatsApp hold music stopped — bot started speaking")
+            # NOTE: do NOT set whatsapp_music_stop_ref here.
+            # The music loop pauses automatically via bot_speaking_event.is_set() — it does
+            # not need to be permanently stopped on every bot speech. Permanent stop is
+            # handled exclusively by transfer_to_agent / disconnect_call handlers, and by
+            # _wrap_handler_with_mixer when a new tool call takes over audio.
             if self._audio_gate and not self._gate_opened:
                 self._gate_opened = True
                 asyncio.create_task(self._open_gate_after_delay(8))
@@ -327,8 +328,9 @@ async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_eve
 
 ############# MAKE Transfer while sending Intent ################
 
-def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None):
+def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None, turn_tracker=None, bot_speaking: asyncio.Event = None):
     async def transfer_to_agent(params: FunctionCallParams):
+        start_time = datetime.utcnow()
         # Stop persistent WhatsApp hold music if running
         if whatsapp_music_stop_ref and whatsapp_music_stop_ref[0]:
             whatsapp_music_stop_ref[0].set()
@@ -362,6 +364,15 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         # bot_stopped_speaking fires when BotStoppedSpeakingFrame passes through the pipeline.
         # No music. No result_callback (would trigger a second LLM message via response.create()).
         bot_stopped_speaking.clear()
+        # Step 1 — wait for the transfer message TTS to START (proves it is actually being spoken,
+        # not a stale event from a previous turn firing the wait() instantly).
+        if bot_speaking:
+            try:
+                await asyncio.wait_for(bot_speaking.wait(), timeout=5.0)
+                logger.info("[transfer_to_agent] Transfer message started speaking — waiting for finish")
+            except asyncio.TimeoutError:
+                logger.warning("[transfer_to_agent] Transfer message never started within 5s — proceeding anyway")
+        # Step 2 — wait for TTS to FINISH before sending the Genesys transfer.
         try:
             await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
             logger.info("[transfer_to_agent] Bot finished speaking — sending transfer")
@@ -412,12 +423,23 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             # call_data["Sub_Category"] = skill
             call_data["Reasons"] = reasons
             call_data["LOB_Queue__c"] = queue_name
+            if turn_tracker:
+                try:
+                    turn_tracker.record_tool_call(
+                        "transfer_to_agent",
+                        params.arguments,
+                        {"status": "transfer_initiated", "intent": intent, "queue": queue, "skill": skill},
+                        start_time=start_time,
+                    )
+                except Exception:
+                    pass
 
     return transfer_to_agent
 
 
-def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None):
+def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None, turn_tracker=None, bot_speaking: asyncio.Event = None):
     async def disconnect_call(params: FunctionCallParams):
+        start_time = datetime.utcnow()
         # Stop persistent WhatsApp hold music if running
         if whatsapp_music_stop_ref and whatsapp_music_stop_ref[0]:
             whatsapp_music_stop_ref[0].set()
@@ -456,6 +478,15 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         # HARD RULE: goodbye message MUST be fully spoken before disconnect is sent.
         # No music. No result_callback (would trigger a second LLM message via response.create()).
         bot_stopped_speaking.clear()
+        # Step 1 — wait for the goodbye TTS to START (proves it is actually being spoken,
+        # not a stale event from a previous turn firing the wait() instantly).
+        if bot_speaking:
+            try:
+                await asyncio.wait_for(bot_speaking.wait(), timeout=5.0)
+                logger.info("[disconnect_call] Goodbye message started speaking — waiting for finish")
+            except asyncio.TimeoutError:
+                logger.warning("[disconnect_call] Goodbye message never started within 5s — proceeding anyway")
+        # Step 2 — wait for TTS to FINISH before sending the Genesys disconnect.
         try:
             await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
             logger.info("[disconnect_call] Bot finished speaking — sending disconnect")
@@ -468,11 +499,25 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             output_variables={"Agent_Transfer": "false"},
             info=reason,
         )
+        result_summary = "error"
         try:
             await websocket_client.send_text(json.dumps(disconnect_msg))
             logger.info(f"[disconnect_call] Disconnect sent, message is {json.dumps(disconnect_msg)}")
+            result_summary = "disconnect_sent"
         except Exception as e:
             logger.error(f"[disconnect_call] Failed: {e}")
+            result_summary = f"exception: {e}"
+        finally:
+            if turn_tracker:
+                try:
+                    turn_tracker.record_tool_call(
+                        "disconnect_call",
+                        params.arguments,
+                        {"status": result_summary, "intents": intents, "reason": reason},
+                        start_time=start_time,
+                    )
+                except Exception:
+                    pass
 
     return disconnect_call
 
@@ -1125,10 +1170,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
         # Register human transfer handler (file-based — sends Genesys disconnect event)
-        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref)
+        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
-        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref)
+        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking)
         llm.register_function("disconnect_call", wrap_tool(disconnect_handler, "disconnect_call", turn_tracker))
         # play_audio removed — hold music is now fully infrastructure-driven
 
@@ -1281,7 +1326,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         def _wrap_module(name: str, content: str) -> str:
             return f'<module name="{name}">\n\n{content}\n\n</module>'
         
-        #vars.update({"ERM": "false"})
+        vars.update({"ERM": "false"})
         # ── Select prompt based on input_vars flags ──────────────────────────
         if str(vars.get("VIP_CIP", "")).lower() == "true" and _vip_prompt:
             active_prompt = _wrap_module("vip", _vip_prompt)
@@ -1570,7 +1615,23 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         _bot_busy = True
         _bot_busy_since = time.monotonic()
         logger.info(f"[Genesys] Nudge #{_nudge_count} — elapsed={elapsed:.1f}s")
-        if hasattr(llm, 'trigger_response'):
+        _NUDGE_CUE = "[silence — user has not responded, ask briefly if they are still on the line]"
+        if hasattr(llm, 'inject_text_input'):
+            try:
+                # Inject the silence cue as a conversation item so the LLM has context
+                # to trigger MSG_SILENCE_CHECK — bare trigger_response() has no cue and
+                # causes the agent to repeat its last message instead.
+                await llm.inject_text_input(_NUDGE_CUE)
+                logger.info(f"[Genesys] Nudge #{_nudge_count} sent via inject_text_input")
+            except Exception as e:
+                logger.warning(f"[Genesys] Nudge #{_nudge_count} inject_text_input failed: {e} — falling back to trigger_response")
+                try:
+                    await llm.trigger_response()
+                    logger.info(f"[Genesys] Nudge #{_nudge_count} sent via trigger_response (fallback)")
+                except Exception as e2:
+                    logger.warning(f"[Genesys] Nudge #{_nudge_count} trigger_response also failed: {e2} — skipping")
+                    _nudge_count -= 1
+        elif hasattr(llm, 'trigger_response'):
             try:
                 await llm.trigger_response()
                 logger.info(f"[Genesys] Nudge #{_nudge_count} sent via trigger_response")
@@ -1578,7 +1639,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 logger.warning(f"[Genesys] Nudge #{_nudge_count} trigger_response failed: {e} — skipping")
                 _nudge_count -= 1
         else:
-            nudge = [{"role": "user", "content": "[silence — user has not responded, ask briefly if they are still on the line]"}]
+            nudge = [{"role": "user", "content": _NUDGE_CUE}]
             await task.queue_frames([
                 LLMMessagesAppendFrame(messages=nudge),
                 LLMRunFrame()

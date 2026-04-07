@@ -55,6 +55,9 @@ def dump_session_logs(
     intents: Optional[Dict[str, List[dict]]] = None,
     dry_run: bool = False,
     human_transfer: bool = False,
+    call_outcome: Optional[str] = None,
+    transfer_reason: Optional[str] = None,
+    transfer_reason_category: Optional[str] = None,
 ) -> Union[str, dict]:
 
     url = LOGGER_URL
@@ -172,6 +175,9 @@ def dump_session_logs(
         "orgId": org_id or "Indigo-voicebot",
         "eventType": "VOICEBOT_CONV",
         "humanTransfer": human_transfer,
+        "callOutcome": call_outcome,
+        "transferReasonCategory": transfer_reason_category,
+        "transferReason": transfer_reason,
     }
 
     payload_sanitized = _sanitize(payload)

@@ -50,7 +50,7 @@ from pipecat_config import (
     sanitize_tool_name,
     pre_fetch_caller_data,
 )
-from routing_enums import INTENT_SKILL_MAP, resolve_disposition
+from routing_enums import INTENT_SKILL_MAP, INTENT_TRANSFER_REASON_MAP, CallOutcome, TransferReason, TransferReasonCategory, resolve_disposition
 from pipeline_factory import build_pipeline_from_config, AudioInputGate
 # from worker_helper import build_retrieve_booking_handler
 
@@ -403,6 +403,11 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             serializer.set_output_variables(output_vars)
             call_data["intents"] = [intent]
             call_data["human_transfer"] = True
+            _reason_category, _reason_detail = INTENT_TRANSFER_REASON_MAP.get(
+                intent, (TransferReasonCategory.COMMUNICATION_FAILURE, TransferReason.OTHER)
+            )
+            call_data["transfer_reason_category"] = _reason_category.value
+            call_data["transfer_reason"] = _reason_detail.value
             call_data["transfer_triggered_at"] = datetime.utcnow()
             call_data["PNR"] = pnr
             call_data["FirstName"] = first_name
@@ -1737,8 +1742,16 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         raw_intents = call_data.get("intents", [])
         intents = {name: [] for name in raw_intents}
         human_transfer = call_data.get("human_transfer", False)
-        logger.info(f"call_data={call_data}, intents={intents}")
-       
+        transfer_reason = call_data.get("transfer_reason")
+        transfer_reason_category = call_data.get("transfer_reason_category")
+        if human_transfer:
+            call_outcome = CallOutcome.HUMAN_TRANSFER.value
+        elif call_data.get("Status") == "Closed":
+            call_outcome = CallOutcome.CONTAINED.value
+        else:
+            call_outcome = CallOutcome.ERROR.value
+        logger.info(f"call_data={call_data}, intents={intents}, call_outcome={call_outcome}")
+
         try:
             result = dump_session_logs(
                 turn_tracker=turn_tracker,
@@ -1748,7 +1761,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 end_time=datetime.utcnow(),
                 org_id=organization_id,
                 intents=intents,
-                human_transfer=human_transfer
+                human_transfer=human_transfer,
+                call_outcome=call_outcome,
+                transfer_reason=transfer_reason,
+                transfer_reason_category=transfer_reason_category,
             )
             logger.info(f"📊 Session log result: {result}")
         except Exception:

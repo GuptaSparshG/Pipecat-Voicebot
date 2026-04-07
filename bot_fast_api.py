@@ -1308,7 +1308,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         def _wrap_module(name: str, content: str) -> str:
             return f'<module name="{name}">\n\n{content}\n\n</module>'
         
-        #vars.update({"ERM": "false"})
+        vars.update({"ERM": "false"})
         # ── Select prompt based on input_vars flags ──────────────────────────
         if str(vars.get("VIP_CIP", "")).lower() == "true" and _vip_prompt:
             active_prompt = _wrap_module("vip", _vip_prompt)
@@ -1597,7 +1597,23 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         _bot_busy = True
         _bot_busy_since = time.monotonic()
         logger.info(f"[Genesys] Nudge #{_nudge_count} — elapsed={elapsed:.1f}s")
-        if hasattr(llm, 'trigger_response'):
+        _NUDGE_CUE = "[silence — user has not responded, ask briefly if they are still on the line]"
+        if hasattr(llm, 'inject_text_input'):
+            try:
+                # Inject the silence cue as a conversation item so the LLM has context
+                # to trigger MSG_SILENCE_CHECK — bare trigger_response() has no cue and
+                # causes the agent to repeat its last message instead.
+                await llm.inject_text_input(_NUDGE_CUE)
+                logger.info(f"[Genesys] Nudge #{_nudge_count} sent via inject_text_input")
+            except Exception as e:
+                logger.warning(f"[Genesys] Nudge #{_nudge_count} inject_text_input failed: {e} — falling back to trigger_response")
+                try:
+                    await llm.trigger_response()
+                    logger.info(f"[Genesys] Nudge #{_nudge_count} sent via trigger_response (fallback)")
+                except Exception as e2:
+                    logger.warning(f"[Genesys] Nudge #{_nudge_count} trigger_response also failed: {e2} — skipping")
+                    _nudge_count -= 1
+        elif hasattr(llm, 'trigger_response'):
             try:
                 await llm.trigger_response()
                 logger.info(f"[Genesys] Nudge #{_nudge_count} sent via trigger_response")
@@ -1605,7 +1621,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 logger.warning(f"[Genesys] Nudge #{_nudge_count} trigger_response failed: {e} — skipping")
                 _nudge_count -= 1
         else:
-            nudge = [{"role": "user", "content": "[silence — user has not responded, ask briefly if they are still on the line]"}]
+            nudge = [{"role": "user", "content": _NUDGE_CUE}]
             await task.queue_frames([
                 LLMMessagesAppendFrame(messages=nudge),
                 LLMRunFrame()

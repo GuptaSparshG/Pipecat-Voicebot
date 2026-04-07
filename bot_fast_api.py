@@ -44,6 +44,7 @@ from pipecat_config import (
     HUMAN_TRANSFER_TOOL_SCHEMA,
     DISCONNECT_TOOL_SCHEMA,
     PLAY_AUDIO_TOOL_SCHEMA,
+    UPDATE_CALL_DATA_TOOL_SCHEMA,
     load_config_from_redis,
     build_pipecat_tools_from_redis,
     build_redis_tool_handler,
@@ -360,6 +361,20 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', Skill='{skill}'")
         print(f"[transfer_to_agent] >>> TRANSFER TRIGGERED | reason='{reason}' | intent='{intent}' | Queue='{queue}' | Skill='{skill}'", flush=True)
 
+        # Capture call_data immediately — before any awaits — so on_pipeline_finished
+        # always sees the intent even if the pipeline tears down during the handler.
+        call_data["intents"] = [intent]
+        call_data["human_transfer"] = True
+        call_data["transfer_triggered_at"] = datetime.utcnow()
+        call_data["PNR"] = pnr
+        call_data["FirstName"] = first_name
+        call_data["LastName"] = last_name
+        call_data["Language"] = language
+        call_data["Category"] = category
+        call_data["Sub_Category"] = sub_category
+        call_data["Reasons"] = reasons
+        call_data["LOB_Queue__c"] = queue_name
+
         # HARD RULE: farewell message MUST be fully spoken before transfer is sent.
         # bot_stopped_speaking fires when BotStoppedSpeakingFrame passes through the pipeline.
         # No music. No result_callback (would trigger a second LLM message via response.create()).
@@ -410,19 +425,6 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             output_vars["intents"] = [intent]
             output_vars["human_transfer"] = True
             serializer.set_output_variables(output_vars)
-            call_data["intents"] = [intent]
-            call_data["human_transfer"] = True
-            call_data["transfer_triggered_at"] = datetime.utcnow()
-            call_data["PNR"] = pnr
-            call_data["FirstName"] = first_name
-            call_data["LastName"] = last_name
-            call_data["Language"] = language
-            call_data["Category"] = category
-            call_data["Sub_Category"] = sub_category
-            # call_data["Category"] = queue
-            # call_data["Sub_Category"] = skill
-            call_data["Reasons"] = reasons
-            call_data["LOB_Queue__c"] = queue_name
             if turn_tracker:
                 try:
                     turn_tracker.record_tool_call(
@@ -520,6 +522,45 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
                     pass
 
     return disconnect_call
+
+
+def make_update_call_data_handler(call_data: dict, turn_tracker=None):
+    """Lightweight handler — no async work, captures known call details into call_data immediately."""
+    async def update_call_data(params: FunctionCallParams):
+        start_time = datetime.utcnow()
+        raw_intents = params.arguments.get("intents", [])
+        if isinstance(raw_intents, str):
+            raw_intents = [raw_intents]
+        intents = [i for i in raw_intents if i in INTENT_SKILL_MAP] or ["Other_Query"]
+        pnr = params.arguments.get("pnr", "") or ""
+        first_name = params.arguments.get("FirstName", "") or ""
+        last_name = params.arguments.get("LastName", "") or ""
+        language = params.arguments.get("language", "") or ""
+
+        call_data["intents"] = intents
+        if pnr:
+            call_data["PNR"] = pnr
+        if first_name:
+            call_data["FirstName"] = first_name
+        if last_name:
+            call_data["LastName"] = last_name
+        if language:
+            call_data["Language"] = language
+
+        logger.info(f"[update_call_data] intents={intents}, pnr='{pnr}', name='{first_name} {last_name}', language='{language}'")
+
+        if turn_tracker:
+            try:
+                turn_tracker.record_tool_call(
+                    "update_call_data",
+                    params.arguments,
+                    {"intents": intents, "pnr": pnr},
+                    start_time=start_time,
+                )
+            except Exception:
+                pass
+
+    return update_call_data
 
 
 def make_play_audio_handler(task_ref: list, audio_file_path: str, output_sample_rate: int = 24000):
@@ -1050,6 +1091,13 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     # Build tool schemas — Redis tools + human transfer (file-based)
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
+    tools_list.append(UPDATE_CALL_DATA_TOOL_SCHEMA)
+    function_schemas.append(FunctionSchema(
+        name=UPDATE_CALL_DATA_TOOL_SCHEMA["name"],
+        description=UPDATE_CALL_DATA_TOOL_SCHEMA["description"],
+        properties=UPDATE_CALL_DATA_TOOL_SCHEMA["parameters"]["properties"],
+        required=UPDATE_CALL_DATA_TOOL_SCHEMA["parameters"]["required"],
+    ))
     tools_list.append(HUMAN_TRANSFER_TOOL_SCHEMA)
     function_schemas.append(FunctionSchema(
         name=HUMAN_TRANSFER_TOOL_SCHEMA["name"],
@@ -1170,6 +1218,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
         # Register human transfer handler (file-based — sends Genesys disconnect event)
+        update_call_data_handler = make_update_call_data_handler(call_data, turn_tracker=turn_tracker)
+        llm.register_function("update_call_data", wrap_tool(update_call_data_handler, "update_call_data", turn_tracker))
         transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
@@ -1768,7 +1818,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info("Flushing pending assistant transcript before logging")
             await assistant_proc._emit_aggregated_assistant_text()
 
-        raw_intents = call_data.get("intents", [])
+        raw_intents = call_data.get("intents") or ["Other_Query"]
         intents = {name: [] for name in raw_intents}
         human_transfer = call_data.get("human_transfer", False)
         logger.info(f"call_data={call_data}, intents={intents}")

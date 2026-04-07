@@ -141,10 +141,11 @@ class BotSpeakingObserver(BaseObserver):
         if isinstance(frame, BotStartedSpeakingFrame):
             if self._speaking:
                 self._speaking.set()
-            # Stop WhatsApp hold music permanently the moment bot starts speaking
-            if self._whatsapp_music_stop_ref and self._whatsapp_music_stop_ref[0] and not self._whatsapp_music_stop_ref[0].is_set():
-                self._whatsapp_music_stop_ref[0].set()
-                logger.info("[BotSpeakingObserver] WhatsApp hold music stopped — bot started speaking")
+            # NOTE: do NOT set whatsapp_music_stop_ref here.
+            # The music loop pauses automatically via bot_speaking_event.is_set() — it does
+            # not need to be permanently stopped on every bot speech. Permanent stop is
+            # handled exclusively by transfer_to_agent / disconnect_call handlers, and by
+            # _wrap_handler_with_mixer when a new tool call takes over audio.
             if self._audio_gate and not self._gate_opened:
                 self._gate_opened = True
                 asyncio.create_task(self._open_gate_after_delay(8))
@@ -1287,7 +1288,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             active_prompt = _wrap_module("vip", _vip_prompt)
             logger.info("[on_open] Using vip_prompt")
 
-        elif str(vars.get("ERM", "")).lower() == "true" and _erm_prompt:
+        elif str(vars.get("ERM", "")).lower() == "false" and _erm_prompt:
             active_prompt = _wrap_module("erm", _erm_prompt) + "\n\n## STANDARD FLOW\n\n" + (system_prompt or "")
             logger.info("[on_open] Using erm_prompt + system_prompt fallback")
 

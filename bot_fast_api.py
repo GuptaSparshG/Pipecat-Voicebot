@@ -1781,6 +1781,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             call_category = call_data.get("transfer_reason_category", CallCategory.COMMUNICATION_FAILURE.value)
         elif call_data.get("Status") == "Closed":
             call_category = CallCategory.CONTAINED.value
+        elif call_data.get("user_disconnected"):
+            call_category = CallCategory.USER_DISCONNECTED.value
         else:
             call_category = CallCategory.ERROR.value
         logger.info(f"call_data={call_data}, intents={intents}, call_category={call_category}")
@@ -1807,6 +1809,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     @ws_transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
         logger.info("Genesys client disconnected")
+        if not call_data.get("human_transfer") and call_data.get("Status") != "Closed":
+            call_data["user_disconnected"] = True
         # Cancel greeting task if still running (abrupt disconnect before LLM became ready)
         if _greeting_task and not _greeting_task.done():
             _greeting_task.cancel()

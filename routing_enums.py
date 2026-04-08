@@ -270,7 +270,8 @@ class CallCategory(str, Enum):
     CONTAINED             = "CONTAINED"             # Bot resolved — disconnect_call fired
     OUT_OF_SCOPE          = "OUT_OF_SCOPE"           # Transfer — task outside agent capability
     COMMUNICATION_FAILURE = "COMMUNICATION_FAILURE"  # Transfer — agent/user couldn't resolve
-    ERROR                 = "ERROR"                  # Neither fired — dropped / crashed
+    USER_DISCONNECTED     = "USER_DISCONNECTED"      # User hung up before bot could close the call
+    ERROR                 = "ERROR"                  # Bot crashed / pipeline error — no clean end
 
 
 class TransferReason(str, Enum):

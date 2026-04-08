@@ -1066,35 +1066,113 @@ class AzureVoiceLiveLLMService(LLMService):
         except Exception as e:
             await self._handle_send_error(e)
 
-    @staticmethod
-    def _resample_audio(audio_bytes: bytes, from_rate: int, to_rate: int) -> bytes:
-        """Resample PCM16 mono audio. Fallback linear interpolation."""
-        import struct
+############# OLD RESAMPLER ##########
+    # @staticmethod
+    # def _resample_audio(audio_bytes: bytes, from_rate: int, to_rate: int) -> bytes:
+    #     """Resample PCM16 mono audio. Fallback linear interpolation."""
+    #     import struct
 
+    #     if from_rate == to_rate:
+    #         return audio_bytes
+
+    #     num_samples = len(audio_bytes) // 2
+    #     samples = struct.unpack(f"<{num_samples}h", audio_bytes)
+
+    #     ratio = to_rate / from_rate
+    #     out_len = int(num_samples * ratio)
+
+    #     resampled = []
+    #     for i in range(out_len):
+    #         src_pos = i / ratio
+    #         idx = int(src_pos)
+    #         frac = src_pos - idx
+
+    #         if idx + 1 < num_samples:
+    #             val = samples[idx] * (1.0 - frac) + samples[idx + 1] * frac
+    #         else:
+    #             val = samples[-1] if samples else 0
+
+    #         val = max(-32768, min(32767, int(val)))
+    #         resampled.append(val)
+
+    #     return struct.pack(f"<{len(resampled)}h", *resampled)
+
+############################################################
+
+########### USING LIBROSA FOR RESAMPLING V - 2 ##############
+
+# ── At the top of the class, add this instance variable in __init__ ──
+    # self._resample_overlap_buf = np.array([], dtype=np.float32)
+
+    def _resample_audio(self, audio_bytes: bytes, from_rate: int, to_rate: int) -> bytes:
+        """Resample PCM16 mono audio using librosa with edge-padding for natural quality.
+
+        Why edge-padding matters:
+          Voice Live sends tiny 20ms chunks (160 samples at 8kHz).
+          librosa's Kaiser-best filter needs ~64 samples of context on each side.
+          Without padding, chunk boundaries produce clicks/distortion that
+          destroy consonant clarity (B/P/D/T) critical for PNR capture.
+
+        Approach:
+          - Reflect-pad both edges to give the filter natural context
+          - Resample the padded signal with kaiser_best (highest quality)
+          - Trim the output to exact expected length
+          - Normalize without clipping to preserve dynamic range
+        """
         if from_rate == to_rate:
             return audio_bytes
 
+        import numpy as np
+        import librosa
+
         num_samples = len(audio_bytes) // 2
-        samples = struct.unpack(f"<{num_samples}h", audio_bytes)
+        if num_samples == 0:
+            return audio_bytes
 
+        # ── PCM16 → float32 [-1.0, 1.0] ──
+        samples = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+        ############### MEAN CENTERING ###############
+        samples = samples - np.mean(samples)
+        ##############################################
+        # ── Reflect-pad edges ──
+        # Reflect padding mirrors the signal at boundaries — much more natural than
+        # zero-padding (which introduces a sharp transient the filter rings against).
+        # 64 samples ≈ 8ms at 8kHz — enough context for kaiser_best's filter taps.
+        pad_len = min(64, num_samples)  # don't pad more than the chunk itself
+        padded = np.pad(samples, pad_width=pad_len, mode="reflect")
+
+        # ── Resample with highest quality ──
+        resampled_padded = librosa.resample(
+            padded,
+            orig_sr=from_rate,
+            target_sr=to_rate,
+            res_type="kaiser_best",  # highest quality — proper anti-aliasing
+        )
+
+        # ── Trim padding from output ──
+        # Calculate how many output samples correspond to the padding
         ratio = to_rate / from_rate
-        out_len = int(num_samples * ratio)
+        pad_out = int(round(pad_len * ratio))
+        expected_len = int(round(num_samples * ratio))
 
-        resampled = []
-        for i in range(out_len):
-            src_pos = i / ratio
-            idx = int(src_pos)
-            frac = src_pos - idx
+        resampled = resampled_padded[pad_out : pad_out + expected_len]
 
-            if idx + 1 < num_samples:
-                val = samples[idx] * (1.0 - frac) + samples[idx + 1] * frac
-            else:
-                val = samples[-1] if samples else 0
+        # Safety: if trim is off by ±1 sample, adjust
+        if len(resampled) < expected_len:
+            resampled = np.pad(resampled, (0, expected_len - len(resampled)), mode="edge")
+        elif len(resampled) > expected_len:
+            resampled = resampled[:expected_len]
 
-            val = max(-32768, min(32767, int(val)))
-            resampled.append(val)
+        # ── float32 → PCM16 with soft clipping ──
+        # Soft-clip instead of hard-clip to avoid harsh distortion on peaks
+        peak = np.max(np.abs(resampled))
+        if peak > 1.0:
+            resampled = resampled / peak  # normalize to prevent clipping
+        resampled = np.clip(resampled * 32768.0, -32768, 32767).astype(np.int16)
 
-        return struct.pack(f"<{len(resampled)}h", *resampled)
+        return resampled.tobytes()
+
+############################################################
 
     async def _handle_send_error(self, error: Exception):
         if self._disconnecting or not self._connection:

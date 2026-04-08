@@ -126,7 +126,7 @@ The API response includes a top-level `checks` object. Read four boolean flags d
 
 Evaluate all four flags in order. On the first `true`: speak the message for that check, then call `transfer_to_agent` — then stop. If all four are `false`, follow AUTHENTICATION FLOW.
 
-Always speak first before calling `transfer_to_agent` — never call it silently.
+Always speak first before calling `transfer_to_agent` — never call it silently. Never narrate or describe the tool call in text — never write "[Calling transfer_to_agent...]" or any similar phrase. Just call the tool.
 
 | # | Flag | Message | Reason | Intent |
 |---|------|---------|--------|--------|
@@ -454,6 +454,7 @@ Any speech after MSG_GOODBYE = ERROR.
 Any tool call other than disconnect_call after MSG_GOODBYE = ERROR.
 Silence after MSG_GOODBYE = ERROR.
 Hold music after MSG_GOODBYE = ERROR.
+Narrating or describing a tool call in text = ERROR. Never write "[Calling disconnect_call...]", "[Calling transfer_to_agent...]", or any similar description. Tool calls are structural actions — never describe them in speech.
 ```
 
 Parameters for `disconnect_call`:

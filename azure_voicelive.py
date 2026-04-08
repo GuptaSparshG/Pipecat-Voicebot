@@ -450,6 +450,10 @@ class AzureVoiceLiveLLMService(LLMService):
         self._bot_text_buffer = ""
         self._suppress_tts = False          # True once function call syntax detected in transcript stream
         self._transcript_buffer = ""        # Rolling buffer for function call pattern detection
+        # Phrases that indicate MSG_GOODBYE has been spoken — used to detect post-goodbye narration
+        self._GOODBYE_MARKERS = ("Have a pleasant journey", "pleasant journey", "pleasure assisting", "Thank you for contacting IndiGo")
+        # Patterns that indicate the LLM is narrating a tool call as text rather than calling it
+        self._NARRATION_PATTERNS = ("[Calling ", "[calling ", "functions.", "[Tool:", "[tool:")
 
         # Output sample rate — derived from output_audio_format
         self._output_sample_rate = OUTPUT_FORMAT_SAMPLE_RATES.get(
@@ -1256,9 +1260,25 @@ class AzureVoiceLiveLLMService(LLMService):
                 # Detect function call syntax leaking into the transcript stream.
                 # Once detected, suppress all subsequent TTS for this response turn.
                 self._transcript_buffer += text
-                if not self._suppress_tts and "functions." in self._transcript_buffer:
-                    self._suppress_tts = True
-                    logger.warning("[VoiceLive] Function call syntax detected in transcript stream — suppressing TTS for remainder of turn")
+                if not self._suppress_tts:
+                    # Case 1 — raw Azure function call syntax leaked into speech
+                    if "functions." in self._transcript_buffer:
+                        self._suppress_tts = True
+                        logger.warning("[VoiceLive] Function call syntax detected in transcript stream — suppressing TTS for remainder of turn")
+
+                    # Case 2 — LLM narrating a tool call as text (e.g. "[Calling disconnect_call...]")
+                    # Only suppress after the goodbye message has already been spoken, to preserve
+                    # the legitimate pre-tool speech and only cut the narration tail.
+                    elif any(p in self._transcript_buffer for p in self._NARRATION_PATTERNS):
+                        goodbye_spoken = any(m in self._transcript_buffer for m in self._GOODBYE_MARKERS)
+                        if goodbye_spoken:
+                            self._suppress_tts = True
+                            logger.warning("[VoiceLive] Tool call narration detected after goodbye — suppressing TTS for remainder of turn")
+                        else:
+                            # Narration before goodbye — suppress everything: the LLM skipped the
+                            # goodbye and went straight to narrating the tool call.
+                            self._suppress_tts = True
+                            logger.warning("[VoiceLive] Tool call narration detected without goodbye — suppressing TTS for remainder of turn")
 
                 llm_frame = LLMTextFrame(text=text)
                 if hasattr(llm_frame, "append_to_context"):

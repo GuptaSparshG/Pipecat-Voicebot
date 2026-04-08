@@ -18,7 +18,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, BotStartedSpeakingFrame, BotStoppedSpeakingFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, UserStartedSpeakingFrame, BotStartedSpeakingFrame, BotStoppedSpeakingFrame
 from pipecat.audio.mixers.soundfile_mixer import SoundfileMixer
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
@@ -127,20 +127,38 @@ class BotSpeakingObserver(BaseObserver):
     """Sets bot_stopped_event when BotStoppedSpeakingFrame passes through (used by transfer/disconnect).
     Also opens audio_gate on the FIRST BotStartedSpeakingFrame (greeting has started — user can speak).
     Sets/clears bot_speaking_event to allow hold music to pause during bot speech.
+
+    Nudge state refs (all single-element lists for nonlocal mutation across closure boundary):
+      - bot_busy_ref:       [bool]  — set True on BotStartedSpeakingFrame, False on BotStoppedSpeakingFrame
+      - bot_busy_since_ref: [float] — stamped with time.monotonic() when bot_busy set True
+      - last_user_speech_ref: [float] — stamped on UserStartedSpeakingFrame (VAD, no transcript lag)
+      - nudge_count_ref:    [int]   — reset to 0 on UserStartedSpeakingFrame
     """
 
-    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None, bot_speaking_event: asyncio.Event = None, whatsapp_music_stop_ref: list = None):
+    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None, bot_speaking_event: asyncio.Event = None,
+                 whatsapp_music_stop_ref: list = None, bot_busy_ref: list = None,
+                 bot_busy_since_ref: list = None, last_user_speech_ref: list = None,
+                 nudge_count_ref: list = None):
         super().__init__()
         self._stopped = bot_stopped_event
         self._speaking = bot_speaking_event
         self._audio_gate = audio_gate
         self._gate_opened = False  # latch — opens only once (greeting turn)
         self._whatsapp_music_stop_ref = whatsapp_music_stop_ref
+        self._bot_busy_ref = bot_busy_ref
+        self._bot_busy_since_ref = bot_busy_since_ref
+        self._last_user_speech_ref = last_user_speech_ref
+        self._nudge_count_ref = nudge_count_ref
 
     async def on_push_frame(self, src, dst, frame, direction, timestamp):
         if isinstance(frame, BotStartedSpeakingFrame):
             if self._speaking:
                 self._speaking.set()
+            # Mark bot as busy immediately on first audio frame — no transcript lag
+            if self._bot_busy_ref is not None:
+                self._bot_busy_ref[0] = True
+                if self._bot_busy_since_ref is not None:
+                    self._bot_busy_since_ref[0] = time.monotonic()
             # NOTE: do NOT set whatsapp_music_stop_ref here.
             # The music loop pauses automatically via bot_speaking_event.is_set() — it does
             # not need to be permanently stopped on every bot speech. Permanent stop is
@@ -153,6 +171,25 @@ class BotSpeakingObserver(BaseObserver):
             if self._speaking:
                 self._speaking.clear()
             self._stopped.set()
+            # Bot finished speaking — start the silence clock NOW (frame-based, no transcript lag)
+            if self._bot_busy_ref is not None:
+                self._bot_busy_ref[0] = False
+            if self._last_user_speech_ref is not None:
+                self._last_user_speech_ref[0] = time.monotonic()
+            logger.debug("[BotSpeakingObserver] BotStoppedSpeakingFrame — silence clock started")
+        elif isinstance(frame, UserStartedSpeakingFrame):
+            # VAD fired — user started speaking right now, no transcript lag
+            # Reset nudge state immediately so on_idle_timeout doesn't fire mid-speech
+            now = time.monotonic()
+            if self._last_user_speech_ref is not None:
+                self._last_user_speech_ref[0] = now
+            if self._nudge_count_ref is not None:
+                self._nudge_count_ref[0] = 0
+            if self._bot_busy_ref is not None:
+                self._bot_busy_ref[0] = True
+            if self._bot_busy_since_ref is not None:
+                self._bot_busy_since_ref[0] = now
+            logger.debug("[BotSpeakingObserver] UserStartedSpeakingFrame — nudge state reset")
 
     async def _open_gate_after_delay(self, seconds: int):
         await asyncio.sleep(seconds)
@@ -1181,17 +1218,29 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
     # ──────────────────────────────────────────────────────────────
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
-    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking, audio_gate=audio_gate, bot_speaking_event=_bot_speaking, whatsapp_music_stop_ref=_whatsapp_music_stop_ref)
+
 ########### Added for the nudge detection for Silence monitoring ###########
-    _nudge_count = 0
-    _last_user_speech = time.monotonic()
+    # Single-element lists so BotSpeakingObserver can mutate them across the closure boundary
+    _nudge_count_ref = [0]
+    _last_user_speech_ref = [time.monotonic()]
     _greeting_spoken = False
-    _bot_busy = False
-    _bot_busy_since = time.monotonic()  # stamped every time _bot_busy is set True; used for safety reset
+    _bot_busy_ref = [False]
+    _bot_busy_since_ref = [time.monotonic()]
     NUDGE_INTERVAL = 15
     MAX_NUDGES = 3
     HARD_TIMEOUT = 180
 ##############################################################################
+
+    bot_speaking_observer = BotSpeakingObserver(
+        _bot_stopped_speaking,
+        audio_gate=audio_gate,
+        bot_speaking_event=_bot_speaking,
+        whatsapp_music_stop_ref=_whatsapp_music_stop_ref,
+        bot_busy_ref=_bot_busy_ref,
+        bot_busy_since_ref=_bot_busy_since_ref,
+        last_user_speech_ref=_last_user_speech_ref,
+        nudge_count_ref=_nudge_count_ref,
+    )
 
     task = PipelineTask(
         pipeline,
@@ -1526,21 +1575,19 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 ####################
     @task.event_handler("on_idle_timeout")
     async def on_idle_timeout(task):
-        nonlocal _nudge_count, _bot_busy, _bot_busy_since
-
         if not _greeting_spoken:
             return
 
         # Safety reset — if _bot_busy has been True for >20s the LLM never responded
         # (e.g. tool error swallowed silently). Reset so nudges can resume.
-        if _bot_busy and (time.monotonic() - _bot_busy_since) > 20:
+        if _bot_busy_ref[0] and (time.monotonic() - _bot_busy_since_ref[0]) > 20:
             logger.warning("[nudge] _bot_busy safety timeout — resetting after 20s with no assistant response")
-            _bot_busy = False
+            _bot_busy_ref[0] = False
 
-        if _bot_busy:
+        if _bot_busy_ref[0]:
             return
 
-        elapsed = time.monotonic() - _last_user_speech
+        elapsed = time.monotonic() - _last_user_speech_ref[0]
         input_vars = call_data.get("_input_vars", {})
 
         # Don't nudge if not enough time has passed since last speech
@@ -1605,16 +1652,16 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             return
 
         # Max nudges reached
-        if _nudge_count >= MAX_NUDGES:
+        if _nudge_count_ref[0] >= MAX_NUDGES:
             logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — speaking goodbye then transferring to human agent")
             await _speak_timeout_goodbye_and_transfer("max_nudge_transfer", f"No response after {MAX_NUDGES} attempts")
             return
 
         # Nudge — ask if user is still there
-        _nudge_count += 1
-        _bot_busy = True
-        _bot_busy_since = time.monotonic()
-        logger.info(f"[Genesys] Nudge #{_nudge_count} — elapsed={elapsed:.1f}s")
+        _nudge_count_ref[0] += 1
+        _bot_busy_ref[0] = True
+        _bot_busy_since_ref[0] = time.monotonic()
+        logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} — elapsed={elapsed:.1f}s")
         _NUDGE_CUE = "[silence — user has not responded, ask briefly if they are still on the line]"
         if hasattr(llm, 'inject_text_input'):
             try:
@@ -1622,29 +1669,29 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 # to trigger MSG_SILENCE_CHECK — bare trigger_response() has no cue and
                 # causes the agent to repeat its last message instead.
                 await llm.inject_text_input(_NUDGE_CUE)
-                logger.info(f"[Genesys] Nudge #{_nudge_count} sent via inject_text_input")
+                logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} sent via inject_text_input")
             except Exception as e:
-                logger.warning(f"[Genesys] Nudge #{_nudge_count} inject_text_input failed: {e} — falling back to trigger_response")
+                logger.warning(f"[Genesys] Nudge #{_nudge_count_ref[0]} inject_text_input failed: {e} — falling back to trigger_response")
                 try:
                     await llm.trigger_response()
-                    logger.info(f"[Genesys] Nudge #{_nudge_count} sent via trigger_response (fallback)")
+                    logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} sent via trigger_response (fallback)")
                 except Exception as e2:
-                    logger.warning(f"[Genesys] Nudge #{_nudge_count} trigger_response also failed: {e2} — skipping")
-                    _nudge_count -= 1
+                    logger.warning(f"[Genesys] Nudge #{_nudge_count_ref[0]} trigger_response also failed: {e2} — skipping")
+                    _nudge_count_ref[0] -= 1
         elif hasattr(llm, 'trigger_response'):
             try:
                 await llm.trigger_response()
-                logger.info(f"[Genesys] Nudge #{_nudge_count} sent via trigger_response")
+                logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} sent via trigger_response")
             except Exception as e:
-                logger.warning(f"[Genesys] Nudge #{_nudge_count} trigger_response failed: {e} — skipping")
-                _nudge_count -= 1
+                logger.warning(f"[Genesys] Nudge #{_nudge_count_ref[0]} trigger_response failed: {e} — skipping")
+                _nudge_count_ref[0] -= 1
         else:
             nudge = [{"role": "user", "content": _NUDGE_CUE}]
             await task.queue_frames([
                 LLMMessagesAppendFrame(messages=nudge),
                 LLMRunFrame()
             ])
-            logger.info(f"[Genesys] Nudge #{_nudge_count} sent via LLMMessagesAppendFrame")
+            logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} sent via LLMMessagesAppendFrame")
 #################################################################
 
 
@@ -1677,23 +1724,27 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 ####
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
-        nonlocal _nudge_count, _last_user_speech, _greeting_spoken, _bot_busy, _bot_busy_since
+        nonlocal _greeting_spoken
         for msg in frame.messages:
             if msg.role == "user":
-                _nudge_count = 0
-                _last_user_speech = time.monotonic()
-                _bot_busy = True
-                _bot_busy_since = time.monotonic()
+                # Real-time state (nudge_count, last_user_speech, bot_busy) already updated
+                # by BotSpeakingObserver on UserStartedSpeakingFrame — no transcript lag.
+                # Transcript arrival here is a secondary confirmation — reinforce the reset
+                # in case VAD frame was missed for any reason.
+                now = time.monotonic()
+                _nudge_count_ref[0] = 0
+                _last_user_speech_ref[0] = now
+                _bot_busy_ref[0] = True
+                _bot_busy_since_ref[0] = now
                 turn_tracker.record_user_transcription(msg.content)
             elif msg.role == "assistant":
-                _bot_busy = False ##### Added this for the Queue response issue on tool call ######
-                _last_user_speech = time.monotonic() ##### Added this for the Queue response issue on tool call ######
+                # Silence clock is started by BotStoppedSpeakingFrame (real-time, no lag).
+                # Nothing to update here for nudge state.
                 if not _greeting_spoken:
                     _greeting_spoken = True
-                    # Gate already opened by BotSpeakingObserver on BotStartedSpeakingFrame
-                    # (the moment greeting audio started, not after transcript arrives)
-                    _nudge_count = 0
-                    _last_user_speech = time.monotonic()
+                    # Gate already opened by BotSpeakingObserver on BotStartedSpeakingFrame.
+                    # Silence clock will start on BotStoppedSpeakingFrame when greeting audio ends.
+                    _nudge_count_ref[0] = 0
                     logger.info("[transcript] Greeting transcript received — nudge monitoring starts now")
                     elapsed = time.monotonic() - wss_connect_time
                     print(f"\n{'='*60}", flush=True)

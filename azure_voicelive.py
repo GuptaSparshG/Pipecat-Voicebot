@@ -467,6 +467,11 @@ class AzureVoiceLiveLLMService(LLMService):
         self._function_handlers: Dict[str, Callable] = {}
         self._pending_function_calls: Dict[str, Dict[str, Any]] = {}
 
+        # Barge-in suppression for critical tool calls
+        # Set True when transfer_to_agent or disconnect_call is detected in the response —
+        # barge-in cancel is blocked until the response completes to guarantee the tool fires.
+        self._safety_tool_in_flight = False
+
         # Bookkeeping for ending gracefully
         self._end_frame_pending_bot_turn_finished: Optional[EndFrame] = None
 
@@ -1127,20 +1132,50 @@ class AzureVoiceLiveLLMService(LLMService):
             logger.info("VAD: user started speaking")
             self._user_is_speaking = True
             if self._bot_is_responding:
-                logger.info("VAD: barge-in detected — cancelling server response")
-                # Brief pause to allow in-flight RESPONSE_FUNCTION_CALL_ARGUMENTS_DONE
-                # events to arrive before the rescue check runs — narrows the race window
-                # where barge-in fires before arguments are stored in _pending_function_calls.
-                await asyncio.sleep(0.050)
-                # Rescue safety-critical tool calls before cancelling — if arguments have
-                # already arrived for disconnect/transfer/whatsapp, execute them now so
-                # barge-in doesn't silently drop them.
+                logger.info("VAD: barge-in detected — checking for safety tool calls before cancel")
+
+                # Option 2 — transfer_to_agent / disconnect_call detected in this response:
+                # suppress barge-in entirely so the response completes and the tool fires.
+                # The pre-tool message (goodbye / transfer) is already being spoken — the
+                # user interrupting should not abort a transfer or disconnect.
+                if self._safety_tool_in_flight:
+                    logger.info("[barge-in] transfer_to_agent / disconnect_call in flight — suppressing barge-in cancel to guarantee tool execution")
+                    # Do not cancel — let the response complete naturally via RESPONSE_DONE
+                    return
+
+                # Option 1 — extended wait for send_whatsapp_message arguments:
+                # poll up to 300ms so in-flight ARGUMENTS_DONE events can land before rescue.
+                _WHATSAPP_TOOLS = {"send_whatsapp_message"}
+                _whatsapp_pending = any(
+                    info.get("name") in _WHATSAPP_TOOLS and "arguments" not in info
+                    for info in self._pending_function_calls.values()
+                )
+                if _whatsapp_pending:
+                    logger.info("[barge-in] send_whatsapp_message arguments in flight — waiting up to 300ms")
+                    _deadline = asyncio.get_event_loop().time() + 0.300
+                    while asyncio.get_event_loop().time() < _deadline:
+                        still_pending = any(
+                            info.get("name") in _WHATSAPP_TOOLS and "arguments" not in info
+                            for info in self._pending_function_calls.values()
+                        )
+                        if not still_pending:
+                            logger.info("[barge-in] send_whatsapp_message arguments received within wait window")
+                            break
+                        await asyncio.sleep(0.020)
+                    else:
+                        logger.warning("[barge-in] send_whatsapp_message arguments did not arrive within 300ms — proceeding with rescue check")
+                else:
+                    # Brief pause for all other tool arguments to land
+                    await asyncio.sleep(0.050)
+
+                # Rescue send_whatsapp_message if arguments have now arrived
                 _SAFETY_TOOLS = {"disconnect_call", "transfer_to_agent", "send_whatsapp_message"}
                 for call_id, fc_info in list(self._pending_function_calls.items()):
                     if fc_info.get("name") in _SAFETY_TOOLS and "arguments" in fc_info:
                         logger.info(f"[barge-in] Rescuing safety tool call before cancel: {fc_info['name']}")
                         asyncio.create_task(self._execute_function_call(fc_info))
                         del self._pending_function_calls[call_id]
+
                 self._bot_is_responding = False
                 if self._connection:
                     try:
@@ -1244,6 +1279,7 @@ class AzureVoiceLiveLLMService(LLMService):
             self._bot_text_buffer = ""
             self._suppress_tts = False
             self._transcript_buffer = ""
+            self._safety_tool_in_flight = False  # clear barge-in suppression
 
             if self._bot_is_responding:
                 await self._set_bot_is_responding(False)
@@ -1285,7 +1321,9 @@ class AzureVoiceLiveLLMService(LLMService):
                     self._suppress_tts = True
                     logger.info(f"[VoiceLive] Function call item added ({fname}) — pre-emptively suppressing TTS")
                 else:
-                    logger.info(f"[VoiceLive] Function call item added ({fname}) — skipping TTS suppression to preserve goodbye/transfer speech")
+                    # Mark as safety tool in flight — barge-in will be suppressed until RESPONSE_DONE
+                    self._safety_tool_in_flight = True
+                    logger.info(f"[VoiceLive] Function call item added ({fname}) — barge-in suppression armed, TTS preserved for pre-tool speech")
 
         # ── Errors ──
         elif etype == ServerEventType.ERROR:

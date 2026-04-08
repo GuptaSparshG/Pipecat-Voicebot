@@ -1122,7 +1122,9 @@ class AzureVoiceLiveLLMService(LLMService):
 
         # ── PCM16 → float32 [-1.0, 1.0] ──
         samples = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
-
+        ############### MEAN CENTERING ###############
+        samples = samples - np.mean(samples)
+        ##############################################
         # ── Reflect-pad edges ──
         # Reflect padding mirrors the signal at boundaries — much more natural than
         # zero-padding (which introduces a sharp transient the filter rings against).

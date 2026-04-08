@@ -187,7 +187,7 @@ INTENT_SKILL_MAP: dict = {
     "New_Bookings":         {"Queue": Queue.INBOUND_DESK,            "QueueName": QUEUE_DISPLAY_NAME[Queue.INBOUND_DESK],            "Skill": Skill.NEW_BOOKINGS_CHANGES},
 
     # ── Booking status / PNR info ──
-    "Booking_Status":       {"Queue": Queue.CPD_DESK,                "QueueName": QUEUE_DISPLAY_NAME[Queue.CPD_DESK],                "Skill": Skill.BOOKING_STATUS},
+    "Booking_Status":       {"Queue": Queue.INBOUND_DESK,                "QueueName": QUEUE_DISPLAY_NAME[Queue.INBOUND_DESK],                "Skill": Skill.BOOKING_STATUS},
 
     # ── Flight status ──
     "Flight_Status":        {"Queue": Queue.IROP_DESK,               "QueueName": QUEUE_DISPLAY_NAME[Queue.IROP_DESK],               "Skill": Skill.FLIGHT_STATUS},

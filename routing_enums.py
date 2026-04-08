@@ -265,10 +265,12 @@ INTENT_DISPOSITION_MAP: dict[str, tuple[str, str, str]] = {
 }
 
 
-class TransferReasonCategory(str, Enum):
-    """Top-level grouping — was the transfer natural or a bot failure?"""
-    OUT_OF_SCOPE          = "OUT_OF_SCOPE"           # Task is structurally outside the agent's capability
-    COMMUNICATION_FAILURE = "COMMUNICATION_FAILURE"  # Agent / user couldn't understand each other
+class CallCategory(str, Enum):
+    """Single top-level field to group all calls."""
+    CONTAINED             = "CONTAINED"             # Bot resolved — disconnect_call fired
+    OUT_OF_SCOPE          = "OUT_OF_SCOPE"           # Transfer — task outside agent capability
+    COMMUNICATION_FAILURE = "COMMUNICATION_FAILURE"  # Transfer — agent/user couldn't resolve
+    ERROR                 = "ERROR"                  # Neither fired — dropped / crashed
 
 
 class TransferReason(str, Enum):
@@ -297,30 +299,30 @@ class TransferReason(str, Enum):
     OTHER                          = "OTHER"
 
 
-# Intent → (TransferReasonCategory, TransferReason)
-INTENT_TRANSFER_REASON_MAP: dict[str, tuple[TransferReasonCategory, TransferReason]] = {
-    "New_Bookings":       (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
-    "Name_Change":        (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
-    "Codeshare":          (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
-    "EU":                 (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
-    "Cancel_Booking":     (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.CANCEL_OR_RESCHEDULE_EXCEPTION),
-    "FlightDisruption":   (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.CANCEL_OR_RESCHEDULE_EXCEPTION),
-    "Refund_Status":      (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.REFUND_DISPUTE),
-    "Baggage_Assistance": (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.LOST_BAGGAGE),
-    "Mobility_Services":  (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.SPECIAL_ASSISTANCE),
-    "VIP":                (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
-    "Tier_Benefits":      (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
-    "Acc_RP":             (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
-    "Red_RP":             (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
-    "Program_Partners":   (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
-    "Enrollment_Login":   (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
-    "Account_Mgmt":       (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
-    "ERM":                (TransferReasonCategory.OUT_OF_SCOPE,          TransferReason.FRAUD_SUSPECTED),
-    "Error_Handling":     (TransferReasonCategory.COMMUNICATION_FAILURE, TransferReason.TECHNICAL_ERROR),
-    "Booking_Status":     (TransferReasonCategory.COMMUNICATION_FAILURE, TransferReason.PNR_NOT_FOUND),
-    "Flight_Status":      (TransferReasonCategory.COMMUNICATION_FAILURE, TransferReason.FLIGHT_NOT_FOUND),
-    "Other_Query":        (TransferReasonCategory.COMMUNICATION_FAILURE, TransferReason.FAQ_NOT_ANSWERED),
-    "Default":            (TransferReasonCategory.COMMUNICATION_FAILURE, TransferReason.OTHER),
+# Intent → (CallCategory, TransferReason)
+INTENT_TRANSFER_REASON_MAP: dict[str, tuple[CallCategory, TransferReason]] = {
+    "New_Bookings":       (CallCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
+    "Name_Change":        (CallCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
+    "Codeshare":          (CallCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
+    "EU":                 (CallCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
+    "Cancel_Booking":     (CallCategory.OUT_OF_SCOPE,          TransferReason.CANCEL_OR_RESCHEDULE_EXCEPTION),
+    "FlightDisruption":   (CallCategory.OUT_OF_SCOPE,          TransferReason.CANCEL_OR_RESCHEDULE_EXCEPTION),
+    "Refund_Status":      (CallCategory.OUT_OF_SCOPE,          TransferReason.REFUND_DISPUTE),
+    "Baggage_Assistance": (CallCategory.OUT_OF_SCOPE,          TransferReason.LOST_BAGGAGE),
+    "Mobility_Services":  (CallCategory.OUT_OF_SCOPE,          TransferReason.SPECIAL_ASSISTANCE),
+    "VIP":                (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Tier_Benefits":      (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Acc_RP":             (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Red_RP":             (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Program_Partners":   (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Enrollment_Login":   (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Account_Mgmt":       (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "ERM":                (CallCategory.OUT_OF_SCOPE,          TransferReason.FRAUD_SUSPECTED),
+    "Error_Handling":     (CallCategory.COMMUNICATION_FAILURE, TransferReason.TECHNICAL_ERROR),
+    "Booking_Status":     (CallCategory.COMMUNICATION_FAILURE, TransferReason.PNR_NOT_FOUND),
+    "Flight_Status":      (CallCategory.COMMUNICATION_FAILURE, TransferReason.FLIGHT_NOT_FOUND),
+    "Other_Query":        (CallCategory.COMMUNICATION_FAILURE, TransferReason.FAQ_NOT_ANSWERED),
+    "Default":            (CallCategory.COMMUNICATION_FAILURE, TransferReason.OTHER),
 }
 
 

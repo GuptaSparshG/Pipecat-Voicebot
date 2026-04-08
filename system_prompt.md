@@ -306,12 +306,12 @@ Call `transfer_to_agent` with reason "Blue Chip enrolment or login query", inten
 Call `transfer_to_agent` with reason "Blue Chip account management query", intent "Account_Mgmt", and language.
 
 **Explicit Blue Chip member mention (no keyword triggered):**
-If the customer says they are a Blue Chip member but no keyword above was detected, ask once:
-- English: "Do you have any query regarding your Blue Chip account?"
-- Hindi: "क्या आपके Blue Chip अकाउंट के बारे में कोई प्रश्न है?"
+If the customer says they are a Blue Chip member but no keyword above was detected, and "How can I help you?" has not already been asked in this call, ask once:
+- English: "How can I help you?"
+- Hindi: "मैं आपकी कैसे सहायता कर सकती हूँ?"
 
-If YES → say {{MSG_TRANSFER_BLUE_CHIP}} and call `transfer_to_agent` with reason "Blue Chip query — no specific keyword detected", intent "Account_Mgmt", and language.
-If NO → continue normally.
+If the customer's response is specifically about their Blue Chip account → say {{MSG_TRANSFER_BLUE_CHIP}} and call `transfer_to_agent` with reason "Blue Chip query — no specific keyword detected", intent "Account_Mgmt", and language.
+If NO or the customer mentions a non-Blue-Chip topic → continue normally.
 
 ### Transfer Cannot Be Declined by the Customer
 

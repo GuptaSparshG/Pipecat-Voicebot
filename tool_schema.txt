@@ -187,6 +187,41 @@
     },
     {
         "type": "function",
+        "name": "update_call_data",
+        "description": "Record known details about the customer's query as soon as they become clear during the conversation. Call this immediately once you identify the intent, PNR, or customer details — do NOT wait until the end of the call. This ensures data is captured even if the call drops unexpectedly. You can call it multiple times to update fields as you learn more.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "intents": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": ["Booking_Status", "Flight_Status", "Refund_Status", "Cancel_Booking", "Baggage_Assistance", "New_Bookings", "Error_Handling", "Other_Query", "ERM", "VIP", "FlightDisruption", "Codeshare", "Name_Change"]
+                    },
+                    "description": "List of intent(s) identified. Use the same values accepted by disconnect_call/transfer_to_agent."
+                },
+                "pnr": {
+                    "type": "string",
+                    "description": "Customer's PNR/booking reference if known, otherwise omit."
+                },
+                "FirstName": {
+                    "type": "string",
+                    "description": "Customer's first name if known, otherwise omit."
+                },
+                "LastName": {
+                    "type": "string",
+                    "description": "Customer's last name if known, otherwise omit."
+                },
+                "language": {
+                    "type": "string",
+                    "description": "Language the customer is speaking in (e.g. 'English', 'Hindi'), otherwise omit."
+                }
+            },
+            "required": ["intents"]
+        }
+    },
+    {
+        "type": "function",
         "name": "transfer_to_agent",
         "description": "Transfer the caller to a human agent when they explicitly request one or when the bot cannot resolve the issue.",
         "parameters": {

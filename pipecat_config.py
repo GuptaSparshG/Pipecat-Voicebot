@@ -590,6 +590,7 @@ def _load_schema_by_name(schema_name: str) -> dict:
 
 HUMAN_TRANSFER_TOOL_SCHEMA = _load_schema_by_name("transfer_to_agent")
 DISCONNECT_TOOL_SCHEMA = _load_schema_by_name("disconnect_call")
+UPDATE_CALL_DATA_TOOL_SCHEMA = _load_schema_by_name("update_call_data")
 
 
 # =====================================================================

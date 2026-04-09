@@ -114,3 +114,19 @@ To build and run with Docker:
    ```
 
 Make sure to provide the necessary environment variables via `--env-file` or `-e` flags.
+
+And the full mapping at a glance:
+
+Intent	Category	Detail
+New_Bookings, Name_Change, Codeshare, EU	OUT_OF_SCOPE	COMPLEX_BOOKING
+Cancel_Booking, FlightDisruption	OUT_OF_SCOPE	CANCEL_OR_RESCHEDULE_EXCEPTION
+Refund_Status	OUT_OF_SCOPE	REFUND_DISPUTE
+Baggage_Assistance	OUT_OF_SCOPE	LOST_BAGGAGE
+Mobility_Services	OUT_OF_SCOPE	SPECIAL_ASSISTANCE
+VIP, BluChip intents	OUT_OF_SCOPE	VIP_CUSTOMER
+ERM	OUT_OF_SCOPE	FRAUD_SUSPECTED
+Error_Handling	COMMUNICATION_FAILURE	TECHNICAL_ERROR
+Booking_Status	COMMUNICATION_FAILURE	PNR_NOT_FOUND
+Flight_Status	COMMUNICATION_FAILURE	FLIGHT_NOT_FOUND
+Other_Query	COMMUNICATION_FAILURE	FAQ_NOT_ANSWERED
+Default	COMMUNICATION_FAILURE	OTHER

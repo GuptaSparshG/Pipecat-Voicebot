@@ -41,7 +41,7 @@ async def call_salesforce_case_update(call_data: dict, turn_tracker, extra: dict
         # "PersonBirthdate": call_data.get("PersonBirthdate", None),
         "Gender__c": call_data.get("Gender__c", ""),
         "Preferred_Language__c": call_data.get("Language") or iv.get("SF_Language", ""),
-        "LOB_Queue__c": call_data.get("LOB_Queue__c", "EU Desk Aionos"),
+        "LOB_Queue__c": call_data.get("LOB_Queue__c", "Inbound Desk Aionos"),
         "PNR_No__c": call_data.get("PNR", ""),
         "Category__c": call_data.get("Category", "") or "INBOUND_DESK",
         "Sub_Category__c": call_data.get("Sub_Category", "") or "Other",

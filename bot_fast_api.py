@@ -18,7 +18,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, BotStartedSpeakingFrame, BotStoppedSpeakingFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, UserStartedSpeakingFrame, BotStartedSpeakingFrame, BotStoppedSpeakingFrame
 from pipecat.audio.mixers.soundfile_mixer import SoundfileMixer
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
@@ -44,13 +44,14 @@ from pipecat_config import (
     HUMAN_TRANSFER_TOOL_SCHEMA,
     DISCONNECT_TOOL_SCHEMA,
     PLAY_AUDIO_TOOL_SCHEMA,
+    UPDATE_CALL_DATA_TOOL_SCHEMA,
     load_config_from_redis,
     build_pipecat_tools_from_redis,
     build_redis_tool_handler,
     sanitize_tool_name,
     pre_fetch_caller_data,
 )
-from routing_enums import INTENT_SKILL_MAP, resolve_disposition
+from routing_enums import INTENT_SKILL_MAP, INTENT_TRANSFER_REASON_MAP, CallCategory, TransferReason, resolve_disposition
 from pipeline_factory import build_pipeline_from_config, AudioInputGate
 # from worker_helper import build_retrieve_booking_handler
 
@@ -127,20 +128,38 @@ class BotSpeakingObserver(BaseObserver):
     """Sets bot_stopped_event when BotStoppedSpeakingFrame passes through (used by transfer/disconnect).
     Also opens audio_gate on the FIRST BotStartedSpeakingFrame (greeting has started — user can speak).
     Sets/clears bot_speaking_event to allow hold music to pause during bot speech.
+
+    Nudge state refs (all single-element lists for nonlocal mutation across closure boundary):
+      - bot_busy_ref:       [bool]  — set True on BotStartedSpeakingFrame, False on BotStoppedSpeakingFrame
+      - bot_busy_since_ref: [float] — stamped with time.monotonic() when bot_busy set True
+      - last_user_speech_ref: [float] — stamped on UserStartedSpeakingFrame (VAD, no transcript lag)
+      - nudge_count_ref:    [int]   — reset to 0 on UserStartedSpeakingFrame
     """
 
-    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None, bot_speaking_event: asyncio.Event = None, whatsapp_music_stop_ref: list = None):
+    def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None, bot_speaking_event: asyncio.Event = None,
+                 whatsapp_music_stop_ref: list = None, bot_busy_ref: list = None,
+                 bot_busy_since_ref: list = None, last_user_speech_ref: list = None,
+                 nudge_count_ref: list = None):
         super().__init__()
         self._stopped = bot_stopped_event
         self._speaking = bot_speaking_event
         self._audio_gate = audio_gate
         self._gate_opened = False  # latch — opens only once (greeting turn)
         self._whatsapp_music_stop_ref = whatsapp_music_stop_ref
+        self._bot_busy_ref = bot_busy_ref
+        self._bot_busy_since_ref = bot_busy_since_ref
+        self._last_user_speech_ref = last_user_speech_ref
+        self._nudge_count_ref = nudge_count_ref
 
     async def on_push_frame(self, src, dst, frame, direction, timestamp):
         if isinstance(frame, BotStartedSpeakingFrame):
             if self._speaking:
                 self._speaking.set()
+            # Mark bot as busy immediately on first audio frame — no transcript lag
+            if self._bot_busy_ref is not None:
+                self._bot_busy_ref[0] = True
+                if self._bot_busy_since_ref is not None:
+                    self._bot_busy_since_ref[0] = time.monotonic()
             # NOTE: do NOT set whatsapp_music_stop_ref here.
             # The music loop pauses automatically via bot_speaking_event.is_set() — it does
             # not need to be permanently stopped on every bot speech. Permanent stop is
@@ -153,6 +172,25 @@ class BotSpeakingObserver(BaseObserver):
             if self._speaking:
                 self._speaking.clear()
             self._stopped.set()
+            # Bot finished speaking — start the silence clock NOW (frame-based, no transcript lag)
+            if self._bot_busy_ref is not None:
+                self._bot_busy_ref[0] = False
+            if self._last_user_speech_ref is not None:
+                self._last_user_speech_ref[0] = time.monotonic()
+            logger.debug("[BotSpeakingObserver] BotStoppedSpeakingFrame — silence clock started")
+        elif isinstance(frame, UserStartedSpeakingFrame):
+            # VAD fired — user started speaking right now, no transcript lag
+            # Reset nudge state immediately so on_idle_timeout doesn't fire mid-speech
+            now = time.monotonic()
+            if self._last_user_speech_ref is not None:
+                self._last_user_speech_ref[0] = now
+            if self._nudge_count_ref is not None:
+                self._nudge_count_ref[0] = 0
+            if self._bot_busy_ref is not None:
+                self._bot_busy_ref[0] = True
+            if self._bot_busy_since_ref is not None:
+                self._bot_busy_since_ref[0] = now
+            logger.debug("[BotSpeakingObserver] UserStartedSpeakingFrame — nudge state reset")
 
     async def _open_gate_after_delay(self, seconds: int):
         await asyncio.sleep(seconds)
@@ -360,6 +398,24 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         logger.info(f"[transfer_to_agent] reason='{reason}', intent='{intent}', Queue='{queue}', Skill='{skill}'")
         print(f"[transfer_to_agent] >>> TRANSFER TRIGGERED | reason='{reason}' | intent='{intent}' | Queue='{queue}' | Skill='{skill}'", flush=True)
 
+        # Capture call_data immediately — before any awaits — so on_pipeline_finished
+        # always sees the intent even if the pipeline tears down during the handler.
+        _reason_category, _reason_detail = INTENT_TRANSFER_REASON_MAP.get(
+            intent, (CallCategory.COMMUNICATION_FAILURE, TransferReason.OTHER)
+        )
+        call_data["intents"] = [intent]
+        call_data["human_transfer"] = True
+        call_data["transfer_reason_category"] = _reason_category.value
+        call_data["transfer_reason"] = _reason_detail.value
+        call_data["transfer_triggered_at"] = datetime.utcnow()
+        call_data["PNR"] = pnr
+        call_data["FirstName"] = first_name
+        call_data["LastName"] = last_name
+        call_data["Language"] = language
+        call_data["Category"] = category
+        call_data["Sub_Category"] = sub_category
+        call_data["Reasons"] = reasons
+        call_data["LOB_Queue__c"] = queue_name
         # HARD RULE: farewell message MUST be fully spoken before transfer is sent.
         # bot_stopped_speaking fires when BotStoppedSpeakingFrame passes through the pipeline.
         # No music. No result_callback (would trigger a second LLM message via response.create()).
@@ -410,19 +466,6 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
             output_vars["intents"] = [intent]
             output_vars["human_transfer"] = True
             serializer.set_output_variables(output_vars)
-            call_data["intents"] = [intent]
-            call_data["human_transfer"] = True
-            call_data["transfer_triggered_at"] = datetime.utcnow()
-            call_data["PNR"] = pnr
-            call_data["FirstName"] = first_name
-            call_data["LastName"] = last_name
-            call_data["Language"] = language
-            call_data["Category"] = category
-            call_data["Sub_Category"] = sub_category
-            # call_data["Category"] = queue
-            # call_data["Sub_Category"] = skill
-            call_data["Reasons"] = reasons
-            call_data["LOB_Queue__c"] = queue_name
             if turn_tracker:
                 try:
                     turn_tracker.record_tool_call(
@@ -520,6 +563,44 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
                     pass
 
     return disconnect_call
+
+def make_update_call_data_handler(call_data: dict, turn_tracker=None):
+    """Lightweight handler — no async work, captures known call details into call_data immediately."""
+    async def update_call_data(params: FunctionCallParams):
+        start_time = datetime.utcnow()
+        raw_intents = params.arguments.get("intents", [])
+        if isinstance(raw_intents, str):
+            raw_intents = [raw_intents]
+        intents = [i for i in raw_intents if i in INTENT_SKILL_MAP] or ["Other_Query"]
+        pnr = params.arguments.get("pnr", "") or ""
+        first_name = params.arguments.get("FirstName", "") or ""
+        last_name = params.arguments.get("LastName", "") or ""
+        language = params.arguments.get("language", "") or ""
+
+        call_data["intents"] = intents
+        if pnr:
+            call_data["PNR"] = pnr
+        if first_name:
+            call_data["FirstName"] = first_name
+        if last_name:
+            call_data["LastName"] = last_name
+        if language:
+            call_data["Language"] = language
+
+        logger.info(f"[update_call_data] intents={intents}, pnr='{pnr}', name='{first_name} {last_name}', language='{language}'")
+
+        if turn_tracker:
+            try:
+                turn_tracker.record_tool_call(
+                    "update_call_data",
+                    params.arguments,
+                    {"intents": intents, "pnr": pnr},
+                    start_time=start_time,
+                )
+            except Exception:
+                pass
+
+    return update_call_data    
 
 
 def make_play_audio_handler(task_ref: list, audio_file_path: str, output_sample_rate: int = 24000):
@@ -1050,6 +1131,13 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     # Build tool schemas — Redis tools + human transfer (file-based)
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
+    tools_list.append(UPDATE_CALL_DATA_TOOL_SCHEMA)
+    function_schemas.append(FunctionSchema(
+        name=UPDATE_CALL_DATA_TOOL_SCHEMA["name"],
+        description=UPDATE_CALL_DATA_TOOL_SCHEMA["description"],
+        properties=UPDATE_CALL_DATA_TOOL_SCHEMA["parameters"]["properties"],
+        required=UPDATE_CALL_DATA_TOOL_SCHEMA["parameters"]["required"],
+    ))
     tools_list.append(HUMAN_TRANSFER_TOOL_SCHEMA)
     function_schemas.append(FunctionSchema(
         name=HUMAN_TRANSFER_TOOL_SCHEMA["name"],
@@ -1077,7 +1165,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     
     genesys_serializer = GenesysAudioHookSerializer(
         params=GenesysAudioHookSerializer.InputParams(
-            sample_rate=8000
+            sample_rate=8000,
             # num_channels=1,
         )
     )
@@ -1170,6 +1258,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         # llm.register_function("retrieve_booking_by_pnr", wrap_tool(build_retrieve_booking_handler(), "retrieve_booking_by_pnr", turn_tracker))
         # Register human transfer handler (file-based — sends Genesys disconnect event)
+        update_call_data_handler = make_update_call_data_handler(call_data, turn_tracker=turn_tracker)
+        llm.register_function("update_call_data", wrap_tool(update_call_data_handler, "update_call_data", turn_tracker))
         transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
@@ -1181,17 +1271,29 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # [CHANGE] Pipeline observer for instant STT → WebSocket + Kafka
     # ──────────────────────────────────────────────────────────────
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
-    bot_speaking_observer = BotSpeakingObserver(_bot_stopped_speaking, audio_gate=audio_gate, bot_speaking_event=_bot_speaking, whatsapp_music_stop_ref=_whatsapp_music_stop_ref)
+
 ########### Added for the nudge detection for Silence monitoring ###########
-    _nudge_count = 0
-    _last_user_speech = time.monotonic()
+    # Single-element lists so BotSpeakingObserver can mutate them across the closure boundary
+    _nudge_count_ref = [0]
+    _last_user_speech_ref = [time.monotonic()]
     _greeting_spoken = False
-    _bot_busy = False
-    _bot_busy_since = time.monotonic()  # stamped every time _bot_busy is set True; used for safety reset
+    _bot_busy_ref = [False]
+    _bot_busy_since_ref = [time.monotonic()]
     NUDGE_INTERVAL = 15
     MAX_NUDGES = 3
     HARD_TIMEOUT = 180
 ##############################################################################
+
+    bot_speaking_observer = BotSpeakingObserver(
+        _bot_stopped_speaking,
+        audio_gate=audio_gate,
+        bot_speaking_event=_bot_speaking,
+        whatsapp_music_stop_ref=_whatsapp_music_stop_ref,
+        bot_busy_ref=_bot_busy_ref,
+        bot_busy_since_ref=_bot_busy_since_ref,
+        last_user_speech_ref=_last_user_speech_ref,
+        nudge_count_ref=_nudge_count_ref,
+    )
 
     task = PipelineTask(
         pipeline,
@@ -1257,7 +1359,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             if isinstance(ld, dict):
                 lu = (ld.get("value") or [{}])[0]
                 gn = lu.get("givenName", "") or ""
-                ext = "extension_cf87a316d5104327949bb7b8286980a0_"
+                ext = next(
+                    (k.rsplit("_", 1)[0] + "_" for k in lu if k.startswith("extension_") and k.endswith("_Tier")),
+                    "extension_cf87a316d5104327949bb7b8286980a0_"
+                )
                 call_data.update({
                     "Loyalty_First_Name__c": lu.get("givenName", "") or "",
                     "Loyalty_Last_Name__c": lu.get("surname", "") or "",
@@ -1526,21 +1631,19 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 ####################
     @task.event_handler("on_idle_timeout")
     async def on_idle_timeout(task):
-        nonlocal _nudge_count, _bot_busy, _bot_busy_since
-
         if not _greeting_spoken:
             return
 
         # Safety reset — if _bot_busy has been True for >20s the LLM never responded
         # (e.g. tool error swallowed silently). Reset so nudges can resume.
-        if _bot_busy and (time.monotonic() - _bot_busy_since) > 20:
+        if _bot_busy_ref[0] and (time.monotonic() - _bot_busy_since_ref[0]) > 20:
             logger.warning("[nudge] _bot_busy safety timeout — resetting after 20s with no assistant response")
-            _bot_busy = False
+            _bot_busy_ref[0] = False
 
-        if _bot_busy:
+        if _bot_busy_ref[0]:
             return
 
-        elapsed = time.monotonic() - _last_user_speech
+        elapsed = time.monotonic() - _last_user_speech_ref[0]
         input_vars = call_data.get("_input_vars", {})
 
         # Don't nudge if not enough time has passed since last speech
@@ -1605,16 +1708,16 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             return
 
         # Max nudges reached
-        if _nudge_count >= MAX_NUDGES:
+        if _nudge_count_ref[0] >= MAX_NUDGES:
             logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — speaking goodbye then transferring to human agent")
             await _speak_timeout_goodbye_and_transfer("max_nudge_transfer", f"No response after {MAX_NUDGES} attempts")
             return
 
         # Nudge — ask if user is still there
-        _nudge_count += 1
-        _bot_busy = True
-        _bot_busy_since = time.monotonic()
-        logger.info(f"[Genesys] Nudge #{_nudge_count} — elapsed={elapsed:.1f}s")
+        _nudge_count_ref[0] += 1
+        _bot_busy_ref[0] = True
+        _bot_busy_since_ref[0] = time.monotonic()
+        logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} — elapsed={elapsed:.1f}s")
         _NUDGE_CUE = "[silence — user has not responded, ask briefly if they are still on the line]"
         if hasattr(llm, 'inject_text_input'):
             try:
@@ -1622,29 +1725,29 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 # to trigger MSG_SILENCE_CHECK — bare trigger_response() has no cue and
                 # causes the agent to repeat its last message instead.
                 await llm.inject_text_input(_NUDGE_CUE)
-                logger.info(f"[Genesys] Nudge #{_nudge_count} sent via inject_text_input")
+                logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} sent via inject_text_input")
             except Exception as e:
-                logger.warning(f"[Genesys] Nudge #{_nudge_count} inject_text_input failed: {e} — falling back to trigger_response")
+                logger.warning(f"[Genesys] Nudge #{_nudge_count_ref[0]} inject_text_input failed: {e} — falling back to trigger_response")
                 try:
                     await llm.trigger_response()
-                    logger.info(f"[Genesys] Nudge #{_nudge_count} sent via trigger_response (fallback)")
+                    logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} sent via trigger_response (fallback)")
                 except Exception as e2:
-                    logger.warning(f"[Genesys] Nudge #{_nudge_count} trigger_response also failed: {e2} — skipping")
-                    _nudge_count -= 1
+                    logger.warning(f"[Genesys] Nudge #{_nudge_count_ref[0]} trigger_response also failed: {e2} — skipping")
+                    _nudge_count_ref[0] -= 1
         elif hasattr(llm, 'trigger_response'):
             try:
                 await llm.trigger_response()
-                logger.info(f"[Genesys] Nudge #{_nudge_count} sent via trigger_response")
+                logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} sent via trigger_response")
             except Exception as e:
-                logger.warning(f"[Genesys] Nudge #{_nudge_count} trigger_response failed: {e} — skipping")
-                _nudge_count -= 1
+                logger.warning(f"[Genesys] Nudge #{_nudge_count_ref[0]} trigger_response failed: {e} — skipping")
+                _nudge_count_ref[0] -= 1
         else:
             nudge = [{"role": "user", "content": _NUDGE_CUE}]
             await task.queue_frames([
                 LLMMessagesAppendFrame(messages=nudge),
                 LLMRunFrame()
             ])
-            logger.info(f"[Genesys] Nudge #{_nudge_count} sent via LLMMessagesAppendFrame")
+            logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} sent via LLMMessagesAppendFrame")
 #################################################################
 
 
@@ -1677,23 +1780,39 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 ####
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
-        nonlocal _nudge_count, _last_user_speech, _greeting_spoken, _bot_busy, _bot_busy_since
+        nonlocal _greeting_spoken
         for msg in frame.messages:
             if msg.role == "user":
-                _nudge_count = 0
-                _last_user_speech = time.monotonic()
-                _bot_busy = True
-                _bot_busy_since = time.monotonic()
+                # Real-time state (nudge_count, last_user_speech, bot_busy) already updated
+                # by BotSpeakingObserver on UserStartedSpeakingFrame — no transcript lag.
+                # Transcript arrival here is a secondary confirmation — reinforce the reset
+                # in case VAD frame was missed for any reason.
+                now = time.monotonic()
+                _nudge_count_ref[0] = 0
+                _last_user_speech_ref[0] = now
+                _bot_busy_ref[0] = True
+                _bot_busy_since_ref[0] = now
                 turn_tracker.record_user_transcription(msg.content)
             elif msg.role == "assistant":
-                _bot_busy = False ##### Added this for the Queue response issue on tool call ######
-                _last_user_speech = time.monotonic() ##### Added this for the Queue response issue on tool call ######
+                # Silence clock is started by BotStoppedSpeakingFrame (real-time, no lag).
+                # Nothing to update here for nudge state.
+
+                # WhatsApp readback detection — Fix 2:
+                # If WhatsApp persistent music is running and the assistant transcript contains
+                # the NATO readback confirmation question, stop music permanently.
+                # The customer is now in the confirm-yes/no window — music must not resume.
+                if _whatsapp_music_stop_ref[0] and not _whatsapp_music_stop_ref[0].is_set():
+                    _content_lower = msg.content.lower()
+                    _READBACK_MARKERS = ("is that correct", "क्या यह सही है")
+                    if any(m in _content_lower for m in _READBACK_MARKERS):
+                        _whatsapp_music_stop_ref[0].set()
+                        logger.info("[transcript] WhatsApp NATO readback detected — stopping persistent music permanently")
+
                 if not _greeting_spoken:
                     _greeting_spoken = True
-                    # Gate already opened by BotSpeakingObserver on BotStartedSpeakingFrame
-                    # (the moment greeting audio started, not after transcript arrives)
-                    _nudge_count = 0
-                    _last_user_speech = time.monotonic()
+                    # Gate already opened by BotSpeakingObserver on BotStartedSpeakingFrame.
+                    # Silence clock will start on BotStoppedSpeakingFrame when greeting audio ends.
+                    _nudge_count_ref[0] = 0
                     logger.info("[transcript] Greeting transcript received — nudge monitoring starts now")
                     elapsed = time.monotonic() - wss_connect_time
                     print(f"\n{'='*60}", flush=True)
@@ -1768,11 +1887,20 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info("Flushing pending assistant transcript before logging")
             await assistant_proc._emit_aggregated_assistant_text()
 
-        raw_intents = call_data.get("intents", [])
+        raw_intents = call_data.get("intents", ["Other_Query"])
         intents = {name: [] for name in raw_intents}
         human_transfer = call_data.get("human_transfer", False)
-        logger.info(f"call_data={call_data}, intents={intents}")
-       
+        transfer_reason = call_data.get("transfer_reason")
+        if human_transfer:
+            call_category = call_data.get("transfer_reason_category", CallCategory.COMMUNICATION_FAILURE.value)
+        elif call_data.get("Status") == "Closed":
+            call_category = CallCategory.CONTAINED.value
+        elif call_data.get("user_disconnected"):
+            call_category = CallCategory.USER_DISCONNECTED.value
+        else:
+            call_category = CallCategory.ERROR.value
+        logger.info(f"call_data={call_data}, intents={intents}, call_category={call_category}")
+
         try:
             result = dump_session_logs(
                 turn_tracker=turn_tracker,
@@ -1782,7 +1910,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 end_time=datetime.utcnow(),
                 org_id=organization_id,
                 intents=intents,
-                human_transfer=human_transfer
+                human_transfer=human_transfer,
+                call_category=call_category,
+                transfer_reason=transfer_reason,
             )
             logger.info(f"📊 Session log result: {result}")
         except Exception:
@@ -1793,6 +1923,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     @ws_transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
         logger.info("Genesys client disconnected")
+        if not call_data.get("human_transfer") and call_data.get("Status") != "Closed":
+            call_data["user_disconnected"] = True
         # Cancel greeting task if still running (abrupt disconnect before LLM became ready)
         if _greeting_task and not _greeting_task.done():
             _greeting_task.cancel()

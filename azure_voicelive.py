@@ -450,6 +450,10 @@ class AzureVoiceLiveLLMService(LLMService):
         self._bot_text_buffer = ""
         self._suppress_tts = False          # True once function call syntax detected in transcript stream
         self._transcript_buffer = ""        # Rolling buffer for function call pattern detection
+        # Phrases that indicate MSG_GOODBYE has been spoken — used to detect post-goodbye narration
+        self._GOODBYE_MARKERS = ("Have a pleasant journey", "pleasant journey", "pleasure assisting", "Thank you for contacting IndiGo")
+        # Patterns that indicate the LLM is narrating a tool call as text rather than calling it
+        self._NARRATION_PATTERNS = ("[Calling ", "[calling ", "functions.", "[Tool:", "[tool:")
 
         # Output sample rate — derived from output_audio_format
         self._output_sample_rate = OUTPUT_FORMAT_SAMPLE_RATES.get(
@@ -466,6 +470,11 @@ class AzureVoiceLiveLLMService(LLMService):
         # Function calling
         self._function_handlers: Dict[str, Callable] = {}
         self._pending_function_calls: Dict[str, Dict[str, Any]] = {}
+
+        # Barge-in suppression for critical tool calls
+        # Set True when transfer_to_agent or disconnect_call is detected in the response —
+        # barge-in cancel is blocked until the response completes to guarantee the tool fires.
+        self._safety_tool_in_flight = False
 
         # Bookkeeping for ending gracefully
         self._end_frame_pending_bot_turn_finished: Optional[EndFrame] = None
@@ -1057,35 +1066,113 @@ class AzureVoiceLiveLLMService(LLMService):
         except Exception as e:
             await self._handle_send_error(e)
 
-    @staticmethod
-    def _resample_audio(audio_bytes: bytes, from_rate: int, to_rate: int) -> bytes:
-        """Resample PCM16 mono audio. Fallback linear interpolation."""
-        import struct
+############# OLD RESAMPLER ##########
+    # @staticmethod
+    # def _resample_audio(audio_bytes: bytes, from_rate: int, to_rate: int) -> bytes:
+    #     """Resample PCM16 mono audio. Fallback linear interpolation."""
+    #     import struct
 
+    #     if from_rate == to_rate:
+    #         return audio_bytes
+
+    #     num_samples = len(audio_bytes) // 2
+    #     samples = struct.unpack(f"<{num_samples}h", audio_bytes)
+
+    #     ratio = to_rate / from_rate
+    #     out_len = int(num_samples * ratio)
+
+    #     resampled = []
+    #     for i in range(out_len):
+    #         src_pos = i / ratio
+    #         idx = int(src_pos)
+    #         frac = src_pos - idx
+
+    #         if idx + 1 < num_samples:
+    #             val = samples[idx] * (1.0 - frac) + samples[idx + 1] * frac
+    #         else:
+    #             val = samples[-1] if samples else 0
+
+    #         val = max(-32768, min(32767, int(val)))
+    #         resampled.append(val)
+
+    #     return struct.pack(f"<{len(resampled)}h", *resampled)
+
+############################################################
+
+########### USING LIBROSA FOR RESAMPLING V - 2 ##############
+
+# ── At the top of the class, add this instance variable in __init__ ──
+    # self._resample_overlap_buf = np.array([], dtype=np.float32)
+
+    def _resample_audio(self, audio_bytes: bytes, from_rate: int, to_rate: int) -> bytes:
+        """Resample PCM16 mono audio using librosa with edge-padding for natural quality.
+
+        Why edge-padding matters:
+          Voice Live sends tiny 20ms chunks (160 samples at 8kHz).
+          librosa's Kaiser-best filter needs ~64 samples of context on each side.
+          Without padding, chunk boundaries produce clicks/distortion that
+          destroy consonant clarity (B/P/D/T) critical for PNR capture.
+
+        Approach:
+          - Reflect-pad both edges to give the filter natural context
+          - Resample the padded signal with kaiser_best (highest quality)
+          - Trim the output to exact expected length
+          - Normalize without clipping to preserve dynamic range
+        """
         if from_rate == to_rate:
             return audio_bytes
 
+        import numpy as np
+        import librosa
+
         num_samples = len(audio_bytes) // 2
-        samples = struct.unpack(f"<{num_samples}h", audio_bytes)
+        if num_samples == 0:
+            return audio_bytes
 
+        # ── PCM16 → float32 [-1.0, 1.0] ──
+        samples = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+        ############### MEAN CENTERING ###############
+        samples = samples - np.mean(samples)
+        ##############################################
+        # ── Reflect-pad edges ──
+        # Reflect padding mirrors the signal at boundaries — much more natural than
+        # zero-padding (which introduces a sharp transient the filter rings against).
+        # 64 samples ≈ 8ms at 8kHz — enough context for kaiser_best's filter taps.
+        pad_len = min(64, num_samples)  # don't pad more than the chunk itself
+        padded = np.pad(samples, pad_width=pad_len, mode="reflect")
+
+        # ── Resample with highest quality ──
+        resampled_padded = librosa.resample(
+            padded,
+            orig_sr=from_rate,
+            target_sr=to_rate,
+            res_type="kaiser_best",  # highest quality — proper anti-aliasing
+        )
+
+        # ── Trim padding from output ──
+        # Calculate how many output samples correspond to the padding
         ratio = to_rate / from_rate
-        out_len = int(num_samples * ratio)
+        pad_out = int(round(pad_len * ratio))
+        expected_len = int(round(num_samples * ratio))
 
-        resampled = []
-        for i in range(out_len):
-            src_pos = i / ratio
-            idx = int(src_pos)
-            frac = src_pos - idx
+        resampled = resampled_padded[pad_out : pad_out + expected_len]
 
-            if idx + 1 < num_samples:
-                val = samples[idx] * (1.0 - frac) + samples[idx + 1] * frac
-            else:
-                val = samples[-1] if samples else 0
+        # Safety: if trim is off by ±1 sample, adjust
+        if len(resampled) < expected_len:
+            resampled = np.pad(resampled, (0, expected_len - len(resampled)), mode="edge")
+        elif len(resampled) > expected_len:
+            resampled = resampled[:expected_len]
 
-            val = max(-32768, min(32767, int(val)))
-            resampled.append(val)
+        # ── float32 → PCM16 with soft clipping ──
+        # Soft-clip instead of hard-clip to avoid harsh distortion on peaks
+        peak = np.max(np.abs(resampled))
+        if peak > 1.0:
+            resampled = resampled / peak  # normalize to prevent clipping
+        resampled = np.clip(resampled * 32768.0, -32768, 32767).astype(np.int16)
 
-        return struct.pack(f"<{len(resampled)}h", *resampled)
+        return resampled.tobytes()
+
+############################################################
 
     async def _handle_send_error(self, error: Exception):
         if self._disconnecting or not self._connection:
@@ -1127,20 +1214,50 @@ class AzureVoiceLiveLLMService(LLMService):
             logger.info("VAD: user started speaking")
             self._user_is_speaking = True
             if self._bot_is_responding:
-                logger.info("VAD: barge-in detected — cancelling server response")
-                # Brief pause to allow in-flight RESPONSE_FUNCTION_CALL_ARGUMENTS_DONE
-                # events to arrive before the rescue check runs — narrows the race window
-                # where barge-in fires before arguments are stored in _pending_function_calls.
-                await asyncio.sleep(0.050)
-                # Rescue safety-critical tool calls before cancelling — if arguments have
-                # already arrived for disconnect/transfer/whatsapp, execute them now so
-                # barge-in doesn't silently drop them.
+                logger.info("VAD: barge-in detected — checking for safety tool calls before cancel")
+
+                # Option 2 — transfer_to_agent / disconnect_call detected in this response:
+                # suppress barge-in entirely so the response completes and the tool fires.
+                # The pre-tool message (goodbye / transfer) is already being spoken — the
+                # user interrupting should not abort a transfer or disconnect.
+                if self._safety_tool_in_flight:
+                    logger.info("[barge-in] transfer_to_agent / disconnect_call in flight — suppressing barge-in cancel to guarantee tool execution")
+                    # Do not cancel — let the response complete naturally via RESPONSE_DONE
+                    return
+
+                # Option 1 — extended wait for send_whatsapp_message arguments:
+                # poll up to 300ms so in-flight ARGUMENTS_DONE events can land before rescue.
+                _WHATSAPP_TOOLS = {"send_whatsapp_message"}
+                _whatsapp_pending = any(
+                    info.get("name") in _WHATSAPP_TOOLS and "arguments" not in info
+                    for info in self._pending_function_calls.values()
+                )
+                if _whatsapp_pending:
+                    logger.info("[barge-in] send_whatsapp_message arguments in flight — waiting up to 300ms")
+                    _deadline = asyncio.get_event_loop().time() + 0.300
+                    while asyncio.get_event_loop().time() < _deadline:
+                        still_pending = any(
+                            info.get("name") in _WHATSAPP_TOOLS and "arguments" not in info
+                            for info in self._pending_function_calls.values()
+                        )
+                        if not still_pending:
+                            logger.info("[barge-in] send_whatsapp_message arguments received within wait window")
+                            break
+                        await asyncio.sleep(0.020)
+                    else:
+                        logger.warning("[barge-in] send_whatsapp_message arguments did not arrive within 300ms — proceeding with rescue check")
+                else:
+                    # Brief pause for all other tool arguments to land
+                    await asyncio.sleep(0.050)
+
+                # Rescue send_whatsapp_message if arguments have now arrived
                 _SAFETY_TOOLS = {"disconnect_call", "transfer_to_agent", "send_whatsapp_message"}
                 for call_id, fc_info in list(self._pending_function_calls.items()):
                     if fc_info.get("name") in _SAFETY_TOOLS and "arguments" in fc_info:
                         logger.info(f"[barge-in] Rescuing safety tool call before cancel: {fc_info['name']}")
                         asyncio.create_task(self._execute_function_call(fc_info))
                         del self._pending_function_calls[call_id]
+
                 self._bot_is_responding = False
                 if self._connection:
                     try:
@@ -1221,9 +1338,25 @@ class AzureVoiceLiveLLMService(LLMService):
                 # Detect function call syntax leaking into the transcript stream.
                 # Once detected, suppress all subsequent TTS for this response turn.
                 self._transcript_buffer += text
-                if not self._suppress_tts and "functions." in self._transcript_buffer:
-                    self._suppress_tts = True
-                    logger.warning("[VoiceLive] Function call syntax detected in transcript stream — suppressing TTS for remainder of turn")
+                if not self._suppress_tts:
+                    # Case 1 — raw Azure function call syntax leaked into speech
+                    if "functions." in self._transcript_buffer:
+                        self._suppress_tts = True
+                        logger.warning("[VoiceLive] Function call syntax detected in transcript stream — suppressing TTS for remainder of turn")
+
+                    # Case 2 — LLM narrating a tool call as text (e.g. "[Calling disconnect_call...]")
+                    # Only suppress after the goodbye message has already been spoken, to preserve
+                    # the legitimate pre-tool speech and only cut the narration tail.
+                    elif any(p in self._transcript_buffer for p in self._NARRATION_PATTERNS):
+                        goodbye_spoken = any(m in self._transcript_buffer for m in self._GOODBYE_MARKERS)
+                        if goodbye_spoken:
+                            self._suppress_tts = True
+                            logger.warning("[VoiceLive] Tool call narration detected after goodbye — suppressing TTS for remainder of turn")
+                        else:
+                            # Narration before goodbye — suppress everything: the LLM skipped the
+                            # goodbye and went straight to narrating the tool call.
+                            self._suppress_tts = True
+                            logger.warning("[VoiceLive] Tool call narration detected without goodbye — suppressing TTS for remainder of turn")
 
                 llm_frame = LLMTextFrame(text=text)
                 if hasattr(llm_frame, "append_to_context"):
@@ -1244,6 +1377,7 @@ class AzureVoiceLiveLLMService(LLMService):
             self._bot_text_buffer = ""
             self._suppress_tts = False
             self._transcript_buffer = ""
+            self._safety_tool_in_flight = False  # clear barge-in suppression
 
             if self._bot_is_responding:
                 await self._set_bot_is_responding(False)
@@ -1285,7 +1419,9 @@ class AzureVoiceLiveLLMService(LLMService):
                     self._suppress_tts = True
                     logger.info(f"[VoiceLive] Function call item added ({fname}) — pre-emptively suppressing TTS")
                 else:
-                    logger.info(f"[VoiceLive] Function call item added ({fname}) — skipping TTS suppression to preserve goodbye/transfer speech")
+                    # Mark as safety tool in flight — barge-in will be suppressed until RESPONSE_DONE
+                    self._safety_tool_in_flight = True
+                    logger.info(f"[VoiceLive] Function call item added ({fname}) — barge-in suppression armed, TTS preserved for pre-tool speech")
 
         # ── Errors ──
         elif etype == ServerEventType.ERROR:

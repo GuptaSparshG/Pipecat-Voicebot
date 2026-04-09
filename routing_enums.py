@@ -187,7 +187,10 @@ INTENT_SKILL_MAP: dict = {
     "New_Bookings":         {"Queue": Queue.INBOUND_DESK,            "QueueName": QUEUE_DISPLAY_NAME[Queue.INBOUND_DESK],            "Skill": Skill.NEW_BOOKINGS_CHANGES},
 
     # ── Booking status / PNR info ──
-    "Booking_Status":       {"Queue": Queue.CPD_DESK,                "QueueName": QUEUE_DISPLAY_NAME[Queue.CPD_DESK],                "Skill": Skill.BOOKING_STATUS},
+    "Booking_Status":       {"Queue": Queue.INBOUND_DESK,                "QueueName": QUEUE_DISPLAY_NAME[Queue.INBOUND_DESK],                "Skill": Skill.BOOKING_STATUS},
+
+    # ── International flight booking ──
+    "International":        {"Queue": Queue.INBOUND_DESK,            "QueueName": QUEUE_DISPLAY_NAME[Queue.INBOUND_DESK],            "Skill": Skill.OTHER_GEO},
 
     # ── Flight status ──
     "Flight_Status":        {"Queue": Queue.IROP_DESK,               "QueueName": QUEUE_DISPLAY_NAME[Queue.IROP_DESK],               "Skill": Skill.FLIGHT_STATUS},
@@ -257,11 +260,74 @@ INTENT_DISPOSITION_MAP: dict[str, tuple[str, str, str]] = {
     "FlightDisruption":    ("Query", "Booking related",                  "Terminal/Flight information"),
     "Name_Change":         ("Query", "Booking related",                  "PNR / Booking status"),
     "Codeshare":           ("Query", "Booking related",                  "Terminal/Flight information"),
+    "International":       ("Query", "Booking related",                  "PNR / Booking status"),
     "ERM":                 ("Other", "Other",                            "Relevant disposition not available"),
     "VIP":                 ("Other", "Other",                            "Relevant disposition not available"),
     "Error_Handling":      ("Other", "Relevant disposition not available", "Relevant disposition not available"),
     "Other_Query":         ("Other", "Other",                            "Relevant disposition not available"),
     "Default":             ("Other", "Other",                            "Relevant disposition not available"),
+}
+
+
+class CallCategory(str, Enum):
+    """Single top-level field to group all calls."""
+    CONTAINED             = "CONTAINED"             # Bot resolved — disconnect_call fired
+    OUT_OF_SCOPE          = "OUT_OF_SCOPE"           # Transfer — task outside agent capability
+    COMMUNICATION_FAILURE = "COMMUNICATION_FAILURE"  # Transfer — agent/user couldn't resolve
+    USER_DISCONNECTED     = "USER_DISCONNECTED"      # User hung up before bot could close the call
+    ERROR                 = "ERROR"                  # Bot crashed / pipeline error — no clean end
+
+
+class TransferReason(str, Enum):
+    """Detailed sub-reason for the transfer."""
+    # ── OUT_OF_SCOPE sub-reasons ──
+    COMPLEX_BOOKING                = "COMPLEX_BOOKING"                # Multi-step booking needing human
+    CANCEL_OR_RESCHEDULE_EXCEPTION = "CANCEL_OR_RESCHEDULE_EXCEPTION" # Complex cancel / reschedule
+    REFUND_DISPUTE                 = "REFUND_DISPUTE"                 # Disputed refund requiring human review
+    LOST_BAGGAGE                   = "LOST_BAGGAGE"                   # Physical baggage claim
+    SPECIAL_ASSISTANCE             = "SPECIAL_ASSISTANCE"             # Mobility / medical needs
+    DOCUMENT_VERIFICATION          = "DOCUMENT_VERIFICATION"          # ID / visa / document check
+    VIP_CUSTOMER                   = "VIP_CUSTOMER"                   # VIP / BluChip escalation
+    FRAUD_SUSPECTED                = "FRAUD_SUSPECTED"                # ERM / security threat
+    INACCESSIBLE_INFORMATION       = "INACCESSIBLE_INFORMATION"       # Info exists but agent can't retrieve it
+    PAYMENT_ISSUE                  = "PAYMENT_ISSUE"                  # Payment / transaction failure
+    # ── COMMUNICATION_FAILURE sub-reasons ──
+    ANGRY_OR_UPSET_CUSTOMER        = "ANGRY_OR_UPSET_CUSTOMER"        # Customer is emotional / abusive
+    LANGUAGE_BARRIER               = "LANGUAGE_BARRIER"               # Language mismatch
+    FAQ_NOT_ANSWERED               = "FAQ_NOT_ANSWERED"               # Agent couldn't answer the query
+    PNR_NOT_FOUND                  = "PNR_NOT_FOUND"                  # PNR lookup repeatedly failed
+    FLIGHT_NOT_FOUND               = "FLIGHT_NOT_FOUND"               # Flight lookup failed
+    SYSTEM_TIMEOUT_OR_NO_RESPONSE  = "SYSTEM_TIMEOUT_OR_NO_RESPONSE"  # API / tool timeout
+    TECHNICAL_ERROR                = "TECHNICAL_ERROR"                # Unexpected system error
+    COMPLAINT_OR_FEEDBACK          = "COMPLAINT_OR_FEEDBACK"          # Customer wants to log a complaint
+    # ── Fallback ──
+    OTHER                          = "OTHER"
+
+
+# Intent → (CallCategory, TransferReason)
+INTENT_TRANSFER_REASON_MAP: dict[str, tuple[CallCategory, TransferReason]] = {
+    "New_Bookings":       (CallCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
+    "Name_Change":        (CallCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
+    "Codeshare":          (CallCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
+    "EU":                 (CallCategory.OUT_OF_SCOPE,          TransferReason.COMPLEX_BOOKING),
+    "Cancel_Booking":     (CallCategory.OUT_OF_SCOPE,          TransferReason.CANCEL_OR_RESCHEDULE_EXCEPTION),
+    "FlightDisruption":   (CallCategory.OUT_OF_SCOPE,          TransferReason.CANCEL_OR_RESCHEDULE_EXCEPTION),
+    "Refund_Status":      (CallCategory.OUT_OF_SCOPE,          TransferReason.REFUND_DISPUTE),
+    "Baggage_Assistance": (CallCategory.OUT_OF_SCOPE,          TransferReason.LOST_BAGGAGE),
+    "Mobility_Services":  (CallCategory.OUT_OF_SCOPE,          TransferReason.SPECIAL_ASSISTANCE),
+    "VIP":                (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Tier_Benefits":      (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Acc_RP":             (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Red_RP":             (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Program_Partners":   (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Enrollment_Login":   (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "Account_Mgmt":       (CallCategory.OUT_OF_SCOPE,          TransferReason.VIP_CUSTOMER),
+    "ERM":                (CallCategory.OUT_OF_SCOPE,          TransferReason.FRAUD_SUSPECTED),
+    "Error_Handling":     (CallCategory.COMMUNICATION_FAILURE, TransferReason.TECHNICAL_ERROR),
+    "Booking_Status":     (CallCategory.COMMUNICATION_FAILURE, TransferReason.PNR_NOT_FOUND),
+    "Flight_Status":      (CallCategory.COMMUNICATION_FAILURE, TransferReason.FLIGHT_NOT_FOUND),
+    "Other_Query":        (CallCategory.COMMUNICATION_FAILURE, TransferReason.FAQ_NOT_ANSWERED),
+    "Default":            (CallCategory.COMMUNICATION_FAILURE, TransferReason.OTHER),
 }
 
 

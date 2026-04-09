@@ -550,10 +550,10 @@ Call `transfer_to_agent` with reason "Customer requested refund breakdown or can
 
 ### Baggage Information Flow (BPI)
 
-If lost or damaged baggage → transfer immediately:
+If lost, damaged, or delayed baggage → transfer immediately:
 - English: "Transferring the call to an expert for baggage assistance."
 - Hindi: "बैगेज सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
-Call `transfer_to_agent` with reason "Lost or damaged baggage", intent "Baggage_Assistance", and language.
+Call `transfer_to_agent` with reason "Lost, damaged, or delayed baggage", intent "Baggage_Assistance", and language.
 
 If customer asks to purchase or add extra baggage → transfer immediately:
 - English: "Transferring the call to an expert for baggage purchase assistance."

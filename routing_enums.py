@@ -189,6 +189,9 @@ INTENT_SKILL_MAP: dict = {
     # ── Booking status / PNR info ──
     "Booking_Status":       {"Queue": Queue.INBOUND_DESK,                "QueueName": QUEUE_DISPLAY_NAME[Queue.INBOUND_DESK],                "Skill": Skill.BOOKING_STATUS},
 
+    # ── International flight booking ──
+    "International":        {"Queue": Queue.INBOUND_DESK,            "QueueName": QUEUE_DISPLAY_NAME[Queue.INBOUND_DESK],            "Skill": Skill.OTHER_GEO},
+
     # ── Flight status ──
     "Flight_Status":        {"Queue": Queue.IROP_DESK,               "QueueName": QUEUE_DISPLAY_NAME[Queue.IROP_DESK],               "Skill": Skill.FLIGHT_STATUS},
 
@@ -257,6 +260,7 @@ INTENT_DISPOSITION_MAP: dict[str, tuple[str, str, str]] = {
     "FlightDisruption":    ("Query", "Booking related",                  "Terminal/Flight information"),
     "Name_Change":         ("Query", "Booking related",                  "PNR / Booking status"),
     "Codeshare":           ("Query", "Booking related",                  "Terminal/Flight information"),
+    "International":       ("Query", "Booking related",                  "PNR / Booking status"),
     "ERM":                 ("Other", "Other",                            "Relevant disposition not available"),
     "VIP":                 ("Other", "Other",                            "Relevant disposition not available"),
     "Error_Handling":      ("Other", "Relevant disposition not available", "Relevant disposition not available"),

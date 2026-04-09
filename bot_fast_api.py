@@ -1359,7 +1359,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             if isinstance(ld, dict):
                 lu = (ld.get("value") or [{}])[0]
                 gn = lu.get("givenName", "") or ""
-                ext = "extension_cf87a316d5104327949bb7b8286980a0_"
+                ext = next(
+                    (k.rsplit("_", 1)[0] + "_" for k in lu if k.startswith("extension_") and k.endswith("_Tier")),
+                    "extension_cf87a316d5104327949bb7b8286980a0_"
+                )
                 call_data.update({
                     "Loyalty_First_Name__c": lu.get("givenName", "") or "",
                     "Loyalty_Last_Name__c": lu.get("surname", "") or "",

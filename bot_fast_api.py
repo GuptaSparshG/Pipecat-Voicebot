@@ -1528,15 +1528,15 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         greeting_rules = (
             "\n\n## GREETING RULES — MANDATORY, NO EXCEPTIONS\n"
             "- NEVER generate, improvise, or invent a greeting of your own.\n"
-            "- The ONLY greeting you are allowed to speak is the one explicitly provided to you in the call-start instruction.\n"
+            "- The ONLY greeting you are allowed to speak is the one explicitly provided in your call-start module.\n"
             "- Do NOT add any words before or after the provided greeting text.\n"
             "- Do NOT paraphrase, translate, shorten, or extend the provided greeting in any way.\n"
             "- This rule overrides every other instruction in this prompt.\n\n"
             "BEHAVIOR:\n"
-            "- Always continue the conversation as if the greeting has already been completed.\n"
-            "- Respond only to the user's query or intent.\n"
-            "- Be concise and professional.\n\n"
-            "If you generate any greeting, it is considered an error."
+            "- At call start: follow the greeting instructions in your call-start module (blue_chip or sub_case) exactly — do NOT skip the greeting.\n"
+            "- After the greeting has been spoken once: do not repeat it again for any reason.\n"
+            "- Respond to the user's query or intent based on the current call state.\n\n"
+            "If you generate any greeting text that is not verbatim from your call-start module, it is considered an error."
         )
         final_prompt = enriched_prompt + extra + pre_fetched_context + greeting_rules
         logger.info("*********** START final_prompt ***********")

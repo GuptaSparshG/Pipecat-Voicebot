@@ -1793,6 +1793,18 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             elif msg.role == "assistant":
                 # Silence clock is started by BotStoppedSpeakingFrame (real-time, no lag).
                 # Nothing to update here for nudge state.
+
+                # WhatsApp readback detection — Fix 2:
+                # If WhatsApp persistent music is running and the assistant transcript contains
+                # the NATO readback confirmation question, stop music permanently.
+                # The customer is now in the confirm-yes/no window — music must not resume.
+                if _whatsapp_music_stop_ref[0] and not _whatsapp_music_stop_ref[0].is_set():
+                    _content_lower = msg.content.lower()
+                    _READBACK_MARKERS = ("is that correct", "क्या यह सही है")
+                    if any(m in _content_lower for m in _READBACK_MARKERS):
+                        _whatsapp_music_stop_ref[0].set()
+                        logger.info("[transcript] WhatsApp NATO readback detected — stopping persistent music permanently")
+
                 if not _greeting_spoken:
                     _greeting_spoken = True
                     # Gate already opened by BotSpeakingObserver on BotStartedSpeakingFrame.

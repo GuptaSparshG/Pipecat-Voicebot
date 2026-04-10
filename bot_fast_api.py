@@ -489,7 +489,7 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
     return transfer_to_agent
 
 
-def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None, turn_tracker=None, bot_speaking: asyncio.Event = None):
+def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None, turn_tracker=None, bot_speaking: asyncio.Event = None, audio_gate=None, llm=None):
     async def disconnect_call(params: FunctionCallParams):
         start_time = datetime.utcnow()
         # Stop persistent WhatsApp hold music if running
@@ -527,11 +527,27 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
         call_data["Status"] = "Closed"
 
-        # Goodbye message is spoken before disconnect_call is triggered (either by the LLM
-        # speaking it, or by the nudge handler injecting it via inject_text_input first).
-        # We do NOT wait for bot_speaking here — the LLM must NOT speak anything when called
-        # from [TIMEOUT_DISCONNECT] since goodbye was already spoken from Python.
-        # Send disconnect immediately.
+        # Block user audio immediately — same two-layer approach as transfer_to_agent.
+        # This prevents barge-in from interrupting MSG_GOODBYE TTS.
+        if audio_gate:
+            audio_gate.close()
+            logger.info("[disconnect_call] Audio gate closed — user input blocked during goodbye")
+        if llm and hasattr(llm, 'set_audio_input_paused'):
+            llm.set_audio_input_paused(True)
+            logger.info("[disconnect_call] Azure audio paused — user audio blocked at WebSocket level")
+
+        # Wait for MSG_GOODBYE TTS to finish before sending disconnect.
+        # LLM speaks MSG_GOODBYE then calls this tool — Genesys must not cut audio mid-sentence.
+        if bot_speaking and bot_speaking.is_set():
+            bot_stopped_speaking.clear()
+            logger.info("[disconnect_call] MSG_GOODBYE TTS playing — waiting for it to finish...")
+            try:
+                await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
+                logger.info("[disconnect_call] MSG_GOODBYE finished — proceeding to disconnect")
+            except asyncio.TimeoutError:
+                logger.warning("[disconnect_call] TTS wait timeout after 10s — sending disconnect anyway")
+        else:
+            logger.info("[disconnect_call] Bot not speaking — sending disconnect immediately")
 
         disconnect_msg = serializer.create_disconnect_message(
             reason="completed",
@@ -1260,7 +1276,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking, audio_gate=audio_gate)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
-        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking)
+        disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking, audio_gate=audio_gate, llm=llm)
         llm.register_function("disconnect_call", wrap_tool(disconnect_handler, "disconnect_call", turn_tracker))
         # play_audio removed — hold music is now fully infrastructure-driven
 

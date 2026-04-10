@@ -518,23 +518,11 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
         call_data["LOB_Queue__c"] = INTENT_SKILL_MAP[intents[0]]["QueueName"]
         call_data["Status"] = "Closed"
 
-        # HARD RULE: goodbye message MUST be fully spoken before disconnect is sent.
-        # No music. No result_callback (would trigger a second LLM message via response.create()).
-        bot_stopped_speaking.clear()
-        # Step 1 — wait for the goodbye TTS to START (proves it is actually being spoken,
-        # not a stale event from a previous turn firing the wait() instantly).
-        if bot_speaking:
-            try:
-                await asyncio.wait_for(bot_speaking.wait(), timeout=5.0)
-                logger.info("[disconnect_call] Goodbye message started speaking — waiting for finish")
-            except asyncio.TimeoutError:
-                logger.warning("[disconnect_call] Goodbye message never started within 5s — proceeding anyway")
-        # Step 2 — wait for TTS to FINISH before sending the Genesys disconnect.
-        try:
-            await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
-            logger.info("[disconnect_call] Bot finished speaking — sending disconnect")
-        except asyncio.TimeoutError:
-            logger.warning("[disconnect_call] Timeout waiting for bot to stop speaking — sending disconnect anyway")
+        # Goodbye message is spoken before disconnect_call is triggered (either by the LLM
+        # speaking it, or by the nudge handler injecting it via inject_text_input first).
+        # We do NOT wait for bot_speaking here — the LLM must NOT speak anything when called
+        # from [TIMEOUT_DISCONNECT] since goodbye was already spoken from Python.
+        # Send disconnect immediately.
 
         disconnect_msg = serializer.create_disconnect_message(
             reason="completed",
@@ -1280,7 +1268,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _bot_busy_ref = [False]
     _bot_busy_since_ref = [time.monotonic()]
     NUDGE_INTERVAL = 15
-    MAX_NUDGES = 3
+    MAX_NUDGES = 2
     HARD_TIMEOUT = 180
 ##############################################################################
 
@@ -1538,7 +1526,23 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             "- Respond to the user's query or intent based on the current call state.\n\n"
             "If you generate any greeting text that is not verbatim from your call-start module, it is considered an error."
         )
-        final_prompt = enriched_prompt + extra + pre_fetched_context + greeting_rules
+        silence_check_rule = (
+            "\n\n## SILENCE CHECK — MANDATORY\n"
+            "If you receive the exact message [SILENCE_CHECK] as a user turn, this is an automated silence probe — not a real customer message.\n"
+            "Respond with exactly one sentence in the active language:\n"
+            "- English: \"Are you still there?\"\n"
+            "- Hindi: \"क्या आप अभी भी हैं?\"\n"
+            "Do NOT greet. Do NOT repeat your previous response. Do NOT add any other words.\n"
+            "This rule overrides all other instructions when the user message is exactly [SILENCE_CHECK]."
+        )
+        timeout_disconnect_rule = (
+            "\n\n## TIMEOUT DISCONNECT — MANDATORY\n"
+            "If you receive the exact message [TIMEOUT_DISCONNECT] as a user turn, the goodbye message has already been spoken.\n"
+            "You MUST immediately call disconnect_call with reason=\"No response after repeated attempts\".\n"
+            "Do NOT speak anything. Do NOT greet. Do NOT say goodbye again.\n"
+            "This rule overrides all other instructions when the user message is exactly [TIMEOUT_DISCONNECT]."
+        )
+        final_prompt = enriched_prompt + extra + pre_fetched_context + greeting_rules + silence_check_rule + timeout_disconnect_rule
         logger.info("*********** START final_prompt ***********")
         #logger.info(f"final_prompt: {final_prompt}")
         logger.info("*********** END final_prompt ***********")
@@ -1701,16 +1705,76 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             )
             await task.cancel()
 
+        async def _speak_goodbye_and_disconnect(reason: str, info: str):
+            """Speak MSG_TIMEOUT_GOODBYE in the caller's language, wait for it to finish, then disconnect."""
+            lang_key = "hi" if str(input_vars.get("SF_language", "")).strip().lower() == "hindi" else "en"
+            timeout_msg = (_messages_catalog.get("MSG_TIMEOUT_GOODBYE") or {}).get(lang_key, "")
+            if timeout_msg:
+                _bot_stopped_speaking.clear()
+                goodbye_frame = [{"role": "user", "content": f'[system: say exactly this and nothing else: "{timeout_msg}"]'}]
+                await task.queue_frames([
+                    LLMMessagesAppendFrame(messages=goodbye_frame),
+                    LLMRunFrame(),
+                ])
+                try:
+                    await asyncio.wait_for(_bot_stopped_speaking.wait(), timeout=8.0)
+                    logger.info(f"[{reason}] Goodbye spoken")
+                except asyncio.TimeoutError:
+                    logger.warning(f"[{reason}] Timed out waiting for goodbye — proceeding with disconnect")
+
+            disconnect_msg = genesys_serializer.create_disconnect_message(
+                reason="completed",
+                action="disconnect",
+                output_variables={"Agent_Transfer": "false"},
+                info=info,
+            )
+            try:
+                await websocket_client.send_text(json.dumps(disconnect_msg))
+                logger.info(f"[Genesys] {reason} disconnect sent: {json.dumps(disconnect_msg)}")
+            except Exception as e:
+                logger.error(f"[Genesys] {reason} disconnect failed: {e}")
+            turn_tracker.record_tool_call(
+                reason,
+                {},
+                {"status": "disconnected", "reason": info},
+                start_time=datetime.utcnow(),
+            )
+            await task.cancel()
+
         # Hard timeout — 3 min total silence
         if elapsed >= HARD_TIMEOUT:
             logger.info(f"[Genesys] Hard timeout ({HARD_TIMEOUT}s) — speaking goodbye then transferring to human agent")
             await _speak_timeout_goodbye_and_transfer("hard_timeout_transfer", "No user response for 3 minutes")
             return
 
-        # Max nudges reached
+        # Max nudges reached — speak goodbye from Python (reliable), then inject [TIMEOUT_DISCONNECT]
+        # so the LLM calls disconnect_call. The LLM is NOT asked to speak the goodbye — it skips
+        # TTS and goes straight to the tool call, so we handle TTS ourselves first.
         if _nudge_count_ref[0] >= MAX_NUDGES:
-            logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — speaking goodbye then transferring to human agent")
-            await _speak_timeout_goodbye_and_transfer("max_nudge_transfer", f"No response after {MAX_NUDGES} attempts")
+            logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — speaking goodbye then triggering disconnect_call")
+            _bot_busy_ref[0] = True
+            _bot_busy_since_ref[0] = time.monotonic()
+            # Step 1 — speak goodbye via exact system instruction, wait for TTS to finish
+            lang_key = "hi" if str(input_vars.get("SF_language", "")).strip().lower() == "hindi" else "en"
+            timeout_msg = (_messages_catalog.get("MSG_SILENCE_DISCONNECT") or {}).get(lang_key, "")
+            if timeout_msg and hasattr(llm, 'inject_text_input'):
+                _bot_stopped_speaking.clear()
+                try:
+                    await llm.inject_text_input(f'[system: say exactly this and nothing else: "{timeout_msg}"]')
+                    logger.info("[Genesys] Goodbye message injected — waiting for TTS to finish")
+                    await asyncio.wait_for(_bot_stopped_speaking.wait(), timeout=8.0)
+                    logger.info("[Genesys] Goodbye TTS finished")
+                except asyncio.TimeoutError:
+                    logger.warning("[Genesys] Timed out waiting for goodbye TTS — proceeding to disconnect")
+                except Exception as e:
+                    logger.warning(f"[Genesys] Goodbye inject failed: {e}")
+            # Step 2 — inject [TIMEOUT_DISCONNECT] so LLM calls disconnect_call (no TTS needed)
+            if hasattr(llm, 'inject_text_input'):
+                try:
+                    await llm.inject_text_input("[TIMEOUT_DISCONNECT]")
+                    logger.info("[Genesys] [TIMEOUT_DISCONNECT] injected — LLM will call disconnect_call")
+                except Exception as e:
+                    logger.warning(f"[Genesys] [TIMEOUT_DISCONNECT] inject failed: {e}")
             return
 
         # Nudge — ask if user is still there
@@ -1718,14 +1782,14 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         _bot_busy_ref[0] = True
         _bot_busy_since_ref[0] = time.monotonic()
         logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} — elapsed={elapsed:.1f}s")
-        _NUDGE_CUE = "[silence — user has not responded, ask briefly if they are still on the line]"
+        # [SILENCE_CHECK] is the exact keyword matched by the SILENCE CHECK rule in the system prompt.
+        # inject_text_input creates the conversation item AND fires response.create() internally.
+        # Do NOT call trigger_response() after — that would fire a second response.create().
+        _NUDGE_CUE = "[SILENCE_CHECK]"
         if hasattr(llm, 'inject_text_input'):
             try:
-                # Inject the silence cue as a conversation item so the LLM has context
-                # to trigger MSG_SILENCE_CHECK — bare trigger_response() has no cue and
-                # causes the agent to repeat its last message instead.
                 await llm.inject_text_input(_NUDGE_CUE)
-                logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} sent via inject_text_input")
+                logger.info(f"[Genesys] Nudge #{_nudge_count_ref[0]} sent via inject_text_input([SILENCE_CHECK])")
             except Exception as e:
                 logger.warning(f"[Genesys] Nudge #{_nudge_count_ref[0]} inject_text_input failed: {e} — falling back to trigger_response")
                 try:

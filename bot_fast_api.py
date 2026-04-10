@@ -366,7 +366,7 @@ async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_eve
 
 ############# MAKE Transfer while sending Intent ################
 
-def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None, turn_tracker=None, bot_speaking: asyncio.Event = None):
+def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None, turn_tracker=None, bot_speaking: asyncio.Event = None, audio_gate=None):
     async def transfer_to_agent(params: FunctionCallParams):
         start_time = datetime.utcnow()
         # Stop persistent WhatsApp hold music if running
@@ -416,6 +416,15 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         call_data["Sub_Category"] = sub_category
         call_data["Reasons"] = reasons
         call_data["LOB_Queue__c"] = queue_name
+        # Close audio gate + pause Azure audio input — two-layer block during farewell + transfer.
+        # Gate drops InputAudioRawFrame at pipeline level; set_audio_input_paused stops frames
+        # reaching Azure's VAD over the WebSocket. Together they prevent interruption and
+        # stale user speech from triggering a new LLM turn after the tool fires.
+        if audio_gate:
+            audio_gate.close()
+        if hasattr(llm, 'set_audio_input_paused'):
+            llm.set_audio_input_paused(True)
+        logger.info("[transfer_to_agent] Audio gate closed + Azure audio paused — user input fully blocked during transfer")
         # HARD RULE: farewell message MUST be fully spoken before transfer is sent.
         # bot_stopped_speaking fires when BotStoppedSpeakingFrame passes through the pipeline.
         # No music. No result_callback (would trigger a second LLM message via response.create()).
@@ -1248,7 +1257,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         # Register human transfer handler (file-based — sends Genesys disconnect event)
         update_call_data_handler = make_update_call_data_handler(call_data, turn_tracker=turn_tracker)
         llm.register_function("update_call_data", wrap_tool(update_call_data_handler, "update_call_data", turn_tracker))
-        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking)
+        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking, audio_gate=audio_gate)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
         disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking)
@@ -1667,6 +1676,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
         async def _speak_timeout_goodbye_and_transfer(reason: str, info: str):
             """Speak MSG_TIMEOUT_GOODBYE in the caller's language, wait for it to finish, then transfer."""
+            # Two-layer block: gate drops pipeline frames, Azure pause stops WebSocket audio
+            audio_gate.close()
+            if hasattr(llm, 'set_audio_input_paused'):
+                llm.set_audio_input_paused(True)
+            logger.info(f"[{reason}] Audio gate closed + Azure audio paused — user input fully blocked during farewell")
             lang_key = "hi" if str(input_vars.get("SF_language", "")).strip().lower() == "hindi" else "en"
             timeout_msg = (_messages_catalog.get("MSG_TIMEOUT_GOODBYE") or {}).get(lang_key, "")
             if timeout_msg:
@@ -1754,6 +1768,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — speaking goodbye then triggering disconnect_call")
             _bot_busy_ref[0] = True
             _bot_busy_since_ref[0] = time.monotonic()
+            # Two-layer block: gate drops pipeline frames, Azure pause stops WebSocket audio
+            audio_gate.close()
+            if hasattr(llm, 'set_audio_input_paused'):
+                llm.set_audio_input_paused(True)
+            logger.info("[Genesys] Audio gate closed + Azure audio paused — user input fully blocked during nudge goodbye")
             # Step 1 — speak goodbye via exact system instruction, wait for TTS to finish
             lang_key = "hi" if str(input_vars.get("SF_language", "")).strip().lower() == "hindi" else "en"
             timeout_msg = (_messages_catalog.get("MSG_SILENCE_DISCONNECT") or {}).get(lang_key, "")

@@ -453,7 +453,21 @@ class AzureVoiceLiveLLMService(LLMService):
         # Phrases that indicate MSG_GOODBYE has been spoken — used to detect post-goodbye narration
         self._GOODBYE_MARKERS = ("Have a pleasant journey", "pleasant journey", "pleasure assisting", "Thank you for contacting IndiGo")
         # Patterns that indicate the LLM is narrating a tool call as text rather than calling it
-        self._NARRATION_PATTERNS = ("[Calling ", "[calling ", "functions.", "[Tool:", "[tool:")
+        self._NARRATION_PATTERNS = (
+            "[Calling ", "[calling ",
+            "functions.", "functions\n", "(functions",  # Azure raw leakage variants
+            "[Tool:", "[tool:",
+            "Calling transfer_to_agent",               # bare narration without brackets
+            "Calling disconnect_call",
+            "Calling a human",                         # "Calling a human agent now..."
+            "Now calling", "Connecting you now",
+            "send_whatsapp_message(",                  # bare tool call syntax
+            "transfer_to_agent(",
+            "disconnect_call(",
+            "retrieve_booking_by_pnr(",
+            "{calling ",                               # JSON-style narration
+            "(Transferring the call",                  # parenthetical narration
+        )
 
         # Output sample rate — derived from output_audio_format
         self._output_sample_rate = OUTPUT_FORMAT_SAMPLE_RATES.get(

@@ -485,6 +485,8 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
                     )
                 except Exception:
                     pass
+            if task_ref and task_ref[0]:
+                await task_ref[0].cancel()            
 
     return transfer_to_agent
 
@@ -574,6 +576,8 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
                     )
                 except Exception:
                     pass
+            if task_ref and task_ref[0]:
+                await task_ref[0].cancel()        
 
     return disconnect_call
 

@@ -63,12 +63,14 @@ A–Alpha, B–Bravo, C–Charlie, D–Delta, E–Echo, F–Foxtrot, G–Golf, H
 Run this silently on every input. Never announce these steps to the caller.
 
 **Strip fillers first:**
-Remove all spaces. If the input contains connector words ("is", "hai", "it's", "PNR is", "code is", "number is", "मेरा PNR है"), discard everything up to and including the last connector word and take only what follows.
+Remove ALL spaces and convert all letters to UPPERCASE. If the input contains connector words ("is", "hai", "it's", "PNR is", "code is", "number is", "मेरा PNR है"), discard everything up to and including the last connector word and take only what follows. Apply space removal and uppercasing after discarding the connector.
 
 Examples:
 - "L T S 6 3 G" → "LTS63G"
+- "AB12 Pq" → "AB12PQ"
 - "my PNR is LTS63G" → "LTS63G"
 - "PNR hai LTS63G" → "LTS63G"
+- "d l d v 9 a" → "DLDV9A"
 
 **Reconstruct each character in order:**
 - NATO word (Alpha, Bravo, Victor …) → map to its letter. NATO always wins over an ambiguous isolated letter.

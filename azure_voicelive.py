@@ -450,10 +450,25 @@ class AzureVoiceLiveLLMService(LLMService):
         self._bot_text_buffer = ""
         self._suppress_tts = False          # True once function call syntax detected in transcript stream
         self._transcript_buffer = ""        # Rolling buffer for function call pattern detection
+        self._narration_detected = False    # True when narration pattern fired but no real function_call received yet
         # Phrases that indicate MSG_GOODBYE has been spoken — used to detect post-goodbye narration
         self._GOODBYE_MARKERS = ("Have a pleasant journey", "pleasant journey", "pleasure assisting", "Thank you for contacting IndiGo")
         # Patterns that indicate the LLM is narrating a tool call as text rather than calling it
-        self._NARRATION_PATTERNS = ("[Calling ", "[calling ", "functions.", "[Tool:", "[tool:")
+        self._NARRATION_PATTERNS = (
+            "[Calling ", "[calling ",
+            "functions.", "functions\n", "(functions",  # Azure raw leakage variants
+            "[Tool:", "[tool:",
+            "Calling transfer_to_agent",               # bare narration without brackets
+            "Calling disconnect_call",
+            "Calling a human",                         # "Calling a human agent now..."
+            "Now calling", "Connecting you now",
+            "send_whatsapp_message(",                  # bare tool call syntax
+            "transfer_to_agent(",
+            "disconnect_call(",
+            "retrieve_booking_by_pnr(",
+            "{calling ",                               # JSON-style narration
+            "(Transferring the call",                  # parenthetical narration
+        )
 
         # Output sample rate — derived from output_audio_format
         self._output_sample_rate = OUTPUT_FORMAT_SAMPLE_RATES.get(
@@ -1351,11 +1366,13 @@ class AzureVoiceLiveLLMService(LLMService):
                         goodbye_spoken = any(m in self._transcript_buffer for m in self._GOODBYE_MARKERS)
                         if goodbye_spoken:
                             self._suppress_tts = True
+                            self._narration_detected = True
                             logger.warning("[VoiceLive] Tool call narration detected after goodbye — suppressing TTS for remainder of turn")
                         else:
                             # Narration before goodbye — suppress everything: the LLM skipped the
                             # goodbye and went straight to narrating the tool call.
                             self._suppress_tts = True
+                            self._narration_detected = True
                             logger.warning("[VoiceLive] Tool call narration detected without goodbye — suppressing TTS for remainder of turn")
 
                 llm_frame = LLMTextFrame(text=text)
@@ -1376,8 +1393,24 @@ class AzureVoiceLiveLLMService(LLMService):
         elif etype == ServerEventType.RESPONSE_DONE:
             self._bot_text_buffer = ""
             self._suppress_tts = False
-            self._transcript_buffer = ""
             self._safety_tool_in_flight = False  # clear barge-in suppression
+
+            # If narration was detected but no real function_call arrived, the tool was never
+            # invoked. Inject a correction to force the LLM to make the actual tool call.
+            if self._narration_detected:
+                self._narration_detected = False
+                self._transcript_buffer = ""
+                logger.warning("[VoiceLive] Narration detected but no function_call received — injecting correction to force tool invocation")
+                try:
+                    await self.inject_text_input(
+                        "[system: You described a tool call in text but did not invoke it as a function. "
+                        "Invoke the tool now with the same intent and parameters you described. "
+                        "Do not describe it again — call it as a structured function call.]"
+                    )
+                except Exception as e:
+                    logger.error(f"[VoiceLive] Failed to inject narration-missed correction: {e}")
+            else:
+                self._transcript_buffer = ""
 
             if self._bot_is_responding:
                 await self._set_bot_is_responding(False)
@@ -1415,6 +1448,8 @@ class AzureVoiceLiveLLMService(LLMService):
         elif etype_str == "response.output_item.added":
             if hasattr(event, "item") and event.item.type == ItemType.FUNCTION_CALL:
                 fname = getattr(event.item, "name", "")
+                # A real structured function_call was received — clear the narration-missed flag
+                self._narration_detected = False
                 if fname not in ("disconnect_call", "transfer_to_agent"):
                     self._suppress_tts = True
                     logger.info(f"[VoiceLive] Function call item added ({fname}) — pre-emptively suppressing TTS")

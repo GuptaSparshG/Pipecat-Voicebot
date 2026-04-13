@@ -24,7 +24,9 @@ Once extracted, speak the captured name back:
 - English: "I have received your last name as [captured name]."
 - Hindi: "मैंने आपका उपनाम [captured name] प्राप्त किया है।"
 
-Then proceed immediately to Step 3.
+Then stop. Do not generate any further text in this turn. Proceed to Step 3 only after the name acknowledgement has been spoken — the tool call and its outcome are a separate action.
+
+⛔ Never combine the name acknowledgement with a retry request or transfer message in the same response. If phonetic_name_match has not yet returned, do not pre-generate a failure or retry message. Wait for the tool result before speaking again.
 
 ## Step 3 — Verify the Last Name (Two Attempts)
 

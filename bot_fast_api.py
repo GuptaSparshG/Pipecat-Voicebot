@@ -18,7 +18,7 @@ from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.runner import PipelineRunner
 from pipecat.pipeline.task import PipelineParams, PipelineTask
 from pipecat.audio.interruptions.min_words_interruption_strategy import MinWordsInterruptionStrategy
-from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, UserStartedSpeakingFrame, BotStartedSpeakingFrame, BotStoppedSpeakingFrame
+from pipecat.frames.frames import LLMRunFrame, LLMMessagesAppendFrame, OutputAudioRawFrame, UserSpeakingFrame, UserStartedSpeakingFrame, UserStoppedSpeakingFrame, BotStartedSpeakingFrame, BotStoppedSpeakingFrame
 from pipecat.audio.mixers.soundfile_mixer import SoundfileMixer
 from pipecat.processors.audio.audio_buffer_processor import AudioBufferProcessor
 from pipecat.processors.transcript_processor import TranscriptProcessor
@@ -134,12 +134,13 @@ class BotSpeakingObserver(BaseObserver):
       - bot_busy_since_ref: [float] — stamped with time.monotonic() when bot_busy set True
       - last_user_speech_ref: [float] — stamped on UserStartedSpeakingFrame (VAD, no transcript lag)
       - nudge_count_ref:    [int]   — reset to 0 on UserStartedSpeakingFrame
+      - user_speaking_ref:  [bool]  — True while VAD detects user speech, prevents nudge mid-speech
     """
 
     def __init__(self, bot_stopped_event: asyncio.Event, audio_gate=None, bot_speaking_event: asyncio.Event = None,
                  whatsapp_music_stop_ref: list = None, bot_busy_ref: list = None,
                  bot_busy_since_ref: list = None, last_user_speech_ref: list = None,
-                 nudge_count_ref: list = None):
+                 nudge_count_ref: list = None, user_speaking_ref: list = None):
         super().__init__()
         self._stopped = bot_stopped_event
         self._speaking = bot_speaking_event
@@ -150,6 +151,7 @@ class BotSpeakingObserver(BaseObserver):
         self._bot_busy_since_ref = bot_busy_since_ref
         self._last_user_speech_ref = last_user_speech_ref
         self._nudge_count_ref = nudge_count_ref
+        self._user_speaking_ref = user_speaking_ref
 
     async def on_push_frame(self, src, dst, frame, direction, timestamp):
         if isinstance(frame, BotStartedSpeakingFrame):
@@ -182,6 +184,8 @@ class BotSpeakingObserver(BaseObserver):
             # VAD fired — user started speaking right now, no transcript lag
             # Reset nudge state immediately so on_idle_timeout doesn't fire mid-speech
             now = time.monotonic()
+            if self._user_speaking_ref is not None:
+                self._user_speaking_ref[0] = True
             if self._last_user_speech_ref is not None:
                 self._last_user_speech_ref[0] = now
             if self._nudge_count_ref is not None:
@@ -190,7 +194,11 @@ class BotSpeakingObserver(BaseObserver):
                 self._bot_busy_ref[0] = True
             if self._bot_busy_since_ref is not None:
                 self._bot_busy_since_ref[0] = now
-            logger.debug("[BotSpeakingObserver] UserStartedSpeakingFrame — nudge state reset")
+            logger.debug("[BotSpeakingObserver] UserStartedSpeakingFrame — nudge state reset, user speaking flagged")
+        elif isinstance(frame, UserStoppedSpeakingFrame):
+            if self._user_speaking_ref is not None:
+                self._user_speaking_ref[0] = False
+            logger.debug("[BotSpeakingObserver] UserStoppedSpeakingFrame — user speaking flag cleared")
 
     async def _open_gate_after_delay(self, seconds: int):
         await asyncio.sleep(seconds)
@@ -539,17 +547,19 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             logger.info("[disconnect_call] Azure audio paused — user audio blocked at WebSocket level")
 
         # Wait for MSG_GOODBYE TTS to finish before sending disconnect.
-        # LLM speaks MSG_GOODBYE then calls this tool — Genesys must not cut audio mid-sentence.
-        if bot_speaking and bot_speaking.is_set():
-            bot_stopped_speaking.clear()
-            logger.info("[disconnect_call] MSG_GOODBYE TTS playing — waiting for it to finish...")
+        # LLM speaks MSG_GOODBYE then calls this tool — there is a ~100-200ms lag between
+        # the tool being called and BotStartedSpeakingFrame firing. So we wait up to 2s for
+        # TTS to start, then up to 10s for it to finish. This guarantees the full goodbye
+        # is heard before Genesys receives the disconnect message.
+        if bot_speaking:
             try:
+                await asyncio.wait_for(bot_speaking.wait(), timeout=2.0)
+                logger.info("[disconnect_call] MSG_GOODBYE TTS started — waiting for it to finish")
+                bot_stopped_speaking.clear()
                 await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
                 logger.info("[disconnect_call] MSG_GOODBYE finished — proceeding to disconnect")
             except asyncio.TimeoutError:
-                logger.warning("[disconnect_call] TTS wait timeout after 10s — sending disconnect anyway")
-        else:
-            logger.info("[disconnect_call] Bot not speaking — sending disconnect immediately")
+                logger.warning("[disconnect_call] TTS wait timeout — sending disconnect anyway")
 
         disconnect_msg = serializer.create_disconnect_message(
             reason="completed",
@@ -1293,6 +1303,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     # Single-element lists so BotSpeakingObserver can mutate them across the closure boundary
     _nudge_count_ref = [0]
     _last_user_speech_ref = [time.monotonic()]
+    _user_speaking_ref = [False]
     _greeting_spoken = False
     _bot_busy_ref = [False]
     _bot_busy_since_ref = [time.monotonic()]
@@ -1310,6 +1321,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         bot_busy_since_ref=_bot_busy_since_ref,
         last_user_speech_ref=_last_user_speech_ref,
         nudge_count_ref=_nudge_count_ref,
+        user_speaking_ref=_user_speaking_ref,
     )
 
     task = PipelineTask(
@@ -1676,6 +1688,11 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         if _bot_busy_ref[0]:
             return
 
+        # Never nudge while user is actively speaking — VAD sets this flag on UserStartedSpeakingFrame
+        if _user_speaking_ref[0]:
+            logger.debug("[nudge] Skipping — user is currently speaking")
+            return
+
         elapsed = time.monotonic() - _last_user_speech_ref[0]
         input_vars = call_data.get("_input_vars", {})
 
@@ -1781,39 +1798,50 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             await _speak_timeout_goodbye_and_transfer("hard_timeout_transfer", "No user response for 3 minutes")
             return
 
-        # Max nudges reached — speak goodbye from Python (reliable), then inject [TIMEOUT_DISCONNECT]
-        # so the LLM calls disconnect_call. The LLM is NOT asked to speak the goodbye — it skips
-        # TTS and goes straight to the tool call, so we handle TTS ourselves first.
+        # Max nudges reached — Python handles everything: speak goodbye, wait for TTS, send
+        # disconnect directly. LLM is NOT involved — removes risk of double disconnect_call.
         if _nudge_count_ref[0] >= MAX_NUDGES:
-            logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — speaking goodbye then triggering disconnect_call")
+            logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — speaking goodbye and disconnecting")
             _bot_busy_ref[0] = True
             _bot_busy_since_ref[0] = time.monotonic()
-            # Two-layer block: gate drops pipeline frames, Azure pause stops WebSocket audio
+            # Two-layer audio block — prevent any barge-in during goodbye
             audio_gate.close()
             if hasattr(llm, 'set_audio_input_paused'):
                 llm.set_audio_input_paused(True)
-            logger.info("[Genesys] Audio gate closed + Azure audio paused — user input fully blocked during nudge goodbye")
-            # Step 1 — speak goodbye via exact system instruction, wait for TTS to finish
+            logger.info("[Genesys] Audio gate closed + Azure audio paused")
+            # Speak goodbye and wait for TTS to finish
             lang_key = "hi" if str(input_vars.get("SF_language", "")).strip().lower() == "hindi" else "en"
             timeout_msg = (_messages_catalog.get("MSG_SILENCE_DISCONNECT") or {}).get(lang_key, "")
             if timeout_msg and hasattr(llm, 'inject_text_input'):
                 _bot_stopped_speaking.clear()
                 try:
-                    await llm.inject_text_input(f'[system: say exactly this and nothing else: "{timeout_msg}"]')
-                    logger.info("[Genesys] Goodbye message injected — waiting for TTS to finish")
-                    await asyncio.wait_for(_bot_stopped_speaking.wait(), timeout=8.0)
+                    await llm.inject_text_input(f'[speech-only: "{timeout_msg}"]')
+                    logger.info("[Genesys] Goodbye injected — waiting for TTS to finish")
+                    await asyncio.wait_for(_bot_stopped_speaking.wait(), timeout=10.0)
                     logger.info("[Genesys] Goodbye TTS finished")
                 except asyncio.TimeoutError:
-                    logger.warning("[Genesys] Timed out waiting for goodbye TTS — proceeding to disconnect")
+                    logger.warning("[Genesys] TTS timeout — proceeding to disconnect")
                 except Exception as e:
                     logger.warning(f"[Genesys] Goodbye inject failed: {e}")
-            # Step 2 — inject [TIMEOUT_DISCONNECT] so LLM calls disconnect_call (no TTS needed)
-            if hasattr(llm, 'inject_text_input'):
-                try:
-                    await llm.inject_text_input("[TIMEOUT_DISCONNECT]")
-                    logger.info("[Genesys] [TIMEOUT_DISCONNECT] injected — LLM will call disconnect_call")
-                except Exception as e:
-                    logger.warning(f"[Genesys] [TIMEOUT_DISCONNECT] inject failed: {e}")
+            # Send disconnect directly from Python — no LLM tool call
+            disconnect_msg = genesys_serializer.create_disconnect_message(
+                reason="completed",
+                action="disconnect",
+                output_variables={"Agent_Transfer": "false"},
+                info="No response after repeated nudge attempts",
+            )
+            try:
+                await websocket_client.send_text(json.dumps(disconnect_msg))
+                logger.info("[Genesys] Nudge disconnect sent")
+            except Exception as e:
+                logger.error(f"[Genesys] Nudge disconnect failed: {e}")
+            turn_tracker.record_tool_call(
+                "nudge_disconnect", {},
+                {"status": "disconnected", "reason": "No response after repeated nudge attempts"},
+                start_time=datetime.utcnow(),
+            )
+            genesys_serializer._is_open = False
+            await task.cancel()
             return
 
         # Nudge — ask if user is still there

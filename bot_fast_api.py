@@ -366,7 +366,7 @@ async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_eve
 
 ############# MAKE Transfer while sending Intent ################
 
-def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None, turn_tracker=None, bot_speaking: asyncio.Event = None, audio_gate=None):
+def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHookSerializer, call_data: dict, bot_stopped_speaking: asyncio.Event, task_ref: list = None, hold_music_path: str = "", whatsapp_music_stop_ref: list = None, turn_tracker=None, bot_speaking: asyncio.Event = None, audio_gate=None, llm=None):
     async def transfer_to_agent(params: FunctionCallParams):
         start_time = datetime.utcnow()
         # Stop persistent WhatsApp hold music if running
@@ -1277,7 +1277,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
         # Register human transfer handler (file-based — sends Genesys disconnect event)
         update_call_data_handler = make_update_call_data_handler(call_data, turn_tracker=turn_tracker)
         llm.register_function("update_call_data", wrap_tool(update_call_data_handler, "update_call_data", turn_tracker))
-        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking, audio_gate=audio_gate)
+        transfer_handler = make_transfer_to_agent_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking, audio_gate=audio_gate, llm=llm)
         llm.register_function("transfer_to_agent", wrap_tool(transfer_handler, "transfer_to_agent", turn_tracker))
         # Register disconnect handler (file-based — ends call cleanly via Genesys)
         disconnect_handler = make_disconnect_call_handler(websocket_client, genesys_serializer, call_data, _bot_stopped_speaking, task_ref, _hold_music_path, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, turn_tracker=turn_tracker, bot_speaking=_bot_speaking, audio_gate=audio_gate, llm=llm)

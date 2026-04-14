@@ -118,6 +118,14 @@ Evaluate in this exact order — stop at the first condition that matches:
 
 After successful authentication → deliver information per the intent using the Information Flows below.
 
+### Flight Number Offered During PNR Capture — Intent Switch Rule
+
+⛔ At any point during PNR capture — regardless of the active intent — if the customer offers a flight number instead of a PNR (e.g. "Can I give you my flight number?", "I have the flight number", "should I give you the flight number?"), treat this as a signal that their underlying need is flight status or terminal information.
+
+**Action:** Stop PNR capture immediately. Switch intent to FLS. Confirm the flight number with the customer: [EN: "Just to confirm — flight {NUMBER}, is that correct?" | HI: "बस कन्फर्म करने के लिए — फ़्लाइट {NUMBER}, क्या यह सही है?"] → If confirmed, follow NO-PNR PATH. No PNR required. No authentication required.
+
+⛔ Never respond with MSG_PNR_RETRY or MSG_PNR_ASK when the customer has just offered a flight number. Never ignore the flight number offer and continue asking for PNR.
+
 ## Routing Check
 
 Run immediately after `retrieve_booking_by_pnr` returns — in ALL sub-cases (A, B, C). Always run before asking for the last name, before sharing any details, before doing anything else.

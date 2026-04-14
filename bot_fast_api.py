@@ -441,9 +441,11 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         # HARD RULE: farewell message MUST be fully spoken before transfer is sent.
         # bot_stopped_speaking fires when BotStoppedSpeakingFrame passes through the pipeline.
         # No music. No result_callback (would trigger a second LLM message via response.create()).
-        # Check if TTS already finished before the handler started.
-        # Must snapshot BEFORE clearing — once cleared, the signal is gone.
-        tts_already_done = bot_stopped_speaking.is_set()
+        # Check if TTS already finished before the handler started — but ONLY if bot is not
+        # currently speaking. If bot_speaking is set, TTS is actively playing right now and
+        # bot_stopped_speaking is stale from the previous turn. Trusting it would cut the message off.
+        bot_is_currently_speaking = bot_speaking and bot_speaking.is_set()
+        tts_already_done = bot_stopped_speaking.is_set() and not bot_is_currently_speaking
         bot_stopped_speaking.clear()
 
         if tts_already_done:
@@ -560,8 +562,10 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             logger.info("[disconnect_call] Azure audio paused — user audio blocked at WebSocket level")
 
         # Wait for MSG_GOODBYE TTS to finish before sending disconnect.
-        # Check if TTS already finished before the handler started — snapshot BEFORE clearing.
-        tts_already_done = bot_stopped_speaking.is_set()
+        # Guard against stale bot_stopped_speaking from a prior turn — if bot is currently
+        # speaking, the event is stale and must not be used as an early exit.
+        bot_is_currently_speaking = bot_speaking and bot_speaking.is_set()
+        tts_already_done = bot_stopped_speaking.is_set() and not bot_is_currently_speaking
         bot_stopped_speaking.clear()
 
         if tts_already_done:

@@ -24,9 +24,7 @@ Once extracted, speak the captured name back:
 - English: "I have received your last name as [captured name]."
 - Hindi: "मैंने आपका उपनाम [captured name] प्राप्त किया है।"
 
-Then stop. Do not generate any further text in this turn. Proceed to Step 3 only after the name acknowledgement has been spoken — the tool call and its outcome are a separate action.
-
-⛔ Never combine the name acknowledgement with a retry request or transfer message in the same response. If phonetic_name_match has not yet returned, do not pre-generate a failure or retry message. Wait for the tool result before speaking again.
+Then immediately proceed to Step 3 in the same response — say {{MSG_HOLD_SHORT}} and invoke `phonetic_name_match`. Do not add any text between the name acknowledgement and the tool call. ⛔ Do not pre-generate a retry request or transfer message before `phonetic_name_match` has returned — wait for the tool result before speaking again.
 
 ⛔ If the customer responds with an affirmation after you have spoken the name acknowledgement — "yes", "correct", "haan", "theek hai", "okay", "that's right", "ji haan", or any equivalent — do NOT treat it as a new name input. It is a confirmation that they heard the readback correctly. Proceed with the already-captured name into Step 3. Never re-ask for the last name because of an affirmation response.
 

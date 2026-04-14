@@ -453,6 +453,20 @@ class AzureVoiceLiveLLMService(LLMService):
         self._narration_detected = False    # True when narration pattern fired but no real function_call received yet
         self._transfer_speech_detected = False   # True when a transfer message was spoken but transfer_to_agent hasn't fired yet
         self._transfer_function_received = False # True when transfer_to_agent function_call item arrived this turn
+        self._name_ack_detected = False          # True when "I have received your last name as" spoken but phonetic_name_match not yet received
+        self._phonetic_match_received = False    # True when phonetic_name_match function call arrived this turn
+        self._hold_short_detected = False        # True when MSG_HOLD_SHORT spoken — any tool call must follow in the same turn
+        self._any_tool_received = False          # True when any structured function_call arrived this turn
+        # Phrases spoken after capturing the last name — expect phonetic_name_match to follow in the same turn
+        self._NAME_ACK_MARKERS = (
+            "I have received your last name as",
+            "मैंने आपका उपनाम",
+        )
+        # MSG_HOLD_SHORT text — any tool call must follow in the same response turn
+        self._HOLD_SHORT_MARKERS = (
+            "Please stay on the line while I check that for you",
+            "कृपया लाइन पर बने रहें",
+        )
         # Phrases that indicate MSG_GOODBYE has been spoken — used to detect post-goodbye narration
         self._GOODBYE_MARKERS = ("Have a pleasant journey", "pleasant journey", "pleasure assisting", "Thank you for contacting IndiGo")
         # Substrings present in all MSG_TRANSFER_* and MSG_TRANSFER_MANIPULATION messages —
@@ -1375,6 +1389,18 @@ class AzureVoiceLiveLLMService(LLMService):
                         self._transfer_speech_detected = True
                         logger.debug("[VoiceLive] Transfer speech detected in transcript — will verify function call at RESPONSE_DONE")
 
+                # Detect when LLM speaks name acknowledgement — phonetic_name_match must follow in this same turn.
+                if not self._name_ack_detected:
+                    if any(m in self._transcript_buffer for m in self._NAME_ACK_MARKERS):
+                        self._name_ack_detected = True
+                        logger.debug("[VoiceLive] Name acknowledgement detected — will verify phonetic_name_match at RESPONSE_DONE")
+
+                # Detect MSG_HOLD_SHORT — any tool call must follow in this same turn.
+                if not self._hold_short_detected:
+                    if any(m in self._transcript_buffer for m in self._HOLD_SHORT_MARKERS):
+                        self._hold_short_detected = True
+                        logger.debug("[VoiceLive] MSG_HOLD_SHORT detected — will verify tool call at RESPONSE_DONE")
+
                 if not self._suppress_tts:
                     # Case 1 — raw Azure function call syntax leaked into speech
                     if "functions." in self._transcript_buffer:
@@ -1444,6 +1470,35 @@ class AzureVoiceLiveLLMService(LLMService):
                 except Exception as e:
                     logger.error(f"[VoiceLive] Failed to inject transfer-missed correction: {e}")
 
+            # Guard 3 — silent drop mode: LLM acknowledged the customer's last name but never invoked
+            # phonetic_name_match. The name ack is the unique marker — the tool must follow in the same turn.
+            elif self._name_ack_detected and not self._phonetic_match_received:
+                logger.warning("[VoiceLive] Name acknowledgement spoken but phonetic_name_match never invoked — injecting correction")
+                try:
+                    await self.inject_text_input(
+                        "[system: You acknowledged the customer's last name but did not invoke phonetic_name_match. "
+                        "Say MSG_HOLD_SHORT then invoke phonetic_name_match with the last name the customer provided "
+                        "and the passengers.lastNames array from the retrieve_booking_by_pnr response. "
+                        "Do not speak any additional content before the tool call.]"
+                    )
+                except Exception as e:
+                    logger.error(f"[VoiceLive] Failed to inject phonetic-name-match correction: {e}")
+
+            # Guard 4 — silent drop mode: LLM spoke MSG_HOLD_SHORT (signalling an upcoming tool call)
+            # but no structured function_call arrived in this turn. Catches retrieve_booking_by_pnr
+            # and any other tool that should follow a hold message.
+            elif self._hold_short_detected and not self._any_tool_received:
+                logger.warning("[VoiceLive] MSG_HOLD_SHORT spoken but no tool call received — injecting correction")
+                try:
+                    await self.inject_text_input(
+                        "[system: You spoke the hold message but did not invoke any tool. "
+                        "Invoke the appropriate tool now for the current step — "
+                        "retrieve_booking_by_pnr, phonetic_name_match, refund_status, baggage_allowance, or flight_status — "
+                        "based on where you are in the conversation flow. Do not speak anything before the tool call.]"
+                    )
+                except Exception as e:
+                    logger.error(f"[VoiceLive] Failed to inject hold-without-tool correction: {e}")
+
             # Always clear the transcript buffer at turn end
             self._transcript_buffer = ""
 
@@ -1451,6 +1506,10 @@ class AzureVoiceLiveLLMService(LLMService):
             self._narration_detected = False
             self._transfer_speech_detected = False
             self._transfer_function_received = False
+            self._name_ack_detected = False
+            self._phonetic_match_received = False
+            self._hold_short_detected = False
+            self._any_tool_received = False
 
             if self._bot_is_responding:
                 await self._set_bot_is_responding(False)
@@ -1490,10 +1549,15 @@ class AzureVoiceLiveLLMService(LLMService):
                 fname = getattr(event.item, "name", "")
                 # A real structured function_call was received — clear the narration-missed flag
                 self._narration_detected = False
+                self._any_tool_received = True
                 if fname == "transfer_to_agent":
                     # Transfer tool properly invoked — clear the speech-without-call guard
                     self._transfer_function_received = True
                     logger.debug("[VoiceLive] transfer_to_agent function call received — clearing transfer speech guard")
+                if fname == "phonetic_name_match":
+                    # Phonetic match tool properly invoked — clear the name-ack guard
+                    self._phonetic_match_received = True
+                    logger.debug("[VoiceLive] phonetic_name_match function call received — clearing name ack guard")
                 if fname not in ("disconnect_call", "transfer_to_agent"):
                     self._suppress_tts = True
                     logger.info(f"[VoiceLive] Function call item added ({fname}) — pre-emptively suppressing TTS")

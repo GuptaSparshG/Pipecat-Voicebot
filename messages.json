@@ -76,8 +76,8 @@
     "hi": "क्या आप अपना उपनाम बता सकते हैं?"
   },
   "MSG_AUTH_RETRY_LAST_NAME": {
-    "en": "I'm sorry, I didn't catch that. Could you please repeat your last name?",
-    "hi": "मुझे खेद है, क्या आप अपना उपनाम दोबारा बता सकते हैं?"
+    "en": "I'm sorry, the last name doesn't seem to match our records. Could you please confirm your last name again?",
+    "hi": "मुझे खेद है, उपनाम हमारे रिकॉर्ड से मेल नहीं कर रहा। क्या आप अपना उपनाम फिर से बता सकते हैं?"
   },
   "MSG_AUTH_TRANSFER_FAIL": {
     "en": "Transferring to an expert as I was unable to verify your identity.",

@@ -451,8 +451,22 @@ class AzureVoiceLiveLLMService(LLMService):
         self._suppress_tts = False          # True once function call syntax detected in transcript stream
         self._transcript_buffer = ""        # Rolling buffer for function call pattern detection
         self._narration_detected = False    # True when narration pattern fired but no real function_call received yet
+        self._transfer_speech_detected = False   # True when a transfer message was spoken but transfer_to_agent hasn't fired yet
+        self._transfer_function_received = False # True when transfer_to_agent function_call item arrived this turn
         # Phrases that indicate MSG_GOODBYE has been spoken — used to detect post-goodbye narration
         self._GOODBYE_MARKERS = ("Have a pleasant journey", "pleasant journey", "pleasure assisting", "Thank you for contacting IndiGo")
+        # Substrings present in all MSG_TRANSFER_* and MSG_TRANSFER_MANIPULATION messages —
+        # used to detect when the LLM spoke a transfer message but never invoked the tool
+        self._TRANSFER_SPEECH_MARKERS = (
+            "transfer you to an expert",
+            "Transferring the call to an expert",
+            "Transferring to an expert",
+            "transfer this call",
+            "transfer your call",
+            # Hindi equivalents
+            "विशेषज्ञ को ट्रांसफर",
+            "विशेषज्ञ से जोड़",
+        )
         # Patterns that indicate the LLM is narrating a tool call as text rather than calling it
         self._NARRATION_PATTERNS = (
             "[Calling ", "[calling ",
@@ -1353,6 +1367,14 @@ class AzureVoiceLiveLLMService(LLMService):
                 # Detect function call syntax leaking into the transcript stream.
                 # Once detected, suppress all subsequent TTS for this response turn.
                 self._transcript_buffer += text
+
+                # Detect when LLM speaks a transfer message — used at RESPONSE_DONE to
+                # check whether a matching transfer_to_agent function call actually arrived.
+                if not self._transfer_speech_detected:
+                    if any(m in self._transcript_buffer for m in self._TRANSFER_SPEECH_MARKERS):
+                        self._transfer_speech_detected = True
+                        logger.debug("[VoiceLive] Transfer speech detected in transcript — will verify function call at RESPONSE_DONE")
+
                 if not self._suppress_tts:
                     # Case 1 — raw Azure function call syntax leaked into speech
                     if "functions." in self._transcript_buffer:
@@ -1395,11 +1417,9 @@ class AzureVoiceLiveLLMService(LLMService):
             self._suppress_tts = False
             self._safety_tool_in_flight = False  # clear barge-in suppression
 
-            # If narration was detected but no real function_call arrived, the tool was never
-            # invoked. Inject a correction to force the LLM to make the actual tool call.
+            # Guard 1 — narration mode: LLM wrote tool call as text (e.g. "Calling transfer_to_agent with...")
+            # but no structured function_call event arrived.
             if self._narration_detected:
-                self._narration_detected = False
-                self._transcript_buffer = ""
                 logger.warning("[VoiceLive] Narration detected but no function_call received — injecting correction to force tool invocation")
                 try:
                     await self.inject_text_input(
@@ -1409,8 +1429,28 @@ class AzureVoiceLiveLLMService(LLMService):
                     )
                 except Exception as e:
                     logger.error(f"[VoiceLive] Failed to inject narration-missed correction: {e}")
-            else:
-                self._transcript_buffer = ""
+
+            # Guard 2 — silent drop mode: LLM spoke a transfer message naturally (MSG_TRANSFER_OOS,
+            # MSG_TRANSFER_MANIPULATION, etc.) but never generated a transfer_to_agent function call.
+            # This is the most common failure — the spoken message arrived but the tool was silently dropped.
+            elif self._transfer_speech_detected and not self._transfer_function_received:
+                logger.warning("[VoiceLive] Transfer message spoken but transfer_to_agent never invoked — injecting correction")
+                try:
+                    await self.inject_text_input(
+                        "[system: You spoke a transfer message to the customer but did not invoke transfer_to_agent. "
+                        "Invoke transfer_to_agent now with the correct reason, intent, and language for what you just said. "
+                        "Do not speak any additional message — just invoke the tool immediately.]"
+                    )
+                except Exception as e:
+                    logger.error(f"[VoiceLive] Failed to inject transfer-missed correction: {e}")
+
+            # Always clear the transcript buffer at turn end
+            self._transcript_buffer = ""
+
+            # Reset per-turn guards
+            self._narration_detected = False
+            self._transfer_speech_detected = False
+            self._transfer_function_received = False
 
             if self._bot_is_responding:
                 await self._set_bot_is_responding(False)
@@ -1450,6 +1490,10 @@ class AzureVoiceLiveLLMService(LLMService):
                 fname = getattr(event.item, "name", "")
                 # A real structured function_call was received — clear the narration-missed flag
                 self._narration_detected = False
+                if fname == "transfer_to_agent":
+                    # Transfer tool properly invoked — clear the speech-without-call guard
+                    self._transfer_function_received = True
+                    logger.debug("[VoiceLive] transfer_to_agent function call received — clearing transfer speech guard")
                 if fname not in ("disconnect_call", "transfer_to_agent"):
                     self._suppress_tts = True
                     logger.info(f"[VoiceLive] Function call item added ({fname}) — pre-emptively suppressing TTS")
@@ -1509,7 +1553,10 @@ class AzureVoiceLiveLLMService(LLMService):
         )
 
         try:
-            await handler(params)
+            await asyncio.wait_for(handler(params), timeout=10.0)
+        except asyncio.TimeoutError:
+            logger.error(f"[VoiceLive] Function {name} timed out after 10s — returning error to LLM")
+            await self._send_function_output(call_id, item_id, {"error": f"Tool {name} timed out. Treat as failed."})
         except Exception as e:
             logger.exception(f"Error executing function {name}")
             await self._send_function_output(call_id, item_id, {"error": str(e)})

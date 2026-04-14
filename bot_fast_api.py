@@ -198,7 +198,12 @@ class BotSpeakingObserver(BaseObserver):
         elif isinstance(frame, UserStoppedSpeakingFrame):
             if self._user_speaking_ref is not None:
                 self._user_speaking_ref[0] = False
-            logger.debug("[BotSpeakingObserver] UserStoppedSpeakingFrame — user speaking flag cleared")
+            # Reset silence clock from the moment the user stopped speaking —
+            # this prevents on_idle_timeout firing immediately if the bot takes
+            # time to process the utterance before BotStartedSpeakingFrame arrives.
+            if self._last_user_speech_ref is not None:
+                self._last_user_speech_ref[0] = time.monotonic()
+            logger.debug("[BotSpeakingObserver] UserStoppedSpeakingFrame — user speaking flag cleared, silence clock reset")
 
     async def _open_gate_after_delay(self, seconds: int):
         await asyncio.sleep(seconds)
@@ -436,21 +441,29 @@ def make_transfer_to_agent_handler(websocket_client, serializer: GenesysAudioHoo
         # HARD RULE: farewell message MUST be fully spoken before transfer is sent.
         # bot_stopped_speaking fires when BotStoppedSpeakingFrame passes through the pipeline.
         # No music. No result_callback (would trigger a second LLM message via response.create()).
+        # Check if TTS already finished before the handler started.
+        # Must snapshot BEFORE clearing — once cleared, the signal is gone.
+        tts_already_done = bot_stopped_speaking.is_set()
         bot_stopped_speaking.clear()
-        # Step 1 — wait for the transfer message TTS to START (proves it is actually being spoken,
-        # not a stale event from a previous turn firing the wait() instantly).
-        if bot_speaking:
+
+        if tts_already_done:
+            # Transfer message TTS completed before handler started — proceed immediately.
+            logger.info("[transfer_to_agent] TTS already complete before handler started — skipping wait")
+        else:
+            # TTS still in progress — two-stage wait: start → finish.
+            # Step 1 — wait for TTS to START (guards against stale bot_stopped_speaking from a prior turn).
+            if bot_speaking:
+                try:
+                    await asyncio.wait_for(bot_speaking.wait(), timeout=5.0)
+                    logger.info("[transfer_to_agent] Transfer message started speaking — waiting for finish")
+                except asyncio.TimeoutError:
+                    logger.warning("[transfer_to_agent] Transfer message never started within 5s — proceeding anyway")
+            # Step 2 — wait for TTS to FINISH before sending the Genesys transfer.
             try:
-                await asyncio.wait_for(bot_speaking.wait(), timeout=5.0)
-                logger.info("[transfer_to_agent] Transfer message started speaking — waiting for finish")
+                await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
+                logger.info("[transfer_to_agent] Bot finished speaking — sending transfer")
             except asyncio.TimeoutError:
-                logger.warning("[transfer_to_agent] Transfer message never started within 5s — proceeding anyway")
-        # Step 2 — wait for TTS to FINISH before sending the Genesys transfer.
-        try:
-            await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
-            logger.info("[transfer_to_agent] Bot finished speaking — sending transfer")
-        except asyncio.TimeoutError:
-            logger.warning("[transfer_to_agent] Timeout waiting for bot to stop speaking — sending transfer anyway")
+                logger.warning("[transfer_to_agent] Timeout waiting for bot to stop speaking — sending transfer anyway")
 
         # Set output variables — Genesys Architect flow reads these
         output_vars = {
@@ -547,15 +560,18 @@ def make_disconnect_call_handler(websocket_client, serializer: GenesysAudioHookS
             logger.info("[disconnect_call] Azure audio paused — user audio blocked at WebSocket level")
 
         # Wait for MSG_GOODBYE TTS to finish before sending disconnect.
-        # LLM speaks MSG_GOODBYE then calls this tool — there is a ~100-200ms lag between
-        # the tool being called and BotStartedSpeakingFrame firing. So we wait up to 2s for
-        # TTS to start, then up to 10s for it to finish. This guarantees the full goodbye
-        # is heard before Genesys receives the disconnect message.
-        if bot_speaking:
+        # Check if TTS already finished before the handler started — snapshot BEFORE clearing.
+        tts_already_done = bot_stopped_speaking.is_set()
+        bot_stopped_speaking.clear()
+
+        if tts_already_done:
+            logger.info("[disconnect_call] MSG_GOODBYE TTS already complete before handler started — skipping wait")
+        elif bot_speaking:
+            # TTS still in progress — wait up to 2s for it to start, then up to 10s to finish.
+            # The 2s start-wait guards the ~100-200ms lag between tool call and BotStartedSpeakingFrame.
             try:
                 await asyncio.wait_for(bot_speaking.wait(), timeout=2.0)
                 logger.info("[disconnect_call] MSG_GOODBYE TTS started — waiting for it to finish")
-                bot_stopped_speaking.clear()
                 await asyncio.wait_for(bot_stopped_speaking.wait(), timeout=10.0)
                 logger.info("[disconnect_call] MSG_GOODBYE finished — proceeding to disconnect")
             except asyncio.TimeoutError:

@@ -1181,10 +1181,11 @@ def build_redis_tool_handler(tool_name: str, tool_config: dict):
                         response = await client.delete(base_url, headers=headers, json=payload, timeout=10)
                     else:  # post (default) — writes/complex queries get slightly more time
                         send_as = tool_config.get("api", {}).get("send_as", "") or tool_config.get("send_as", "")
+                        _post_timeout = httpx.Timeout(connect=5.0, read=8.0, write=5.0, pool=5.0)
                         if send_as == "query_params":
-                            response = await client.post(base_url, headers=headers, params=payload, timeout=15)
+                            response = await client.post(base_url, headers=headers, params=payload, timeout=_post_timeout)
                         else:
-                            response = await client.post(base_url, headers=headers, json=payload, timeout=15)
+                            response = await client.post(base_url, headers=headers, json=payload, timeout=_post_timeout)
 
                 try:
                     data = response.json()

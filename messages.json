@@ -40,8 +40,8 @@
     "hi": "IndiGo BluChip अकाउंट सहायता के लिए कॉल एक विशेषज्ञ को ट्रांसफर कर रही हूँ।"
   },
   "MSG_TRANSFER_OOS": {
-    "en": "I'm sorry, I can only assist with flight status, terminal information, booking status, refund status, and baggage information. Let me transfer you to an expert who can help.",
-    "hi": "मुझे खेद है, मैं केवल फ़्लाइट स्टेटस, टर्मिनल जानकारी, बुकिंग स्टेटस, रिफ़ंड स्टेटस, और बैगेज जानकारी में सहायता कर सकती हूँ। मैं आपको एक विशेषज्ञ से जोड़ रही हूँ।"
+    "en": "I'm sorry, I'm unable to assist with this request. Let me transfer you to an expert who can help.",
+    "hi": "मुझे खेद है, मैं इस अनुरोध में सहायता नहीं कर सकती। मैं आपको एक विशेषज्ञ से जोड़ रही हूँ।"
   },
   "MSG_WARN_ABUSE": {
     "en": "I understand you may be frustrated, but I'm not able to continue if abusive language is used. I'd be happy to help you if we can keep the conversation respectful.",

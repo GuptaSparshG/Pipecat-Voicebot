@@ -364,6 +364,8 @@ async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_eve
                     return
                 if bot_speaking_event and bot_speaking_event.is_set():
                     await asyncio.sleep(0.020)  # bot is speaking — pause music, do not push frames
+                    if stop_event.is_set():
+                        return
                     continue
                 chunk = raw_pcm[i:i + chunk_bytes]
                 if chunk:

@@ -212,13 +212,20 @@ class BotSpeakingObserver(BaseObserver):
             logger.info(f"[BotSpeakingObserver] Gate opened after {seconds}s delay")
 
 
-def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = "", bot_speaking_event: asyncio.Event = None, whatsapp_music_stop_ref: list = None):
-    """Wrap a tool handler so hold music streams from call start until the bot begins speaking.
+def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = "", bot_speaking_event: asyncio.Event = None, whatsapp_music_stop_ref: list = None, bot_busy_ref: list = None, bot_busy_since_ref: list = None):
+    """Wrap a tool handler so hold music plays after the preceding TTS (e.g. MSG_HOLD_SHORT)
+    finishes and stops once the bot begins speaking the tool result.
 
-    - Stops any running persistent WhatsApp hold music before starting its own.
-    - Starts music in parallel with the HTTP call (no gap).
-    - Waits for bot to start speaking before stopping (covers LLM processing time after HTTP return).
-    - Pauses automatically during bot speech via bot_speaking_event.
+    Design:
+    - HTTP call starts immediately as a background task — no latency penalty from the TTS guard.
+    - Phase 1: wait briefly for in-flight TTS to START (covers the race where RESPONSE_DONE fires
+      before BotStartedSpeakingFrame — Azure fires the function call before TTS audio begins).
+    - Phase 2: wait for in-flight TTS to FINISH before starting music.
+    - Music starts only after preceding TTS is fully done — no overlap, no music-before-message.
+    - bot_busy_ref is held True for the full tool processing window (Phase 2 end → result TTS
+      start) so the nudge timer cannot fire during tool HTTP call execution.
+    - _bot_spoke_monitor created after Phase 2 so it captures only the result speech, not
+      MSG_HOLD_SHORT. Used in finally to stop music without a stale 5-second hang.
     """
     async def wrapper(params: FunctionCallParams):
         # Stop any persistent WhatsApp hold music — this tool is taking over audio
@@ -226,9 +233,20 @@ def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = "",
             whatsapp_music_stop_ref[0].set()
             logger.info("[hold_music] Stopped persistent WhatsApp music — new tool call starting")
 
-        # Wait for any in-flight bot speech to finish before starting music.
-        # Azure fires the function call handler while the preceding TTS (e.g. MSG_HOLD_SHORT)
-        # is still playing — starting music immediately would overlap the spoken message.
+        # Start the HTTP call immediately as a background task so it runs in parallel
+        # with the TTS guard below. No latency penalty for waiting on MSG_HOLD_SHORT.
+        _http_task = asyncio.create_task(handler(params))
+
+        # Phase 1: wait briefly for in-flight TTS to START.
+        # RESPONSE_DONE fires before BotStartedSpeakingFrame — if we skip straight to Phase 2
+        # the is_set() check would be False and music would start before MSG_HOLD_SHORT plays.
+        if bot_speaking_event and not bot_speaking_event.is_set():
+            try:
+                await asyncio.wait_for(bot_speaking_event.wait(), timeout=2.0)
+            except asyncio.TimeoutError:
+                pass  # no TTS started within 2s — proceed (LLM may have skipped MSG_HOLD_SHORT)
+
+        # Phase 2: wait for in-flight TTS to FINISH before starting music.
         if bot_speaking_event and bot_speaking_event.is_set():
             deadline = asyncio.get_event_loop().time() + 10.0
             while bot_speaking_event.is_set():
@@ -238,6 +256,24 @@ def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = "",
                 await asyncio.sleep(0.020)
             logger.info("[hold_music] In-flight speech finished — starting hold music now")
 
+        # Mark bot as busy for the HTTP processing window.
+        # BotStoppedSpeakingFrame (MSG_HOLD_SHORT end) clears _bot_busy, leaving a gap where
+        # the nudge timer could fire during tool HTTP call execution. Holding it True here
+        # blocks nudges until BotStartedSpeakingFrame fires for the result TTS — at which
+        # point BotSpeakingObserver takes over and manages _bot_busy normally.
+        # The finally block clears it as a fallback in case result TTS never fires.
+        if bot_busy_ref:
+            bot_busy_ref[0] = True
+            if bot_busy_since_ref:
+                bot_busy_since_ref[0] = time.monotonic()
+            logger.debug("[hold_music] bot_busy set True — tool HTTP in flight, nudge suppressed")
+
+        # One-shot monitor: latches the NEXT time bot_speaking_event is set after music starts.
+        # Created here (after MSG_HOLD_SHORT cleared) so it only captures the result speech.
+        # In finally we check .done() instead of calling wait() blind, which would hang for
+        # up to 5 seconds if the bot already spoke and stopped before _http_task returned.
+        _bot_spoke_monitor = asyncio.create_task(bot_speaking_event.wait()) if bot_speaking_event else None
+
         _stop = asyncio.Event()
         _music_task = None
         if task_ref[0] and hold_music_path:
@@ -245,10 +281,28 @@ def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = "",
                 _stream_hold_music_loop(task_ref, hold_music_path, _stop, bot_speaking_event=bot_speaking_event)
             )
         try:
-            await handler(params)
+            await _http_task
         finally:
-            # Wait for bot to start speaking before stopping music — covers LLM response latency gap
-            if bot_speaking_event:
+            # Stop music once the bot has started speaking the tool result.
+            # _bot_spoke_monitor.done() == True means bot already started speaking at some
+            # point after music started (and may have finished before we got here) — stop immediately.
+            # _bot_spoke_monitor.done() == False means LLM is still processing — wait up to 5s.
+            if _bot_spoke_monitor:
+                try:
+                    if not _bot_spoke_monitor.done():
+                        await asyncio.wait_for(_bot_spoke_monitor, timeout=5.0)
+                except asyncio.TimeoutError:
+                    logger.warning("[hold_music] Timeout waiting for bot to start speaking — stopping music anyway")
+                except asyncio.CancelledError:
+                    pass
+                finally:
+                    if not _bot_spoke_monitor.done():
+                        _bot_spoke_monitor.cancel()
+                        try:
+                            await _bot_spoke_monitor
+                        except (asyncio.CancelledError, Exception):
+                            pass
+            elif bot_speaking_event:
                 try:
                     await asyncio.wait_for(bot_speaking_event.wait(), timeout=5.0)
                 except asyncio.TimeoutError:
@@ -260,6 +314,12 @@ def _wrap_handler_with_mixer(handler, task_ref: list, hold_music_path: str = "",
                     await _music_task
                 except asyncio.CancelledError:
                     pass
+            # Fallback: clear bot_busy if result TTS never started (e.g. tool error, LLM skip).
+            # In the normal path BotStartedSpeakingFrame already set it True again, so this
+            # only matters when the LLM produces no speech after the tool result.
+            if bot_busy_ref and not (bot_speaking_event and bot_speaking_event.is_set()):
+                bot_busy_ref[0] = False
+                logger.debug("[hold_music] bot_busy cleared in fallback — no result TTS detected")
     return wrapper
 
 
@@ -364,8 +424,6 @@ async def _stream_hold_music_loop(task_ref: list, hold_music_path: str, stop_eve
                     return
                 if bot_speaking_event and bot_speaking_event.is_set():
                     await asyncio.sleep(0.020)  # bot is speaking — pause music, do not push frames
-                    if stop_event.is_set():
-                        return
                     continue
                 chunk = raw_pcm[i:i + chunk_bytes]
                 if chunk:
@@ -1288,6 +1346,8 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _bot_speaking = asyncio.Event()
     # One-element list holding the stop event for the current persistent WhatsApp hold music task
     _whatsapp_music_stop_ref = [None]
+    _bot_busy_ref = [False]
+    _bot_busy_since_ref = [time.monotonic()]
 
     # Register async tool handlers
     if hasattr(llm, "register_function"):
@@ -1300,7 +1360,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                     handler = _make_persistent_music_handler(handler, task_ref, _hold_music_path, _bot_speaking, _whatsapp_music_stop_ref)
                 else:
                     # Standard music — starts with HTTP call, stops when bot begins speaking
-                    handler = _wrap_handler_with_mixer(handler, task_ref, _hold_music_path, bot_speaking_event=_bot_speaking, whatsapp_music_stop_ref=_whatsapp_music_stop_ref)
+                    handler = _wrap_handler_with_mixer(handler, task_ref, _hold_music_path, bot_speaking_event=_bot_speaking, whatsapp_music_stop_ref=_whatsapp_music_stop_ref, bot_busy_ref=_bot_busy_ref, bot_busy_since_ref=_bot_busy_since_ref)
                 llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
         else:
             logger.warning("[run_bot] Tools loaded from default file — no HTTP handlers registered")
@@ -1323,12 +1383,12 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
 ########### Added for the nudge detection for Silence monitoring ###########
     # Single-element lists so BotSpeakingObserver can mutate them across the closure boundary
+    # Note: _bot_busy_ref and _bot_busy_since_ref declared above the tool handler registration
+    # block so _wrap_handler_with_mixer can reference them at registration time.
     _nudge_count_ref = [0]
     _last_user_speech_ref = [time.monotonic()]
     _user_speaking_ref = [False]
     _greeting_spoken = False
-    _bot_busy_ref = [False]
-    _bot_busy_since_ref = [time.monotonic()]
     NUDGE_INTERVAL = 15
     MAX_NUDGES = 2
     HARD_TIMEOUT = 180
@@ -1820,8 +1880,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             await _speak_timeout_goodbye_and_transfer("hard_timeout_transfer", "No user response for 3 minutes")
             return
 
-        # Max nudges reached — Python handles everything: speak goodbye, wait for TTS, send
-        # disconnect directly. LLM is NOT involved — removes risk of double disconnect_call.
+        # Max nudges reached — block user audio, speak MSG_SILENCE_DISCONNECT, wait for TTS, disconnect.
         if _nudge_count_ref[0] >= MAX_NUDGES:
             logger.info(f"[Genesys] {MAX_NUDGES} nudges unanswered — speaking goodbye and disconnecting")
             _bot_busy_ref[0] = True
@@ -1831,20 +1890,22 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             if hasattr(llm, 'set_audio_input_paused'):
                 llm.set_audio_input_paused(True)
             logger.info("[Genesys] Audio gate closed + Azure audio paused")
-            # Speak goodbye and wait for TTS to finish
+            # Speak goodbye and wait for TTS to finish — same pattern as _speak_goodbye_and_disconnect
             lang_key = "hi" if str(input_vars.get("SF_language", "")).strip().lower() == "hindi" else "en"
             timeout_msg = (_messages_catalog.get("MSG_SILENCE_DISCONNECT") or {}).get(lang_key, "")
-            if timeout_msg and hasattr(llm, 'inject_text_input'):
+            if timeout_msg:
                 _bot_stopped_speaking.clear()
+                goodbye_frame = [{"role": "user", "content": f'[system: say exactly this and nothing else: "{timeout_msg}"]'}]
+                await task.queue_frames([
+                    LLMMessagesAppendFrame(messages=goodbye_frame),
+                    LLMRunFrame(),
+                ])
+                logger.info("[Genesys] MSG_SILENCE_DISCONNECT queued — waiting for TTS to finish")
                 try:
-                    await llm.inject_text_input(f'[speech-only: "{timeout_msg}"]')
-                    logger.info("[Genesys] Goodbye injected — waiting for TTS to finish")
                     await asyncio.wait_for(_bot_stopped_speaking.wait(), timeout=10.0)
-                    logger.info("[Genesys] Goodbye TTS finished")
+                    logger.info("[Genesys] MSG_SILENCE_DISCONNECT TTS finished")
                 except asyncio.TimeoutError:
                     logger.warning("[Genesys] TTS timeout — proceeding to disconnect")
-                except Exception as e:
-                    logger.warning(f"[Genesys] Goodbye inject failed: {e}")
             # Send disconnect directly from Python — no LLM tool call
             disconnect_msg = genesys_serializer.create_disconnect_message(
                 reason="completed",

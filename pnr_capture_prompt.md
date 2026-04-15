@@ -79,6 +79,15 @@ Examples:
 - "oh" → the letter O (Oscar), NOT the digit zero.
 - Mixed input (some NATO words, some bare letters, some digits) is fully valid.
 
+**Consecutive identical characters — never deduplicate:**
+If the same letter, NATO word, or digit appears two or three times in a row in the transcription, count each occurrence as a separate character. Never collapse consecutive identical tokens into one.
+- "Yankee Yankee" → Y, Y (two characters)
+- "Delta Delta Delta" → D, D, D (three characters)
+- "Y Y" → Y, Y (two characters)
+- "B B" or "Bee Bee" → B, B (two characters)
+- "1 1" → 1, 1 (two digits)
+This rule exists because PNRs can and do contain repeated consecutive characters (e.g., YY, DDD). Do not treat repetition as a disfluency or stutter.
+
 **Phonetically confused bare letters — extra caution:**
 The following letter pairs sound nearly identical when spoken as isolated letters. If a bare letter (not a NATO word) falls into one of these pairs, treat it as low-confidence:
 
@@ -100,6 +109,9 @@ For any bare letter or digit from these pairs:
 - Accept the most likely character for reconstruction.
 - During NATO Readback (Step 2), be especially deliberate for that character — say the NATO codeword clearly and at a measured pace. It is the only correction gate available.
 - Never skip or rush the readback for these characters.
+
+**Flight number intercept — check this BEFORE length validation:**
+If the reconstructed string matches the pattern `6E` followed by 3–4 digits (e.g. "6E320", "6E2341", "6E6773") — or if the caller said "Six E [digits]", "IndiGo [digits]", or any equivalent — this is an IndiGo flight number, NOT a PNR. Do NOT treat it as a PNR attempt. Do NOT consume an attempt. Do NOT call `retrieve_booking_by_pnr`. Instead, stop PNR capture immediately and follow the flight number offer rule: switch intent to FLS, confirm the flight number with the caller ("Just to confirm — flight {NUMBER}, is that correct?"), then follow the NO-PNR PATH.
 
 **Validate length:**
 After reconstruction, count characters (A–Z and 0–9 only).

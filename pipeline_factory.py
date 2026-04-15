@@ -355,8 +355,58 @@ def _build_azure_voicelive(
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
             transcription_model="azure-speech", #### azure-speech , whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize, azure-fast-transcription, azure-speech, mai-transcribe-1
-            transcription_language="en-IN,hi-IN",  
-            transcription_prompt="The speaker may say a 6-character IndiGo PNR code made of letters A-Z and digits 0-9, spoken as individual letters (e.g. D L D V 9 A) or using NATO phonetic alphabet words (e.g. Delta Lima Delta Victor 9 Alpha). Transcribe each character or NATO word exactly and preserve the sequence. Important: the letters V (Victor, 'vee') and B (Bravo, 'bee') sound very similar on phone audio — transcribe carefully based on what is said. Digits are spoken one at a time (e.g. '1 1' not 'eleven'). Common NATO words: Alpha Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliet Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey Xray Yankee Zulu. Use English for all alphanumeric content even when the speaker uses Hindi for other words.",
+            transcription_language="en-IN,hi-IN",
+            transcription_phrase_list=[
+                # Individual letters — each spoken as its name
+                "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+                "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+                # Digits spoken one at a time
+                "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+                # NATO phonetic alphabet
+                "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel",
+                "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa",
+                "Quebec", "Romeo", "Sierra", "Tango", "Uniform", "Victor", "Whiskey",
+                "Xray", "Yankee", "Zulu",
+                # Common confusable pairs — reinforce distinct forms
+                "Bee", "Pee", "Em", "En", "Tee", "Dee", "Vee", "Ef", "Es",
+                # PNR context
+                "PNR", "IndiGo",
+                # Flight number prefix — IndiGo uses 6E (e.g. 6E320, 6E2341)
+                "6E", "Six E", "IndiGo flight",
+                # Common Indian last names — North Indian / Hindi belt
+                "Sharma", "Singh", "Kumar", "Verma", "Gupta", "Agarwal", "Agrawal",
+                "Mishra", "Pandey", "Joshi", "Tiwari", "Trivedi", "Shukla", "Dwivedi",
+                "Yadav", "Srivastava", "Srivastav", "Chaudhary", "Chaudhuri", "Chauhan",
+                "Rajput", "Thakur", "Dubey", "Pathak", "Upadhyay", "Bajpai", "Dixit",
+                "Saxena", "Awasthi", "Soni", "Rastogi", "Kapoor", "Arora", "Bhatia",
+                "Malhotra", "Mehra", "Khanna", "Chopra", "Anand", "Nanda", "Chandra",
+                # Punjabi
+                "Kaur", "Gill", "Sidhu", "Grewal", "Sandhu", "Bains", "Dhaliwal",
+                "Mann", "Randhawa", "Bajwa", "Sekhon", "Dhillon", "Khatri", "Sethi",
+                # Gujarati / Rajasthani
+                "Patel", "Shah", "Desai", "Mehta", "Modi", "Gandhi", "Parikh",
+                "Jain", "Trivedi", "Sheth", "Doshi", "Bhatt", "Vyas", "Pandya",
+                "Solanki", "Rathod", "Rathore", "Chauhan", "Choksi",
+                # Marathi
+                "Patil", "Kulkarni", "More", "Jadhav", "Shinde", "Pawar", "Bhosale",
+                "Naik", "Gaikwad", "Salve", "Mane", "Rane", "Deshpande", "Joshi",
+                "Chitnis", "Sathe", "Karnik", "Gokhale", "Phadke",
+                # Bengali
+                "Chatterjee", "Mukherjee", "Banerjee", "Chakraborty", "Chakrabarti",
+                "Ghosh", "Bose", "Das", "Sen", "Roy", "Datta", "Dey", "Pal",
+                "Biswas", "Majumdar", "Sarkar", "Bhattacharya", "Ganguly", "Mitra",
+                # South Indian — Telugu
+                "Reddy", "Rao", "Naidu", "Sharma", "Varma", "Raju", "Babu",
+                "Prasad", "Nair", "Krishna", "Murthy", "Chandra", "Sekhar",
+                # South Indian — Tamil / Kannada / Malayalam
+                "Iyer", "Iyengar", "Pillai", "Menon", "Nambiar", "Namboothiri",
+                "Krishnan", "Rajan", "Subramaniam", "Venkataraman", "Balakrishnan",
+                "Ramachandran", "Venkatesh", "Srinivasan", "Natarajan", "Sundaram",
+                "Gowda", "Hegde", "Shetty", "Kamath", "Bhat", "Prabhu",
+                # Sindhi / Kashmiri / Other
+                "Advani", "Wadhwa", "Mirpuri", "Punjabi", "Thadani", "Mulchandani",
+                "Mattoo", "Dhar", "Koul", "Bhat", "Raina", "Pandit", "Handoo",
+            ],
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
             input_audio_sampling_rate=16000,  #16000      # 16000← ADD — native 16kHz for Genesys

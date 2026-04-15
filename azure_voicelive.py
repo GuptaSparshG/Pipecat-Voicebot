@@ -260,6 +260,10 @@ class InputParams(BaseModel):
         default="",
         description="Transcription language(s), e.g. 'en-IN,hi-IN' or 'hi-IN'"
     )
+    transcription_phrase_list: Optional[List[str]] = Field(
+        default=None,
+        description="Phrase hints to bias azure-speech recognition (phrase_list on AudioInputTranscriptionOptions)"
+    )
 
     # Input language (session-level)
     input_language: str = Field(
@@ -791,6 +795,8 @@ class AzureVoiceLiveLLMService(LLMService):
             }
             if self._settings.transcription_language:
                 transcription_kwargs["language"] = self._settings.transcription_language
+            if self._settings.transcription_phrase_list:
+                transcription_kwargs["phrase_list"] = self._settings.transcription_phrase_list
 
             try:
                 session_kwargs["input_audio_transcription"] = AudioInputTranscriptionOptions(

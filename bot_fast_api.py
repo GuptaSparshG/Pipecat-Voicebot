@@ -801,6 +801,12 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     # ── Load prompt and tools from Redis (falls back to indigo_default.json) ──
     system_prompt, greeting_message, redis_tools, full_config, voice = load_config_from_redis(email)
 
+    # ── [HERO BRAND] Override system prompt from Hero_Prompt.md ──
+    # To switch back to IndiGo: comment out the next 3 lines.
+    # OLD (IndiGo): system_prompt loaded from Redis above — kept intact, just overridden here.
+    _base = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(_base, "Hero_Prompt.md"), "r", encoding="utf-8") as _f:
+        system_prompt = _f.read()
 
     logger.info(f"Loaded system prompt: {system_prompt[:100]}...  voice={voice}")
 
@@ -936,11 +942,12 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
             broadcast_id, "stream_started", input_sample_rate=16000
         )
         # Inject exact greeting for RTVI (web) flow — no dynamic data available at connect time
-        rtvi_greeting = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
+        # [HERO BRAND] Greeting override — OLD (IndiGo): "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
+        rtvi_greeting = "Hello, welcome to Hero Fincop. How may I assist you today?"
         first_turn_instruction = (
             f"[call started — your ONLY allowed opening is EXACTLY: {rtvi_greeting} — "
             f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
-            f"wait for the customer to speak]"
+            f"after the customer responds to the greeting, immediately proceed to Step 2 and ask for their registered phone number — do not address any query they mention]"
         )
         await task.queue_frames([
             LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
@@ -984,6 +991,176 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         # ──────────────────────────────────────────────────────────
         await kafka_producer.publish_session_event(broadcast_id, "session_ended")
         # [CHANGE] Cleanup WebSocket broadcaster observers
+        await broadcaster.cleanup_session(broadcast_id)
+        await task.cancel()
+
+    runner = PipelineRunner(handle_sigint=False)
+    await runner.run(task)
+
+
+# ──────────────────────────────────────────────────────────────
+# WhatsApp Voice Call — SmallWebRTCTransport
+# ──────────────────────────────────────────────────────────────
+
+async def run_bot_whatsapp(webrtc_connection, phone_number: str = "", session_id: str = "", organization_id: str = "", email: str = "", track_id: str = ""):
+    """For WhatsApp voice calls using SmallWebRTCTransport.
+
+    Args:
+        webrtc_connection: SmallWebRTCConnection established by WhatsAppClient
+        phone_number: Caller's WhatsApp phone number (from webhook body)
+        session_id: Unique session identifier
+        organization_id: Organization ID for config lookup
+        email: Email key for Redis config lookup
+        track_id: Session tracking ID used by broadcaster/Kafka (from server.py tracker)
+    """
+    from pipecat.transports.base_transport import TransportParams
+    from pipecat.transports.smallwebrtc.transport import SmallWebRTCTransport
+
+    start_time = datetime.utcnow()
+    turn_tracker = TurnTracker()
+    broadcast_id = track_id or session_id
+
+    if phone_number:
+        logger.info(f"[WhatsApp] Session {session_id} started for phone: {phone_number}")
+
+    # ── Load voice/model/tools config from Redis (same as always) ──
+    system_prompt, greeting_message, redis_tools, full_config, voice = load_config_from_redis(email)
+    logger.info(f"[WhatsApp] Loaded config — voice={voice}")
+
+    # ── [HERO BRAND] Override system prompt from Hero_Prompt.md ──
+    # To switch back to IndiGo: comment out the next 3 lines.
+    # OLD (IndiGo): system_prompt loaded from Redis above — kept intact, just overridden here.
+    _base = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(_base, "Hero_Prompt.md"), "r", encoding="utf-8") as _f:
+        system_prompt = _f.read()
+
+    tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
+    tools = ToolsSchema(standard_tools=function_schemas)
+
+    webrtc_transport = SmallWebRTCTransport(
+        webrtc_connection=webrtc_connection,
+        params=TransportParams(
+            audio_in_enabled=True,
+            audio_out_enabled=True,
+            audio_in_sample_rate=16000,   # resample from WebRTC 48kHz → 16kHz for Azure VoiceLive
+            audio_out_sample_rate=24000,  # Azure VoiceLive outputs at 24kHz
+            audio_out_10ms_chunks=2,
+        ),
+    )
+
+    transcript = TranscriptProcessor()
+    metrics_collector = MetricsCollector(turn_tracker=turn_tracker)
+
+    audio_buffer = AudioBufferProcessor()
+    audio_uploader = AudioUploader(session_id, S3_KEY_PREFIX)
+    audio_flush_complete = asyncio.Event()
+
+    audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
+
+    pipeline, llm = build_pipeline_from_config(
+        config=full_config,
+        voice=voice,
+        ws_transport=webrtc_transport,
+        system_prompt=system_prompt,
+        tools_list=tools_list,
+        tools_schema=tools,
+        initial_message="Hi",
+        after_llm_processors=[metrics_collector, transcript.user()],
+        after_output_processors=[audio_streamer, audio_buffer, transcript.assistant()],
+    )
+
+    # Register async tool handlers
+    if hasattr(llm, "register_function"):
+        if isinstance(redis_tools, dict):
+            for tool_name, tool_config in redis_tools.items():
+                s_name = sanitize_tool_name(tool_name)
+                handler = build_redis_tool_handler(tool_name, tool_config)
+                llm.register_function(s_name, wrap_tool(handler, s_name, turn_tracker))
+        else:
+            logger.warning("[run_bot_whatsapp] Tools loaded from default file — no HTTP handlers registered")
+
+    stt_observer = TranscriptionBroadcastObserver(broadcast_id)
+
+    task = PipelineTask(
+        pipeline,
+        params=PipelineParams(
+            enable_metrics=True,
+            enable_usage_metrics=True,
+            observers=[stt_observer],
+            allow_interruptions=True,
+        ),
+    )
+
+    @audio_buffer.event_handler("on_audio_data")
+    async def on_audio_data(buffer, audio, sample_rate, num_channels):
+        audio_uploader.accumulate(audio, sample_rate, num_channels)
+        audio_flush_complete.set()
+
+    @transcript.event_handler("on_transcript_update")
+    async def on_transcript_update(processor, frame):
+        for msg in frame.messages:
+            if msg.role == "user":
+                turn_tracker.record_user_transcription(msg.content)
+                await broadcaster.broadcast(broadcast_id, "user", msg.content)
+                await kafka_producer.publish(broadcast_id, "user", msg.content)
+            elif msg.role == "assistant":
+                turn_tracker.record_assistant_response(msg.content)
+                await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
+                await kafka_producer.publish(broadcast_id, "assistant", msg.content)
+
+    @webrtc_transport.event_handler("on_client_connected")
+    async def on_client_connected(transport, client):
+        logger.info(f"[WhatsApp] Client connected — session {session_id}")
+        await audio_buffer.start_recording()
+        await kafka_producer.publish_audio_stream_event(
+            broadcast_id, "stream_started", input_sample_rate=16000
+        )
+        # ── [HERO BRAND] Greeting override ──
+        # OLD (IndiGo): "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
+        rtvi_greeting = "Hello, welcome to Hero Fincop. How may I assist you today?"
+        first_turn_instruction = (
+            f"[call started — your ONLY allowed opening is EXACTLY: {rtvi_greeting} — "
+            f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
+            f"after the customer responds to the greeting, immediately proceed to Step 2 and ask for their registered phone number — do not address any query they mention]"
+        )
+        await task.queue_frames([
+            LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
+            LLMRunFrame()
+        ])
+
+    @webrtc_transport.event_handler("on_client_disconnected")
+    async def on_client_disconnected(transport, client):
+        logger.info(f"[WhatsApp] Client disconnected — finalizing session {session_id}")
+        await kafka_producer.publish_audio_stream_event(broadcast_id, "stream_ended")
+
+        audio_flush_complete.clear()
+        await audio_buffer.stop_recording()
+        try:
+            await asyncio.wait_for(audio_flush_complete.wait(), timeout=10.0)
+        except asyncio.TimeoutError:
+            logger.warning("[WhatsApp] Timed out waiting for audio buffer flush")
+
+        try:
+            await audio_uploader.finalize_upload()
+            s3_path = f"s3://{os.getenv('AWS_BUCKET_NAME')}/{S3_KEY_PREFIX}/{session_id}.wav"
+            logger.info(f"[WhatsApp] Audio saved: {s3_path}")
+        except Exception:
+            logger.exception("[WhatsApp] Failed to finalize audio upload")
+
+        try:
+            result = dump_session_logs(
+                turn_tracker=turn_tracker,
+                session_id=session_id,
+                start_time=start_time,
+                end_time=datetime.utcnow(),
+                phone_no=phone_number,
+                org_id=organization_id
+            )
+            logger.info(f"[WhatsApp] Session log result: {result}")
+        except Exception:
+            logger.exception("[WhatsApp] Failed to dump session logs")
+
+        await kafka_producer.publish_session_event(broadcast_id, "session_ended")
         await broadcaster.cleanup_session(broadcast_id)
         await task.cancel()
 
@@ -1199,6 +1376,13 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
 
     # ── Load special-purpose prompts from disk ──
     _base = os.path.dirname(os.path.abspath(__file__))
+
+    # ── [HERO BRAND] Override system prompt from Hero_Prompt.md ──
+    # To switch back to IndiGo: comment out the next 2 lines.
+    # OLD (IndiGo): system_prompt loaded from Redis above — kept intact, just overridden here.
+    with open(os.path.join(_base, "Hero_Prompt.md"), "r", encoding="utf-8") as _f:
+        system_prompt = _f.read()
+
     def _read_prompt(filename) -> str:
         try:
             with open(os.path.join(_base, filename), "r", encoding="utf-8") as f:
@@ -1528,6 +1712,9 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 greeting_message = f"Welcome to IndiGo, {given_name}. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www dot goIndiGo dot i n for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www dot goIndiGo dot i n"
             else:
                 greeting_message = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www dot goIndiGo dot i n for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www dot goIndiGo dot i n"
+        # [HERO BRAND] Override greeting — OLD (IndiGo): built from SF_language/given_name above.
+        # To switch back to IndiGo: remove the next line.
+        greeting_message = "Hello, welcome to Hero Fincop. How may I assist you today?"
         logger.info(f"[on_open] greeting_message={greeting_message!r}")
 
         # ── Pre-fetched context block (injected at bottom of prompt) ─────────
@@ -1666,6 +1853,12 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
             "This rule overrides all other instructions when the user message is exactly [TIMEOUT_DISCONNECT]."
         )
         final_prompt = enriched_prompt + extra + pre_fetched_context + greeting_rules + silence_check_rule + timeout_disconnect_rule
+
+        # [HERO BRAND] Replace IndiGo's complex modular final_prompt with the Hero verification prompt.
+        # system_prompt was already overridden at run_bot entry from Hero_Prompt.md.
+        # To switch back to IndiGo: comment out the next line.
+        final_prompt = system_prompt
+
         logger.info("*********** START final_prompt ***********")
         #logger.info(f"final_prompt: {final_prompt}")
         logger.info("*********** END final_prompt ***********")

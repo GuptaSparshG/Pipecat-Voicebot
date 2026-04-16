@@ -3,23 +3,29 @@ import json
 import logging
 import os
 import time
+import uuid
 from datetime import datetime
 
 from pipecat.frames.frames import LLMMessagesAppendFrame, LLMRunFrame
 
+import aiohttp
 import psutil
 from contextlib import asynccontextmanager
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, WebSocket, status, Response
+from fastapi import BackgroundTasks, FastAPI, Request, WebSocket, status, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from prometheus_client import Gauge, Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 
+# ── WhatsApp Transport ──
+from pipecat.transports.whatsapp.api import WhatsAppWebhookRequest, WhatsAppConnectCallValue
+from pipecat.transports.whatsapp.client import WhatsAppClient
+
 # from bot_fast_api import run_bot, run_bot_rtvi, run_bot_twilio
-from bot_fast_api import run_bot, run_bot_rtvi  # run_bot_twilio disabled (Twilio not in use)
+from bot_fast_api import run_bot, run_bot_rtvi, run_bot_whatsapp  # run_bot_twilio disabled (Twilio not in use)
 from routing_enums import INTENT_SKILL_MAP
 
 from session_registry import session_registry
@@ -57,6 +63,16 @@ HOST = os.getenv("SERVER_HOST", "0.0.0.0")
 PORT = int(os.getenv("SERVER_PORT", "7860"))
 POD_NAME = os.getenv("POD_NAME", "unknown")
 MAX_CONCURRENT_BOTS = int(os.getenv("MAX_CONCURRENT_BOTS", "10"))
+
+# ── WhatsApp env vars ──
+WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN")
+WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
+WHATSAPP_WEBHOOK_VERIFICATION_TOKEN = os.getenv("WHATSAPP_WEBHOOK_VERIFICATION_TOKEN")
+WHATSAPP_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET")  # optional: for signature validation
+
+# Global WhatsApp client (initialized in lifespan)
+whatsapp_client: Optional[WhatsAppClient] = None
+_aiohttp_session: Optional[aiohttp.ClientSession] = None
 
 
 
@@ -176,13 +192,30 @@ tracker = SessionTracker()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    global whatsapp_client, _aiohttp_session
+
     logger.info(f"Starting Genesys-Pipecat bridge on {HOST}:{PORT}...")
     logger.info(f"Pod {POD_NAME} starting. Max concurrent bots: {MAX_CONCURRENT_BOTS}")
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Start Kafka producer at server startup
     # ──────────────────────────────────────────────────────────────
     await kafka_producer.start()
+
+    # ── WhatsApp client (only if env vars are configured) ──
+    if WHATSAPP_TOKEN and WHATSAPP_PHONE_NUMBER_ID:
+        _aiohttp_session = aiohttp.ClientSession()
+        whatsapp_client = WhatsAppClient(
+            whatsapp_token=WHATSAPP_TOKEN,
+            phone_number_id=WHATSAPP_PHONE_NUMBER_ID,
+            session=_aiohttp_session,
+            whatsapp_secret=WHATSAPP_APP_SECRET,
+        )
+        logger.info("WhatsApp client initialized")
+    else:
+        logger.info("WhatsApp env vars not set — WhatsApp transport disabled")
+
     yield
+
     # Graceful shutdown — wait for active sessions to finish
     logger.info("Shutting down server...")
     if tracker.count > 0:
@@ -194,6 +227,14 @@ async def lifespan(app: FastAPI):
                 break
             await asyncio.sleep(1)
         logger.info(f"Shutdown complete. Remaining sessions: {tracker.count}")
+
+    # ── Cleanup WhatsApp client ──
+    if whatsapp_client:
+        await whatsapp_client.terminate_all_calls()
+        logger.info("WhatsApp calls terminated")
+    if _aiohttp_session:
+        await _aiohttp_session.close()
+
     # ──────────────────────────────────────────────────────────────
     # [CHANGE] Stop Kafka producer at server shutdown
     # ──────────────────────────────────────────────────────────────
@@ -522,6 +563,272 @@ async def transcription_feed(websocket: WebSocket, session_id: str):
 
     await broadcaster.handle_observer(session_id, websocket)
 
+
+# ──────────────────────────────────────────────────────────────
+# WhatsApp Webhook — GET (verification) + POST (call events)
+# ──────────────────────────────────────────────────────────────
+
+@app.get("/whatsapp")
+async def whatsapp_verify(request: Request):
+    """WhatsApp webhook verification — called once by Meta when you set up the webhook URL."""
+    if not whatsapp_client:
+        return Response(status_code=503, content="WhatsApp transport not configured")
+    if not WHATSAPP_WEBHOOK_VERIFICATION_TOKEN:
+        return Response(status_code=503, content="WHATSAPP_WEBHOOK_VERIFICATION_TOKEN not set")
+    try:
+        result = await whatsapp_client.handle_verify_webhook_request(
+            params=dict(request.query_params),
+            expected_verification_token=WHATSAPP_WEBHOOK_VERIFICATION_TOKEN,
+        )
+        logger.info("WhatsApp webhook verification successful")
+        return result
+    except ValueError as e:
+        logger.warning(f"WhatsApp webhook verification failed: {e}")
+        return Response(status_code=403, content="Verification failed")
+
+
+# @app.post("/whatsapp")
+# async def whatsapp_webhook(request: Request, background_tasks: BackgroundTasks):
+#     """WhatsApp webhook — receives incoming call events from Meta."""
+#     if not whatsapp_client:
+#         return Response(status_code=503, content="WhatsApp transport not configured")
+
+#     raw_body = await request.body()
+#     sha256_signature = request.headers.get("X-Hub-Signature-256")
+
+#     # [DEBUG] Log raw body to diagnose call event structure — remove after fix
+#     logger.info(f"[WhatsApp DEBUG] Raw webhook body: {raw_body.decode('utf-8', errors='replace')}")
+
+#     # --- Step 1: Handle call_permission_reply BEFORE attempting WhatsAppWebhookRequest parse ---
+#     # When a user accepts the call permission prompt on WhatsApp, Meta sends a webhook with
+#     # field: "messages" containing an interactive message of type "call_permission_reply".
+#     # WhatsAppWebhookRequest only parses field: "calls" events, so this arrives as a parse
+#     # failure and was silently ignored. We must acknowledge it with 200 so Meta knows delivery
+#     # succeeded, and log it for visibility. The actual "connect" call event arrives separately
+#     # after the permission is granted.
+#     try:
+#         _data = json.loads(raw_body)
+#         for _entry in _data.get("entry", []):
+#             for _change in _entry.get("changes", []):
+#                 _value = _change.get("value", {})
+#                 for _msg in _value.get("messages", []):
+#                     if _msg.get("type") == "interactive":
+#                         _interactive = _msg.get("interactive", {})
+#                         if _interactive.get("type") == "call_permission_reply":
+#                             _reply_id = _interactive.get("call_permission_reply", {}).get("id", "")
+#                             # OLD: return {"status": "permission_received"}  — removed early return so call connect can still be processed below
+#                             logger.info(f"[WhatsApp] call_permission_reply received — id={_reply_id}. Continuing to process.")
+#     except Exception as _e:
+#         logger.debug(f"[WhatsApp] call_permission_reply pre-check failed (non-critical): {_e}")
+
+#     # --- Step 2: Parse actual call events (field: "calls") ---
+#     # try:
+#     #     body = WhatsAppWebhookRequest.model_validate_json(raw_body)
+#     # except Exception as e:
+#     #     # OLD: logger.info("[WhatsApp] Non-call webhook received — ignoring")
+#     #     # OLD: return {"status": "ignored"}
+#     #     logger.warning(f"[WhatsApp] Parse failed — passing raw to client: {e}")
+#     #     try:
+#     #         await whatsapp_client.handle_webhook_request(
+#     #             None,  # body not parsed
+#     #             connection_callback=connection_callback,
+#     #             raw_body=raw_body,
+#     #             sha256_signature=sha256_signature,
+#     #         )
+#     #     except Exception as inner_e:
+#     #         logger.error(f"[WhatsApp] Raw handling also failed: {inner_e}")
+#     #     return {"status": "ok"}
+
+#     # if body.object != "whatsapp_business_account":
+#     #     # [FIX] Same reason — return 200 not 400 for unknown object types.
+#     #     # OLD: logger.warning(f"[WhatsApp] Unexpected object type: {body.object}")
+#     #     # OLD: return Response(status_code=400, content="Invalid object type")
+#     #     logger.info(f"[WhatsApp] Unknown object type: {body.object} — ignoring")
+#     #     return {"status": "ignored"}
+
+#     await whatsapp_client.handle_webhook_request(
+#     None,
+#     connection_callback=connection_callback,
+#     raw_body=raw_body,
+#     sha256_signature=sha256_signature,
+#     )
+#     return {"status": "ok"}
+
+#     # Extract caller phone number from the first connect event (for session tracking)
+#     caller_phone = ""
+#     try:
+#         for entry in body.entry:
+#             for change in entry.changes:
+#                 if isinstance(change.value, WhatsAppConnectCallValue):
+#                     for call in change.value.calls:
+#                         if call.event == "connect":
+#                             caller_phone = call.from_
+#                             break
+#     except Exception:
+#         pass  # non-critical — session still works without phone number
+
+#     organization_id = os.getenv("ORGANIZATION_ID", "unknown")
+#     email = os.getenv("REDIS_EMAIL_KEY", "unknown")
+#     session_id = f"whatsapp-{caller_phone or 'unknown'}-{str(uuid.uuid4())[:8]}"
+#     track_id = f"{POD_NAME}:whatsapp:{session_id}"
+
+#     if tracker.at_capacity:
+#         logger.warning(f"[WhatsApp] Pod {POD_NAME} at capacity — rejecting call from {caller_phone}")
+#         rejected_sessions.labels(pod=POD_NAME).inc()
+#         return Response(status_code=503, content="at capacity")
+
+#     async def connection_callback(connection):
+#         """Called by WhatsAppClient once WebRTC is established."""
+#         logger.info(f"[WhatsApp] WebRTC connection ready for {session_id}")
+#         await tracker.add(track_id, "whatsapp", caller_phone or "unknown")
+#         await kafka_producer.publish_session_event(track_id, "session_started", {
+#             "type": "whatsapp",
+#             "identifier": caller_phone or "unknown",
+#         })
+
+#         async def _run():
+#             try:
+#                 await run_bot_whatsapp(
+#                     connection,
+#                     phone_number=caller_phone,
+#                     session_id=session_id,
+#                     organization_id=organization_id,
+#                     email=email,
+#                     track_id=track_id,
+#                 )
+#             except Exception as e:
+#                 logger.error(f"[WhatsApp] Exception in run_bot_whatsapp: {e}", exc_info=True)
+#             finally:
+#                 await tracker.remove(track_id)
+#                 logger.info(f"[WhatsApp] Session ended: {session_id}. Active: {tracker.count}/{MAX_CONCURRENT_BOTS}")
+
+#         background_tasks.add_task(_run)
+
+#     try:
+#         await whatsapp_client.handle_webhook_request(
+#             body,
+#             connection_callback=connection_callback,
+#             raw_body=raw_body,
+#             sha256_signature=sha256_signature,
+#         )
+#     except ValueError as e:
+#         logger.warning(f"[WhatsApp] Webhook processing warning: {e}")
+#     except Exception as e:
+#         logger.error(f"[WhatsApp] Webhook processing error: {e}", exc_info=True)
+#         return Response(status_code=500, content="Internal error")
+
+#     return {"status": "ok"}
+
+@app.post("/whatsapp")
+async def whatsapp_webhook(request: Request, background_tasks: BackgroundTasks):
+
+    if not whatsapp_client:
+        return Response(status_code=503, content="WhatsApp transport not configured")
+
+    raw_body = await request.body()
+    sha256_signature = request.headers.get("X-Hub-Signature-256")
+
+    logger.info(f"[WhatsApp DEBUG] Raw webhook body: {raw_body.decode('utf-8', errors='replace')}")
+
+    # -------------------------------
+    # STEP 1 — Handle permission (just logging)
+    # -------------------------------
+    try:
+        data = json.loads(raw_body)
+        for entry in data.get("entry", []):
+            for change in entry.get("changes", []):
+                value = change.get("value", {})
+                for msg in value.get("messages", []):
+                    if msg.get("type") == "interactive":
+                        interactive = msg.get("interactive", {})
+                        if interactive.get("type") == "call_permission_reply":
+                            logger.info("[WhatsApp] call_permission_reply received — continuing")
+    except Exception:
+        pass
+
+    # -------------------------------
+    # STEP 2 — Parse request (MANDATORY)
+    # -------------------------------
+    try:
+        body = WhatsAppWebhookRequest.model_validate_json(raw_body)
+    except Exception as e:
+        logger.warning(f"[WhatsApp] Parse failed — ignoring non-call event: {e}")
+        return {"status": "ok"}   # IMPORTANT: don't crash
+
+    # -------------------------------
+    # STEP 3 — Extract caller (optional)
+    # -------------------------------
+    caller_phone = "unknown"
+    try:
+        for entry in body.entry:
+            for change in entry.changes:
+                if isinstance(change.value, WhatsAppConnectCallValue):
+                    for call in change.value.calls:
+                        if call.event == "connect":
+                            caller_phone = call.from_
+    except Exception:
+        pass
+
+    # -------------------------------
+    # STEP 4 — Session setup
+    # -------------------------------
+    organization_id = os.getenv("ORGANIZATION_ID", "unknown")
+    email = os.getenv("REDIS_EMAIL_KEY", "unknown")
+
+    session_id = f"whatsapp-{caller_phone}-{str(uuid.uuid4())[:8]}"
+    track_id = f"{POD_NAME}:whatsapp:{session_id}"
+
+    if tracker.at_capacity:
+        logger.warning("[WhatsApp] Capacity reached")
+        rejected_sessions.labels(pod=POD_NAME).inc()
+        return Response(status_code=503, content="at capacity")
+
+    # -------------------------------
+    # STEP 5 — DEFINE CALLBACK (IMPORTANT)
+    # -------------------------------
+    async def connection_callback(connection):
+        logger.info(f"[WhatsApp] WebRTC connection ready for {session_id}")
+
+        await tracker.add(track_id, "whatsapp", caller_phone)
+
+        await kafka_producer.publish_session_event(track_id, "session_started", {
+            "type": "whatsapp",
+            "identifier": caller_phone,
+        })
+
+        async def _run():
+            try:
+                await run_bot_whatsapp(
+                    connection,
+                    phone_number=caller_phone,
+                    session_id=session_id,
+                    organization_id=organization_id,
+                    email=email,
+                    track_id=track_id,
+                )
+            except Exception as e:
+                logger.error(f"[WhatsApp] Bot error: {e}", exc_info=True)
+            finally:
+                await tracker.remove(track_id)
+                logger.info(f"[WhatsApp] Session ended: {session_id}")
+
+        background_tasks.add_task(_run)
+
+    # -------------------------------
+    # STEP 6 — Call Pipecat (CORRECT WAY)
+    # -------------------------------
+    try:
+        await whatsapp_client.handle_webhook_request(
+            body,   # ✅ NOT None
+            connection_callback=connection_callback,
+            raw_body=raw_body,
+            sha256_signature=sha256_signature,
+        )
+    except Exception as e:
+        logger.error(f"[WhatsApp] Webhook error: {e}", exc_info=True)
+        return Response(status_code=500, content="Internal error")
+
+    return {"status": "ok"}
 
 @app.post("/connect")
 async def bot_connect(request: Request) -> Dict[Any, Any]:

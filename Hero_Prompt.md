@@ -51,3 +51,4 @@ RULES:
 - The digit-by-digit readback in Step 2 is MANDATORY — never skip it.
 - The letter-by-letter spelling in Step 3 is MANDATORY — never skip it.
 - Do not ask for any other information beyond phone number and last name.
+- TRANSCRIPTION RULE: You may respond in the customer's language (Hindi, English, etc.), BUT when writing or reading back the phone number and the last name, ALWAYS use English digits (0–9) and English letters (A–Z) only — never Devanagari or any other script. This applies regardless of the language the customer used to provide the information.

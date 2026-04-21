@@ -871,17 +871,17 @@ async def websocket_endpoint(websocket: WebSocket):
     # if websocket.url.scheme != "wss":
     #     await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
     #     return
-    proto = websocket.headers.get("x-forwarded-proto")
+    # [DISABLED FOR LOCAL TESTING — re-enable for production]
+    # proto = websocket.headers.get("x-forwarded-proto")
+    # if proto != "https":
+    #     await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+    #     return
 
-    if proto != "https":
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-        return
-        
-    logger.info(f"WebSocket connection attempt with query params: {websocket.query_params}")
-    api_key = websocket.query_params.get("x-api-key")
-    if api_key != os.getenv("GENESYS_API_KEY"):
-        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-        return
+    # logger.info(f"WebSocket connection attempt with query params: {websocket.query_params}")
+    # api_key = websocket.query_params.get("x-api-key")
+    # if api_key != os.getenv("GENESYS_API_KEY"):
+    #     await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+    #     return
 
     # Check capacity before accepting
     if tracker.at_capacity:

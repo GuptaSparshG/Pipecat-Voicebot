@@ -838,6 +838,22 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     # ── Real-time audio streaming to Kafka (admin live-listen) ──
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
+    # ── Nudge + uninterruptible-greeting state (same as run_bot/Genesys) ──
+    _bot_stopped_speaking = asyncio.Event()
+    _bot_speaking = asyncio.Event()
+    _bot_busy_ref = [False]
+    _bot_busy_since_ref = [time.monotonic()]
+    _nudge_count_ref = [0]
+    _last_user_speech_ref = [time.monotonic()]
+    _user_speaking_ref = [False]
+    _greeting_spoken = False
+    NUDGE_INTERVAL = 6    # seconds of user silence before nudge
+    MAX_NUDGES = 3        # stop nudging after this many unanswered prompts
+
+    # AudioInputGate blocks user audio until the greeting is fully spoken.
+    # BotSpeakingObserver opens it 8 s after the first BotStartedSpeakingFrame.
+    audio_gate = AudioInputGate()
+
     initial_message = "Hi"
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
@@ -849,6 +865,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         initial_message=initial_message,
         after_llm_processors=[metrics_collector, transcript.user()],
         after_output_processors=[audio_streamer, audio_buffer, transcript.assistant()],
+        audio_gate=audio_gate,  # NEW — uninterruptible greeting gate
     )
 
     # Register async tool handlers
@@ -867,19 +884,83 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
     # ──────────────────────────────────────────────────────────────
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
 
+    bot_speaking_observer = BotSpeakingObserver(
+        _bot_stopped_speaking,
+        audio_gate=audio_gate,
+        bot_speaking_event=_bot_speaking,
+        bot_busy_ref=_bot_busy_ref,
+        bot_busy_since_ref=_bot_busy_since_ref,
+        last_user_speech_ref=_last_user_speech_ref,
+        nudge_count_ref=_nudge_count_ref,
+        user_speaking_ref=_user_speaking_ref,
+    )
+
+    # old: observers=[stt_observer], no idle timeout
     task = PipelineTask(
         pipeline,
         params=PipelineParams(
             enable_metrics=True,
             enable_usage_metrics=True,
-            observers=[stt_observer],
+            observers=[stt_observer, bot_speaking_observer],
             allow_interruptions=True,
         ),
+        idle_timeout_secs=NUDGE_INTERVAL,   # NEW — triggers on_idle_timeout after 6 s silence
+        cancel_on_idle_timeout=False,       # NEW — keep running, just nudge
+        idle_timeout_frames=(),             # NEW — fires on any silence
     )
 ################ Added this for web Call Transcription ################
     @task.rtvi.event_handler("on_client_ready")
     async def on_client_ready(rtvi):
         await rtvi.set_bot_ready()
+
+    @task.event_handler("on_idle_timeout")
+    async def on_idle_timeout(task):
+        nonlocal _greeting_spoken
+        if not _greeting_spoken:
+            return  # never nudge before the greeting is spoken
+
+        # Safety reset — if bot has been busy >20 s with no response, unblock nudges
+        if _bot_busy_ref[0] and (time.monotonic() - _bot_busy_since_ref[0]) > 20:
+            logger.warning("[RTVI][nudge] _bot_busy safety timeout — resetting")
+            _bot_busy_ref[0] = False
+
+        if _bot_busy_ref[0] or _user_speaking_ref[0]:
+            return
+
+        elapsed = time.monotonic() - _last_user_speech_ref[0]
+        if elapsed < NUDGE_INTERVAL:
+            return
+
+        if _nudge_count_ref[0] >= MAX_NUDGES:
+            logger.info("[RTVI][nudge] Max nudges reached — no further nudges")
+            return
+
+        _nudge_count_ref[0] += 1
+        _bot_busy_ref[0] = True
+        _bot_busy_since_ref[0] = time.monotonic()
+        logger.info(f"[RTVI][nudge] Nudge #{_nudge_count_ref[0]} — elapsed={elapsed:.1f}s")
+        _NUDGE_CUE = "[SILENCE_CHECK]"
+        if hasattr(llm, 'inject_text_input'):
+            try:
+                await llm.inject_text_input(_NUDGE_CUE)
+            except Exception as e:
+                logger.warning(f"[RTVI][nudge] inject_text_input failed: {e} — trying trigger_response")
+                try:
+                    await llm.trigger_response()
+                except Exception as e2:
+                    logger.warning(f"[RTVI][nudge] trigger_response also failed: {e2}")
+                    _nudge_count_ref[0] -= 1
+        elif hasattr(llm, 'trigger_response'):
+            try:
+                await llm.trigger_response()
+            except Exception as e:
+                logger.warning(f"[RTVI][nudge] trigger_response failed: {e}")
+                _nudge_count_ref[0] -= 1
+        else:
+            await task.queue_frames([
+                LLMMessagesAppendFrame(messages=[{"role": "user", "content": _NUDGE_CUE}]),
+                LLMRunFrame()
+            ])
 
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
@@ -908,8 +989,15 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
 ################### Added this for web Call Transcription #####################
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
+        nonlocal _greeting_spoken
         for msg in frame.messages:
             if msg.role == "user":
+                # Reinforce nudge reset on transcript arrival (primary reset is via VAD in BotSpeakingObserver)
+                now = time.monotonic()
+                _nudge_count_ref[0] = 0
+                _last_user_speech_ref[0] = now
+                _bot_busy_ref[0] = True
+                _bot_busy_since_ref[0] = now
                 turn_tracker.record_user_transcription(msg.content)
                 # ── Push to RTVI web UI ──
                 await task.rtvi.send_server_message({
@@ -922,6 +1010,10 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
                 # [CHANGE] Publish user to Kafka
                 await kafka_producer.publish(broadcast_id, "user", msg.content)
             elif msg.role == "assistant":
+                if not _greeting_spoken:
+                    _greeting_spoken = True
+                    _nudge_count_ref[0] = 0
+                    logger.info("[RTVI] Greeting transcript received — nudge monitoring active")
                 turn_tracker.record_assistant_response(msg.content)
                 # ── Push to RTVI web UI ──
                 await task.rtvi.send_server_message({
@@ -943,7 +1035,7 @@ async def run_bot_rtvi(websocket_client, mobile_number: str = "", session_id: st
         )
         # Inject exact greeting for RTVI (web) flow — no dynamic data available at connect time
         # [HERO BRAND] Greeting override — OLD (IndiGo): "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
-        rtvi_greeting = "Hello, welcome to Hero Fincop. How may I assist you today?"
+        rtvi_greeting = "Hello, welcome to Hero Fincorp. How may I assist you today?"
         first_turn_instruction = (
             f"[call started — your ONLY allowed opening is EXACTLY: {rtvi_greeting} — "
             f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
@@ -1057,6 +1149,22 @@ async def run_bot_whatsapp(webrtc_connection, phone_number: str = "", session_id
 
     audio_streamer = AudioStreamProcessor(session_id=broadcast_id, producer=kafka_producer)
 
+    # ── Nudge + uninterruptible-greeting state (same as run_bot/Genesys and run_bot_rtvi) ──
+    _bot_stopped_speaking = asyncio.Event()
+    _bot_speaking = asyncio.Event()
+    _bot_busy_ref = [False]
+    _bot_busy_since_ref = [time.monotonic()]
+    _nudge_count_ref = [0]
+    _last_user_speech_ref = [time.monotonic()]
+    _user_speaking_ref = [False]
+    _greeting_spoken = False
+    NUDGE_INTERVAL = 6    # seconds of user silence before nudge
+    MAX_NUDGES = 3        # stop nudging after this many unanswered prompts
+
+    # AudioInputGate blocks user audio until the greeting is fully spoken.
+    # BotSpeakingObserver opens it 8 s after the first BotStartedSpeakingFrame.
+    audio_gate = AudioInputGate()
+
     pipeline, llm = build_pipeline_from_config(
         config=full_config,
         voice=voice,
@@ -1067,6 +1175,7 @@ async def run_bot_whatsapp(webrtc_connection, phone_number: str = "", session_id
         initial_message="Hi",
         after_llm_processors=[metrics_collector, transcript.user()],
         after_output_processors=[audio_streamer, audio_buffer, transcript.assistant()],
+        audio_gate=audio_gate,  # NEW — uninterruptible greeting gate
     )
 
     # Register async tool handlers
@@ -1081,15 +1190,79 @@ async def run_bot_whatsapp(webrtc_connection, phone_number: str = "", session_id
 
     stt_observer = TranscriptionBroadcastObserver(broadcast_id)
 
+    bot_speaking_observer = BotSpeakingObserver(
+        _bot_stopped_speaking,
+        audio_gate=audio_gate,
+        bot_speaking_event=_bot_speaking,
+        bot_busy_ref=_bot_busy_ref,
+        bot_busy_since_ref=_bot_busy_since_ref,
+        last_user_speech_ref=_last_user_speech_ref,
+        nudge_count_ref=_nudge_count_ref,
+        user_speaking_ref=_user_speaking_ref,
+    )
+
+    # old: observers=[stt_observer], no idle timeout
     task = PipelineTask(
         pipeline,
         params=PipelineParams(
             enable_metrics=True,
             enable_usage_metrics=True,
-            observers=[stt_observer],
+            observers=[stt_observer, bot_speaking_observer],
             allow_interruptions=True,
         ),
+        idle_timeout_secs=NUDGE_INTERVAL,   # NEW — triggers on_idle_timeout after 6 s silence
+        cancel_on_idle_timeout=False,       # NEW — keep running, just nudge
+        idle_timeout_frames=(),             # NEW — fires on any silence
     )
+
+    @task.event_handler("on_idle_timeout")
+    async def on_idle_timeout(task):
+        nonlocal _greeting_spoken
+        if not _greeting_spoken:
+            return  # never nudge before the greeting is spoken
+
+        # Safety reset — if bot has been busy >20 s with no response, unblock nudges
+        if _bot_busy_ref[0] and (time.monotonic() - _bot_busy_since_ref[0]) > 20:
+            logger.warning("[WhatsApp][nudge] _bot_busy safety timeout — resetting")
+            _bot_busy_ref[0] = False
+
+        if _bot_busy_ref[0] or _user_speaking_ref[0]:
+            return
+
+        elapsed = time.monotonic() - _last_user_speech_ref[0]
+        if elapsed < NUDGE_INTERVAL:
+            return
+
+        if _nudge_count_ref[0] >= MAX_NUDGES:
+            logger.info("[WhatsApp][nudge] Max nudges reached — no further nudges")
+            return
+
+        _nudge_count_ref[0] += 1
+        _bot_busy_ref[0] = True
+        _bot_busy_since_ref[0] = time.monotonic()
+        logger.info(f"[WhatsApp][nudge] Nudge #{_nudge_count_ref[0]} — elapsed={elapsed:.1f}s")
+        _NUDGE_CUE = "[SILENCE_CHECK]"
+        if hasattr(llm, 'inject_text_input'):
+            try:
+                await llm.inject_text_input(_NUDGE_CUE)
+            except Exception as e:
+                logger.warning(f"[WhatsApp][nudge] inject_text_input failed: {e} — trying trigger_response")
+                try:
+                    await llm.trigger_response()
+                except Exception as e2:
+                    logger.warning(f"[WhatsApp][nudge] trigger_response also failed: {e2}")
+                    _nudge_count_ref[0] -= 1
+        elif hasattr(llm, 'trigger_response'):
+            try:
+                await llm.trigger_response()
+            except Exception as e:
+                logger.warning(f"[WhatsApp][nudge] trigger_response failed: {e}")
+                _nudge_count_ref[0] -= 1
+        else:
+            await task.queue_frames([
+                LLMMessagesAppendFrame(messages=[{"role": "user", "content": _NUDGE_CUE}]),
+                LLMRunFrame()
+            ])
 
     @audio_buffer.event_handler("on_audio_data")
     async def on_audio_data(buffer, audio, sample_rate, num_channels):
@@ -1098,12 +1271,23 @@ async def run_bot_whatsapp(webrtc_connection, phone_number: str = "", session_id
 
     @transcript.event_handler("on_transcript_update")
     async def on_transcript_update(processor, frame):
+        nonlocal _greeting_spoken
         for msg in frame.messages:
             if msg.role == "user":
+                # Reinforce nudge reset on transcript arrival (primary reset is via VAD in BotSpeakingObserver)
+                now = time.monotonic()
+                _nudge_count_ref[0] = 0
+                _last_user_speech_ref[0] = now
+                _bot_busy_ref[0] = True
+                _bot_busy_since_ref[0] = now
                 turn_tracker.record_user_transcription(msg.content)
                 await broadcaster.broadcast(broadcast_id, "user", msg.content)
                 await kafka_producer.publish(broadcast_id, "user", msg.content)
             elif msg.role == "assistant":
+                if not _greeting_spoken:
+                    _greeting_spoken = True
+                    _nudge_count_ref[0] = 0
+                    logger.info("[WhatsApp] Greeting transcript received — nudge monitoring active")
                 turn_tracker.record_assistant_response(msg.content)
                 await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
                 await kafka_producer.publish(broadcast_id, "assistant", msg.content)
@@ -1117,7 +1301,7 @@ async def run_bot_whatsapp(webrtc_connection, phone_number: str = "", session_id
         )
         # ── [HERO BRAND] Greeting override ──
         # OLD (IndiGo): "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
-        rtvi_greeting = "Hello, welcome to Hero Fincop. How may I assist you today?"
+        rtvi_greeting = "Hello, welcome to Hero Fincorp. How may I assist you today?"
         first_turn_instruction = (
             f"[call started — your ONLY allowed opening is EXACTLY: {rtvi_greeting} — "
             f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
@@ -1573,8 +1757,10 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
     _last_user_speech_ref = [time.monotonic()]
     _user_speaking_ref = [False]
     _greeting_spoken = False
-    NUDGE_INTERVAL = 15
-    MAX_NUDGES = 2
+    # NUDGE_INTERVAL = 15  # old — was 15s, now unified to 6s across all bot types
+    NUDGE_INTERVAL = 6
+    # MAX_NUDGES = 2  # old
+    MAX_NUDGES = 3
     HARD_TIMEOUT = 180
 ##############################################################################
 
@@ -1714,7 +1900,7 @@ async def run_bot(websocket_client, phone_number: str = "", session_id: str = ""
                 greeting_message = "Welcome to IndiGo. इंडिगो में आपका स्वागत है।  To book a reservation or for any modification we highly recommend you experience our digital platforms, assistance through our call center specialist may attract a facilitation fee, visit www dot goIndiGo dot i n for details by proceeding with this call you give your consent to this call being recorded for training and quality purposes and for compliance with applicable regulatory requirements more details regarding IndiGo's privacy policy are available on our website www dot goIndiGo dot i n"
         # [HERO BRAND] Override greeting — OLD (IndiGo): built from SF_language/given_name above.
         # To switch back to IndiGo: remove the next line.
-        greeting_message = "Hello, welcome to Hero Fincop. How may I assist you today?"
+        greeting_message = "Hello, welcome to Hero Fincorp. How may I assist you today?"
         logger.info(f"[on_open] greeting_message={greeting_message!r}")
 
         # ── Pre-fetched context block (injected at bottom of prompt) ─────────

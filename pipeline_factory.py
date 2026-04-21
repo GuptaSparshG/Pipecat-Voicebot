@@ -170,6 +170,7 @@ def _build_realtime_pipeline(
     return _build_azure_realtime(
         ws_transport, system_prompt, tools_list, tools_schema,
         initial_message, voice, temperature, after_llm, after_out,
+        audio_gate=audio_gate,
     )
 
 
@@ -183,6 +184,7 @@ def _build_azure_realtime(
     temperature: float,
     after_llm: list,
     after_out: list,
+    audio_gate=None,
 ) -> Tuple[Pipeline, Any]:
     from pipecat.services.openai_realtime_beta import (
         AzureRealtimeBetaLLMService,
@@ -222,8 +224,12 @@ def _build_azure_realtime(
     )
     ctx = llm.create_context_aggregator(context)
 
+    audio_input_nodes = [ws_transport.input()]
+    if audio_gate is not None:
+        audio_input_nodes.append(audio_gate)
+
     pipeline = Pipeline(
-        [ws_transport.input(), ctx.user(), llm]
+        audio_input_nodes + [ctx.user(), llm]
         + after_llm
         + [ws_transport.output()]
         + after_out

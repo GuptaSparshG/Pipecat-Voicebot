@@ -169,7 +169,7 @@ class BotSpeakingObserver(BaseObserver):
             # _wrap_handler_with_mixer when a new tool call takes over audio.
             if self._audio_gate and not self._gate_opened:
                 self._gate_opened = True
-                asyncio.create_task(self._open_gate_after_delay(8))
+                asyncio.create_task(self._open_gate_after_delay(5))
         elif isinstance(frame, BotStoppedSpeakingFrame):
             if self._speaking:
                 self._speaking.clear()
@@ -1119,12 +1119,11 @@ async def run_bot_whatsapp(webrtc_connection, phone_number: str = "", session_id
     system_prompt, greeting_message, redis_tools, full_config, voice = load_config_from_redis(email)
     logger.info(f"[WhatsApp] Loaded config — voice={voice}")
 
-    # ── [HERO BRAND] Override system prompt from Hero_Prompt.md ──
-    # To switch back to IndiGo: comment out the next 3 lines.
-    # OLD (IndiGo): system_prompt loaded from Redis above — kept intact, just overridden here.
+    # ── [HERO BRAND] Multilingual prompt + voice override ──
     _base = os.path.dirname(os.path.abspath(__file__))
-    with open(os.path.join(_base, "Hero_Prompt.md"), "r", encoding="utf-8") as _f:
+    with open(os.path.join(_base, "Hero_motocop_main_prompt.md"), "r", encoding="utf-8") as _f:
         system_prompt = _f.read()
+    voice = "en-US-Emma:DragonHDLatestNeural"
 
     tools_list, function_schemas = build_pipecat_tools_from_redis(redis_tools)
     tools = ToolsSchema(standard_tools=function_schemas)
@@ -1280,6 +1279,7 @@ async def run_bot_whatsapp(webrtc_connection, phone_number: str = "", session_id
                 _last_user_speech_ref[0] = now
                 _bot_busy_ref[0] = True
                 _bot_busy_since_ref[0] = now
+                logger.info(f"[WhatsApp][transcript] USER: {msg.content}")
                 turn_tracker.record_user_transcription(msg.content)
                 await broadcaster.broadcast(broadcast_id, "user", msg.content)
                 await kafka_producer.publish(broadcast_id, "user", msg.content)
@@ -1288,6 +1288,7 @@ async def run_bot_whatsapp(webrtc_connection, phone_number: str = "", session_id
                     _greeting_spoken = True
                     _nudge_count_ref[0] = 0
                     logger.info("[WhatsApp] Greeting transcript received — nudge monitoring active")
+                logger.info(f"[WhatsApp][transcript] BOT: {msg.content}")
                 turn_tracker.record_assistant_response(msg.content)
                 await broadcaster.broadcast(broadcast_id, "assistant", msg.content)
                 await kafka_producer.publish(broadcast_id, "assistant", msg.content)
@@ -1299,14 +1300,9 @@ async def run_bot_whatsapp(webrtc_connection, phone_number: str = "", session_id
         await kafka_producer.publish_audio_stream_event(
             broadcast_id, "stream_started", input_sample_rate=16000
         )
-        # ── [HERO BRAND] Greeting override ──
-        # OLD (IndiGo): "Welcome to IndiGo. इंडिगो में आपका स्वागत है।"
-        rtvi_greeting = "Hello, welcome to Hero Fincorp. How may I assist you today?"
-        first_turn_instruction = (
-            f"[call started — your ONLY allowed opening is EXACTLY: {rtvi_greeting} — "
-            f"output those words verbatim, zero additions, zero omissions, zero paraphrasing — "
-            f"after the customer responds to the greeting, immediately proceed to Step 2 and ask for their registered phone number — do not address any query they mention]"
-        )
+        # ── [HERO BRAND] Spanish greeting ──
+        rtvi_greeting = "¿Hay algo más en lo que pueda ayudarle hoy? Hero MotoCorp siempre está aquí para usted — ¡buena conducción!"
+        first_turn_instruction = f'[system: say exactly this and nothing else: "{rtvi_greeting}"]'
         await task.queue_frames([
             LLMMessagesAppendFrame(messages=[{"role": "user", "content": first_turn_instruction}]),
             LLMRunFrame()

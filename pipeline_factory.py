@@ -361,69 +361,78 @@ def _build_azure_voicelive(
             noise_reduction_type="azure_deep_noise_suppression",
             enable_input_transcription=True,
             transcription_model="azure-speech", #### azure-speech , whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe, gpt-4o-transcribe-diarize, azure-fast-transcription, azure-speech, mai-transcribe-1
-            transcription_language="en-IN,hi-IN",
-            transcription_phrase_list=[
-                # Individual letters — each spoken as its name
-                "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
-                "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
-                # Digits spoken one at a time
-                "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
-                # NATO phonetic alphabet
-                "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel",
-                "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa",
-                "Quebec", "Romeo", "Sierra", "Tango", "Uniform", "Victor", "Whiskey",
-                "Xray", "Yankee", "Zulu",
-                # Common confusable pairs — reinforce distinct forms
-                "Bee", "Pee", "Em", "En", "Tee", "Dee", "Vee", "Ef", "Es",
-                # PNR context
-                "PNR", "IndiGo",
-                # Flight number prefix — IndiGo uses 6E (e.g. 6E320, 6E2341)
-                "6E", "Six E", "IndiGo flight",
-                # Common Indian last names — North Indian / Hindi belt
-                "Sharma", "Singh", "Kumar", "Verma", "Gupta", "Agarwal", "Agrawal",
-                "Mishra", "Pandey", "Joshi", "Tiwari", "Trivedi", "Shukla", "Dwivedi",
-                "Yadav", "Srivastava", "Srivastav", "Chaudhary", "Chaudhuri", "Chauhan",
-                "Rajput", "Thakur", "Dubey", "Pathak", "Upadhyay", "Bajpai", "Dixit",
-                "Saxena", "Awasthi", "Soni", "Rastogi", "Kapoor", "Arora", "Bhatia",
-                "Malhotra", "Mehra", "Khanna", "Chopra", "Anand", "Nanda", "Chandra",
-                # Punjabi
-                "Kaur", "Gill", "Sidhu", "Grewal", "Sandhu", "Bains", "Dhaliwal",
-                "Mann", "Randhawa", "Bajwa", "Sekhon", "Dhillon", "Khatri", "Sethi",
-                # Gujarati / Rajasthani
-                "Patel", "Shah", "Desai", "Mehta", "Modi", "Gandhi", "Parikh",
-                "Jain", "Trivedi", "Sheth", "Doshi", "Bhatt", "Vyas", "Pandya",
-                "Solanki", "Rathod", "Rathore", "Chauhan", "Choksi",
-                # Marathi
-                "Patil", "Kulkarni", "More", "Jadhav", "Shinde", "Pawar", "Bhosale",
-                "Naik", "Gaikwad", "Salve", "Mane", "Rane", "Deshpande", "Joshi",
-                "Chitnis", "Sathe", "Karnik", "Gokhale", "Phadke",
-                # Bengali
-                "Chatterjee", "Mukherjee", "Banerjee", "Chakraborty", "Chakrabarti",
-                "Ghosh", "Bose", "Das", "Sen", "Roy", "Datta", "Dey", "Pal",
-                "Biswas", "Majumdar", "Sarkar", "Bhattacharya", "Ganguly", "Mitra",
-                # South Indian — Telugu
-                "Reddy", "Rao", "Naidu", "Sharma", "Varma", "Raju", "Babu",
-                "Prasad", "Nair", "Krishna", "Murthy", "Chandra", "Sekhar",
-                # South Indian — Tamil / Kannada / Malayalam
-                "Iyer", "Iyengar", "Pillai", "Menon", "Nambiar", "Namboothiri",
-                "Krishnan", "Rajan", "Subramaniam", "Venkataraman", "Balakrishnan",
-                "Ramachandran", "Venkatesh", "Srinivasan", "Natarajan", "Sundaram",
-                "Gowda", "Hegde", "Shetty", "Kamath", "Bhat", "Prabhu",
-                # Sindhi / Kashmiri / Other
-                "Advani", "Wadhwa", "Mirpuri", "Punjabi", "Thadani", "Mulchandani",
-                "Mattoo", "Dhar", "Koul", "Bhat", "Raina", "Pandit", "Handoo",
-            ],
+            # transcription_language="en-IN,hi-IN",
+            transcription_language="en-IN,es-ES",
+            # transcription_phrase_list=[
+            #     # Individual letters — each spoken as its name
+            #     "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+            #     "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+            #     # Digits spoken one at a time
+            #     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
+            #     # NATO phonetic alphabet
+            #     "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel",
+            #     "India", "Juliet", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa",
+            #     "Quebec", "Romeo", "Sierra", "Tango", "Uniform", "Victor", "Whiskey",
+            #     "Xray", "Yankee", "Zulu",
+            #     # Common confusable pairs — reinforce distinct forms
+            #     "Bee", "Pee", "Em", "En", "Tee", "Dee", "Vee", "Ef", "Es",
+            #     # PNR context
+            #     "PNR", "IndiGo",
+            #     # Flight number prefix — IndiGo uses 6E (e.g. 6E320, 6E2341)
+            #     "6E", "Six E", "IndiGo flight",
+            #     # Common Indian last names — North Indian / Hindi belt
+            #     "Sharma", "Singh", "Kumar", "Verma", "Gupta", "Agarwal", "Agrawal",
+            #     "Mishra", "Pandey", "Joshi", "Tiwari", "Trivedi", "Shukla", "Dwivedi",
+            #     "Yadav", "Srivastava", "Srivastav", "Chaudhary", "Chaudhuri", "Chauhan",
+            #     "Rajput", "Thakur", "Dubey", "Pathak", "Upadhyay", "Bajpai", "Dixit",
+            #     "Saxena", "Awasthi", "Soni", "Rastogi", "Kapoor", "Arora", "Bhatia",
+            #     "Malhotra", "Mehra", "Khanna", "Chopra", "Anand", "Nanda", "Chandra",
+            #     # Punjabi
+            #     "Kaur", "Gill", "Sidhu", "Grewal", "Sandhu", "Bains", "Dhaliwal",
+            #     "Mann", "Randhawa", "Bajwa", "Sekhon", "Dhillon", "Khatri", "Sethi",
+            #     # Gujarati / Rajasthani
+            #     "Patel", "Shah", "Desai", "Mehta", "Modi", "Gandhi", "Parikh",
+            #     "Jain", "Trivedi", "Sheth", "Doshi", "Bhatt", "Vyas", "Pandya",
+            #     "Solanki", "Rathod", "Rathore", "Chauhan", "Choksi",
+            #     # Marathi
+            #     "Patil", "Kulkarni", "More", "Jadhav", "Shinde", "Pawar", "Bhosale",
+            #     "Naik", "Gaikwad", "Salve", "Mane", "Rane", "Deshpande", "Joshi",
+            #     "Chitnis", "Sathe", "Karnik", "Gokhale", "Phadke",
+            #     # Bengali
+            #     "Chatterjee", "Mukherjee", "Banerjee", "Chakraborty", "Chakrabarti",
+            #     "Ghosh", "Bose", "Das", "Sen", "Roy", "Datta", "Dey", "Pal",
+            #     "Biswas", "Majumdar", "Sarkar", "Bhattacharya", "Ganguly", "Mitra",
+            #     # South Indian — Telugu
+            #     "Reddy", "Rao", "Naidu", "Sharma", "Varma", "Raju", "Babu",
+            #     "Prasad", "Nair", "Krishna", "Murthy", "Chandra", "Sekhar",
+            #     # South Indian — Tamil / Kannada / Malayalam
+            #     "Iyer", "Iyengar", "Pillai", "Menon", "Nambiar", "Namboothiri",
+            #     "Krishnan", "Rajan", "Subramaniam", "Venkataraman", "Balakrishnan",
+            #     "Ramachandran", "Venkatesh", "Srinivasan", "Natarajan", "Sundaram",
+            #     "Gowda", "Hegde", "Shetty", "Kamath", "Bhat", "Prabhu",
+            #     # Sindhi / Kashmiri / Other
+            #     "Advani", "Wadhwa", "Mirpuri", "Punjabi", "Thadani", "Mulchandani",
+            #     "Mattoo", "Dhar", "Koul", "Bhat", "Raina", "Pandit", "Handoo",
+            # ],
             # input_language="en-IN,hi-IN",        # ← REMOVE — SDK rejects it, causes fallback chain
             input_audio_format="pcm16",             # ← ADD
             input_audio_sampling_rate=16000,  #16000      # 16000← ADD — native 16kHz for Genesys
             remove_filler_words=False,
-            eou_threshold="low",  # was "low" — cut off mid-sentence PNR dictation; "medium" waits for natural pauses
-            eou_timeout=2,       #1    # was 1s — give users 2s to complete thought before turn ends
+            # eou_threshold="low",  # was "low" — cut off mid-sentence PNR dictation; "medium" waits for natural pauses
+            # eou_timeout=2,       #1    # was 1s — give users 2s to complete thought before turn ends
+            # vad=AzureVoiceLiveVADParams(
+            #     threshold=0.3,           # was 0.3 — triggered on background noise/echo; 0.5 requires real voice energy
+            #     prefix_padding_ms=800,
+            #     silence_duration_ms=1000, #800 was 600 — slightly longer than eou_timeout to avoid race condition
+            #     speech_duration_ms=10,  # was 10ms — caught single noise bursts; 100ms requires sustained speech
+            # ),
+            eou_threshold="low",
+            eou_timeout=1,
             vad=AzureVoiceLiveVADParams(
-                threshold=0.3,           # was 0.3 — triggered on background noise/echo; 0.5 requires real voice energy
+                threshold=0.3,
                 prefix_padding_ms=800,
-                silence_duration_ms=1200, #800 was 600 — slightly longer than eou_timeout to avoid race condition
-                speech_duration_ms=10,  # was 10ms — caught single noise bursts; 100ms requires sustained speech
+                silence_duration_ms=400,
+                speech_duration_ms=10,
             ),
         ),
         start_audio_paused=False,  # let _create_initial_response auto-fire after session ready (or after reconnect)
